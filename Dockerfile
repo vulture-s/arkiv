@@ -4,7 +4,7 @@
 # source. The built dist is copied into the app stage below.
 # Digest-pinned for reproducible rebuilds (Wave C); the tag stays for readability,
 # the digest is authoritative. Refresh via dependabot (docker ecosystem).
-FROM node:22-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 AS ui
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
