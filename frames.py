@@ -281,6 +281,22 @@ def extract_thumbnail(video_path: str, duration_s: float, force: bool = False,
 # Values of frames.boundary_source (see extract_frames).
 BOUNDARY_FIXED = "fixed-sample"
 BOUNDARY_CUT = "scene-detect"
+BOUNDARY_DISSOLVE = "dissolve"
+
+# Dissolve / cross-fade detection. `select='gt(scene,0.3)'` only fires on a hard
+# cut: a 1 s dissolve spreads the same change over ~25 frames, none of which
+# scores 0.3. Method adapted from hevin-ai-os remotion-studio
+# scripts/film-forensics.py (blend_test): on a small grey decode, a window of
+# frames is a dissolve when every middle frame is (1-a)*first + a*last with a
+# low residual, a rising strictly through (0, 1), and the first->last change is
+# not explained by shifting the picture (= the camera moved, not a blend).
+DISSOLVE_FPS = 10
+DISSOLVE_W = 160
+DISSOLVE_WIN = 7          # frames per window (0.6 s at DISSOLVE_FPS)
+DISSOLVE_STEP = 3
+DISSOLVE_RES_MAX = 3.0    # mean residual, grey levels 0-255
+DISSOLVE_MIN_AREA = 0.2   # fraction of pixels that must change first->last
+DISSOLVE_MERGE_S = 0.5    # a dissolve this close to a hard cut is that cut
 
 
 def _adaptive_frame_count(duration_s: float) -> int:
@@ -304,7 +320,8 @@ def extract_frames(video_path: str, duration_s: float, fps: float, force: bool =
     boundary_source says what put each frame where it is, because the scenes
     built from these frames are only real shot boundaries on the scene-detect
     path: "fixed-sample" (evenly spaced, no detection ran or it found nothing)
-    or "scene-detect" (a hard cut, ffmpeg scene score).
+    or "scene-detect" (a hard cut, ffmpeg scene score) or "dissolve" (the
+    middle of a gradual cross-fade / fade, see _detect_dissolves).
 
     force=True re-extracts even when a thumbnail already exists — needed when the
     extraction logic itself changed (e.g. Phase 8.3b 360 reproject), so `--refresh`
@@ -363,6 +380,111 @@ def _extract_fixed_persistent(
     return results
 
 
+def _blend_window(frames, res_max=DISSOLVE_RES_MAX, min_area=DISSOLVE_MIN_AREA,
+                  step_min=0.02, max_shift=3) -> bool:
+    """True when the middle frames of `frames` (float32 grey arrays) are a
+    linear blend of the first and last, with the blend weight rising frame by
+    frame — i.e. a dissolve, not a cut (weights jump 0 -> 1) and not motion."""
+    import numpy as np
+    a, b = frames[0], frames[-1]
+    d = b - a
+    ch = np.abs(d) > 10
+    if float(ch.mean()) < min_area:
+        return False
+    dd = d[ch]
+    den = float((dd * dd).sum())
+    alphas = []
+    for img in frames[1:-1]:
+        e = (img - a)[ch]
+        al = float((e * dd).sum() / den)
+        if float(np.abs(e - al * dd).mean()) > res_max:
+            return False
+        alphas.append(al)
+    if not all(0.03 < x < 0.97 for x in alphas):
+        return False
+    if any(alphas[i + 1] <= alphas[i] + step_min for i in range(len(alphas) - 1)):
+        return False
+    # Can an integer shift of `a` explain `b`? Then the camera moved.
+    base = float(np.abs(d)[ch].mean())
+    h, w = a.shape
+    m = max_shift
+    sb, sc = b[m:h - m, m:w - m], ch[m:h - m, m:w - m]
+    if sc.any():
+        for dy in range(-m, m + 1):
+            for dx in range(-m, m + 1):
+                if dy == 0 and dx == 0:
+                    continue
+                sa = a[m + dy:h - m + dy, m + dx:w - m + dx]
+                if float(np.abs(sb - sa)[sc].mean()) < 0.5 * base:
+                    return False
+    return True
+
+
+def _detect_dissolves(video_path: str, timeout: float) -> List[float]:
+    """Midpoints (seconds) of the dissolves / cross-fades in a video. Advisory:
+    any failure (no numpy, ffmpeg error, timeout) returns [] and the clip keeps
+    its hard cuts only."""
+    try:
+        import numpy as np
+    except ImportError:
+        return []
+    try:
+        probe = subprocess.run(
+            [config.FFPROBE_PATH, "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0", video_path],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+        src_w, src_h = [int(x) for x in probe.stdout.strip().split(",")[:2]]
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+    if src_w <= 0 or src_h <= 0:
+        return []
+    w = min(DISSOLVE_W, src_w) // 2 * 2
+    h = max(2, int(round(src_h * w / float(src_w))) // 2 * 2)
+    cmd = [config.FFMPEG_PATH, "-v", "error", "-nostdin", "-i", video_path,
+           "-vf", "fps={0},scale={1}:{2}:flags=area,format=gray".format(DISSOLVE_FPS, w, h),
+           "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    # Streamed through a sliding window: a whole decode held in memory would be
+    # ~1 GB for a 2 h clip even at this size.
+    import time
+    from collections import deque
+    size = w * h
+    win: "deque" = deque(maxlen=DISSOLVE_WIN)
+    spans: List[List[int]] = []
+    n = 0
+    deadline = time.monotonic() + timeout
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return []
+    try:
+        while True:
+            if time.monotonic() > deadline:
+                print(f"  [frames] dissolve pass timed out (>{int(timeout)}s), hard cuts only", flush=True)
+                return []
+            buf = proc.stdout.read(size)
+            if len(buf) < size:
+                break
+            win.append(np.frombuffer(buf, dtype=np.uint8).reshape(h, w).astype(np.float32))
+            n += 1
+            start = n - DISSOLVE_WIN
+            if start < 0 or start % DISSOLVE_STEP or not _blend_window(list(win)):
+                continue
+            end = n - 1
+            if spans and start <= spans[-1][1]:
+                spans[-1][1] = end
+            else:
+                spans.append([start, end])
+    finally:
+        proc.stdout.close()
+        if proc.poll() is None:
+            proc.kill()
+        rc = proc.wait()
+    if rc != 0:
+        return []
+    return [round((s + e) / 2.0 / DISSOLVE_FPS, 2) for s, e in spans]
+
+
 def _extract_scene_persistent(
     video_path: str,
     duration_s: float,
@@ -409,15 +531,22 @@ def _extract_scene_persistent(
             except (ValueError, IndexError):
                 pass
 
-    if not timestamps:
+    marks = [(t, BOUNDARY_CUT) for t in timestamps]
+    for t in _detect_dissolves(video_path, scene_timeout):
+        if all(abs(t - c) > DISSOLVE_MERGE_S for c in timestamps):
+            marks.append((t, BOUNDARY_DISSOLVE))
+    marks.sort()
+
+    if not marks:
         return []
 
-    if len(timestamps) > max_frames:
-        step = float(len(timestamps)) / float(max_frames)
-        timestamps = [timestamps[int(step * i)] for i in range(max_frames)]
+    # Same cap as before, over cuts and dissolves together.
+    if len(marks) > max_frames:
+        step = float(len(marks)) / float(max_frames)
+        marks = [marks[int(step * i)] for i in range(max_frames)]
 
     results = []
-    for i, t in enumerate(timestamps[:max_frames]):
+    for i, (t, source) in enumerate(marks[:max_frames]):
         out = THUMBNAILS_DIR / f"{stem}_frame{i}.jpg"
         already_ok = (not force) and out.exists() and out.stat().st_size > 0
         if not already_ok:
@@ -427,6 +556,6 @@ def _extract_scene_persistent(
             "index": i,
             "timestamp_s": round(t, 2),
             "thumbnail_path": str(out),
-            "boundary_source": BOUNDARY_CUT,
+            "boundary_source": source,
         })
     return results
