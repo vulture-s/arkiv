@@ -593,7 +593,7 @@ def test_server_sends_instructions():
 def test_batch_ids_keep_single_shape_and_report_missing(monkeypatch):
     fake = {1: {"id": 1, "transcript": "a"}, 2: {"id": 2, "transcript": "b"}}
     monkeypatch.setattr(m, "get_transcript_impl",
-                        lambda mid, include_words=False: fake.get(mid))
+                        lambda mid, **kw: fake.get(mid))
     assert json.loads(m.get_transcript(1)) == fake[1]          # unchanged single shape
     assert json.loads(m.get_transcript(404)) is None
     out = json.loads(m.get_transcript(media_ids=[2, 404, 1]))
@@ -613,3 +613,131 @@ def test_batch_ids_bad_arguments_raise(monkeypatch, kwargs):
     monkeypatch.setattr(m, "get_scenes_impl", lambda mid: {"media_id": mid})
     with pytest.raises(ValueError):
         m.get_scenes(**kwargs)
+
+
+# ── sliced reads: get_transcript time range / segments_only, get_media light ──
+_THREE_SEGMENTS = json.dumps([
+    {"start": 0.0, "end": 2.0, "text": "一"},
+    {"start": 2.0, "end": 4.0, "text": "二"},
+    {"start": 4.0, "end": 6.0, "text": "三"},
+], ensure_ascii=False)
+_THREE_WORDS = json.dumps([
+    {"word": "一", "start": 0.5, "end": 1.0, "score": 0.9},
+    {"word": "二", "start": 2.5, "end": 3.0, "score": 0.9},
+    {"word": "三", "start": 4.5, "end": 5.0, "score": 0.9},
+], ensure_ascii=False)
+
+
+def _sliced_rec(**over):
+    return _rec(transcript="一二三", duration_s=6.0, segments_json=_THREE_SEGMENTS,
+                words_json=_THREE_WORDS, **over)
+
+
+def test_get_transcript_time_range_keeps_overlapping_segments(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    out = m.get_transcript_impl(1, start_s=1.0, end_s=3.0)
+    assert [s["text"] for s in out["segments"]] == ["一", "二"]
+    assert out["transcript"] == "一\n二"          # built from the slice only
+    assert out["range"] == {"start_s": 1.0, "end_s": 3.0}
+    assert "range_unavailable" not in out
+
+
+def test_get_transcript_range_boundary_touching_is_not_overlap(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    out = m.get_transcript_impl(1, start_s=2.0, end_s=4.0)
+    assert [s["text"] for s in out["segments"]] == ["二"]
+
+
+def test_get_transcript_open_ended_range(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    assert [s["text"] for s in m.get_transcript_impl(1, start_s=4.5)["segments"]] == ["三"]
+    assert [s["text"] for s in m.get_transcript_impl(1, end_s=1.0)["segments"]] == ["一"]
+
+
+def test_get_transcript_range_filters_words_too(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    out = m.get_transcript_impl(1, include_words=True, start_s=2.0, end_s=4.0)
+    assert [w["word"] for w in out["words"]] == ["二"]
+
+
+def test_get_transcript_range_on_unsegmented_clip_says_so(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id",
+                        lambda mid: _rec(segments_json=None, transcript="舊的逐字稿"))
+    out = m.get_transcript_impl(1, start_s=0.0, end_s=5.0)
+    assert out["transcript"] is None       # not the whole text, not a silent ""
+    assert out["segments"] == []
+    assert out["range_unavailable"] is True
+
+
+def test_get_transcript_rejects_inverted_range(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    with pytest.raises(ValueError):
+        m.get_transcript_impl(1, start_s=5.0, end_s=1.0)
+
+
+def test_get_transcript_segments_only_omits_flat_text(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    out = m.get_transcript_impl(1, segments_only=True)
+    assert "transcript" not in out
+    assert len(out["segments"]) == 3
+
+
+def test_get_transcript_default_shape_unchanged_by_new_params(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id", lambda mid: _sliced_rec())
+    out = m.get_transcript_impl(1)
+    assert set(out) == {"id", "filename", "lang", "transcript", "duration_s",
+                        "segments", "has_words"}
+    assert out["transcript"] == "一二三"
+
+
+def test_get_transcript_tool_slices_every_batch_item(monkeypatch):
+    monkeypatch.setattr(db, "get_record_by_id",
+                        lambda mid: _sliced_rec(id=mid) if mid < 3 else None)
+    out = json.loads(m.get_transcript(media_ids=[1, 2, 3], start_s=4.0,
+                                      segments_only=True))
+    assert out["missing"] == [3]
+    for item in out["items"]:
+        assert [s["text"] for s in item["segments"]] == ["三"]
+        assert "transcript" not in item
+
+
+def _heavy_media(mid):
+    return {"id": mid, "filename": "a.mp4", "path": "/abs/vids/a.mp4",
+            "duration_s": 6.0, "transcript": "x" * 1000,
+            "segments_json": _THREE_SEGMENTS, "words_json": _THREE_WORDS,
+            "frame_tags": "[]", "camera_model": "FX3"}
+
+
+def test_get_media_light_drops_heavy_fields(monkeypatch):
+    monkeypatch.setattr(db, "to_relative", lambda p: "vids/a.mp4")
+    monkeypatch.setattr(db, "get_record_by_id", _heavy_media)
+    monkeypatch.setattr(db, "get_tags", lambda mid: [{"name": "k"}])
+    out = m.get_media_impl(9, light=True)
+    for heavy in ("transcript", "segments_json", "words_json", "frame_tags"):
+        assert heavy not in out
+    assert out["camera_model"] == "FX3" and out["tags"] == ["k"]
+    assert out["path"] == "vids/a.mp4"
+
+
+def test_get_media_default_still_full(monkeypatch):
+    monkeypatch.setattr(db, "to_relative", lambda p: "vids/a.mp4")
+    monkeypatch.setattr(db, "get_record_by_id", _heavy_media)
+    monkeypatch.setattr(db, "get_tags", lambda mid: [])
+    out = m.get_media_impl(9)
+    assert out["segments_json"] == _THREE_SEGMENTS and len(out["transcript"]) == 1000
+
+
+def test_get_media_fields_selector(monkeypatch):
+    monkeypatch.setattr(db, "to_relative", lambda p: "vids/a.mp4")
+    monkeypatch.setattr(db, "get_record_by_id", _heavy_media)
+    monkeypatch.setattr(db, "get_tags", lambda mid: [{"name": "k"}])
+    out = json.loads(m.get_media(9, fields=["duration_s", "tags", "path"]))
+    assert out == {"id": 9, "duration_s": 6.0, "tags": ["k"], "path": "vids/a.mp4"}
+
+
+def test_get_media_fields_unknown_name_is_an_error(monkeypatch):
+    monkeypatch.setattr(db, "to_relative", lambda p: "vids/a.mp4")
+    monkeypatch.setattr(db, "get_record_by_id", _heavy_media)
+    monkeypatch.setattr(db, "get_tags", lambda mid: [])
+    with pytest.raises(ValueError, match="no_such_field"):
+        m.get_media_impl(9, fields=["no_such_field"])
