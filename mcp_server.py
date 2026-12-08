@@ -670,8 +670,11 @@ def get_scenes(media_id: Optional[int] = None, media_ids: Optional[List[int]] = 
     result is {items: [<object below>, ...], missing: [ids not found]}.
 
     Use this to decide WHICH PART of a clip to use: search_media/get_media answer
-    "which clip", this answers "which seconds of it". Each scene is one
-    scene-detect boundary with vision analysis of its keyframe.
+    "which clip", this answers "which seconds of it". Each scene starts at one
+    analysed keyframe, with vision analysis of that keyframe. NOT every start_s
+    is a shot change: clips under 60 s (and longer clips where no cut was
+    found) are sampled at evenly spaced points instead — check
+    `boundary_source` before treating start_s as an edit point.
 
     Returns a JSON object, or null if the id is unknown:
       {media_id, media_duration_s, total, scenes: [...]}
@@ -694,6 +697,10 @@ def get_scenes(media_id: Optional[int] = None, media_ids: Optional[List[int]] = 
       audio_quality  str
       keyframe_path  str    PROJECT_ROOT-relative path to the keyframe JPEG.
                             Present only when a keyframe exists.
+      boundary_source str   what placed start_s: "scene-detect" = a hard cut
+                            was detected there; "fixed-sample" = an evenly
+                            spaced sample point, not a shot change. Absent =
+                            ingested before this was recorded (unknown).
       camera_motion  obj    What the CAMERA does in this scene (pan / zoom /
                             shake). Present only when measured — the pass is
                             opt-in (`ingest.py --camera-motion`, backfill with

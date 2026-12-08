@@ -278,6 +278,11 @@ def extract_thumbnail(video_path: str, duration_s: float, force: bool = False,
     return str(out) if _extract_frame_to(video_path, t, out, lut) else None
 
 
+# Values of frames.boundary_source (see extract_frames).
+BOUNDARY_FIXED = "fixed-sample"
+BOUNDARY_CUT = "scene-detect"
+
+
 def _adaptive_frame_count(duration_s: float) -> int:
     if duration_s < 2:
         return 1
@@ -292,9 +297,14 @@ def extract_frames(video_path: str, duration_s: float, fps: float, force: bool =
                    lut: Optional[str] = None) -> List[Dict]:
     """
     Extract representative frames from a video and persist thumbnails.
-    Returns list of {index, timestamp_s, thumbnail_path}.
+    Returns list of {index, timestamp_s, thumbnail_path, boundary_source}.
     - Short clip: fixed evenly-spaced frames
     - Long clip: scene detect with adaptive cap, fallback to fixed frames
+
+    boundary_source says what put each frame where it is, because the scenes
+    built from these frames are only real shot boundaries on the scene-detect
+    path: "fixed-sample" (evenly spaced, no detection ran or it found nothing)
+    or "scene-detect" (a hard cut, ffmpeg scene score).
 
     force=True re-extracts even when a thumbnail already exists — needed when the
     extraction logic itself changed (e.g. Phase 8.3b 360 reproject), so `--refresh`
@@ -311,6 +321,8 @@ def extract_frames(video_path: str, duration_s: float, fps: float, force: bool =
         results = _extract_scene_persistent(video_path, duration_s, stem, max_frames=n_frames, force=force, lut=lut)
         if not results:
             results = _extract_fixed_persistent(video_path, duration_s, fps, stem, n_frames=n_frames, force=force, lut=lut)
+    for r in results:
+        r.setdefault("boundary_source", BOUNDARY_FIXED)
 
     if not results:
         # audit M18: a video ending up with zero frames used to look like [OK]
@@ -415,5 +427,6 @@ def _extract_scene_persistent(
             "index": i,
             "timestamp_s": round(t, 2),
             "thumbnail_path": str(out),
+            "boundary_source": BOUNDARY_CUT,
         })
     return results
