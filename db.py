@@ -433,7 +433,7 @@ def init_db():
             # opt-in), which is NOT the same as "measured, static".
             ("camera_motion", "TEXT"),
             # What placed this frame: "fixed-sample" (evenly spaced) /
-            # "scene-detect" (hard cut) — frames.extract_frames. NULL = written
+            # "scene-detect" (hard cut) / "dissolve" — frames.extract_frames. NULL = written
             # before this column existed, i.e. unknown, not "fixed".
             ("boundary_source", "TEXT"),
         ]:

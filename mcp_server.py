@@ -698,9 +698,11 @@ def get_scenes(media_id: Optional[int] = None, media_ids: Optional[List[int]] = 
       keyframe_path  str    PROJECT_ROOT-relative path to the keyframe JPEG.
                             Present only when a keyframe exists.
       boundary_source str   what placed start_s: "scene-detect" = a hard cut
-                            was detected there; "fixed-sample" = an evenly
-                            spaced sample point, not a shot change. Absent =
-                            ingested before this was recorded (unknown).
+                            was detected there; "dissolve" = the middle of a
+                            gradual cross-fade / fade; "fixed-sample" = an
+                            evenly spaced sample point, not a shot change.
+                            Absent = ingested before this was recorded
+                            (unknown) — re-ingest with --refresh to get it.
       camera_motion  obj    What the CAMERA does in this scene (pan / zoom /
                             shake). Present only when measured — the pass is
                             opt-in (`ingest.py --camera-motion`, backfill with
