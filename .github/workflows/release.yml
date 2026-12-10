@@ -465,6 +465,8 @@ jobs:
         with:
           path: dist
           # arkiv-macos/ and arkiv-windows/ subdirs; names are fixed above.
+          # Windows keeps nsis/ and msi/ underneath: upload-artifact roots a multi-path
+          # upload at the common ancestor (bundle/), so the subdirs survive (v1.10.0).
           pattern: arkiv-*
 
       - name: List what will be published
@@ -475,8 +477,8 @@ jobs:
         with:
           files: |
             dist/arkiv-macos/*.dmg
-            dist/arkiv-windows/*-setup.exe
-            dist/arkiv-windows/*.msi
+            dist/arkiv-windows/nsis/*-setup.exe
+            dist/arkiv-windows/msi/*.msi
           fail_on_unmatched_files: true
           body: |
             arkiv ${{ needs.release.outputs.version }} — macOS (Apple Silicon) + Windows (x64).
