@@ -90,7 +90,7 @@ coloredlogs==15.0.1 ; python_full_version < '3.11'
     # via onnxruntime
 coverage==7.10.7 ; python_full_version < '3.10'
     # via pytest-cov
-coverage==7.16.2 ; python_full_version >= '3.10'
+coverage==7.17.5 ; python_full_version >= '3.10'
     # via pytest-cov
 cryptography==50.0.2 ; python_full_version >= '3.10'
     # via pyjwt
@@ -116,11 +116,11 @@ filelock==3.19.1 ; python_full_version < '3.10'
     # via
     #   huggingface-hub
     #   torch
-filelock==4.1.0 ; python_full_version == '3.10.*'
+filelock==4.3.1 ; python_full_version == '3.10.*'
     # via
     #   huggingface-hub
     #   torch
-filelock==4.2.0 ; python_full_version >= '3.11'
+filelock==4.3.1 ; python_full_version >= '3.11'
     # via
     #   huggingface-hub
     #   torch
@@ -597,12 +597,12 @@ sse-starlette==3.5.0 ; python_full_version >= '3.10'
     # via mcp
 starlette==0.49.3 ; python_full_version < '3.10'
     # via fastapi
-starlette==1.7.0 ; python_full_version == '3.10.*'
+starlette==1.10.0 ; python_full_version == '3.10.*'
     # via
     #   fastapi
     #   mcp
     #   sse-starlette
-starlette==1.8.0 ; python_full_version >= '3.11'
+starlette==1.10.0 ; python_full_version >= '3.11'
     # via
     #   fastapi
     #   mcp
@@ -734,7 +734,7 @@ whisper-guard==0.3.3
     # via
     #   -r requirements-ci.txt
     #   -r requirements.txt
-xxhash==4.0.1
+xxhash==4.1.0
     # via
     #   -r requirements-ci.txt
     #   -r requirements.txt
