@@ -141,6 +141,10 @@ def _warm_up_vision_model():
     # Warm up the SAME model + num_ctx the real calls will use (settings library
     # default, falling back to config) — otherwise warm-up and run diverge.
     model = _settings.vision_model()
+    if _settings.vision_base_url():
+        # OpenAI-compatible server: it owns model residency; an Ollama warm-up
+        # would load (or 404 on) a model the run never sends frames to.
+        return
     num_ctx = _settings.vision_num_ctx()
     print(f"  Warming up vision model ({model})...", end="", flush=True)
     try:
@@ -274,6 +278,13 @@ def _preflight_vision_model():
     sensor-not-gate philosophy; warm-up surfaces that case."""
     import settings as _settings
     model = _settings.vision_model()
+    base_url = _settings.vision_base_url()
+    if base_url:
+        if vis.openai_model_served(base_url, model) is False:
+            print("[exit 2] vision model {0} is not served by {1} (check /models)".format(
+                " ".join(str(model).split()), base_url))
+            sys.exit(2)
+        return
     if vis.is_model_installed(model) is False:
         print(_vision_model_abort_message(model, vis.list_vision_models()))
         # #393: the abort box ends in a divider — the verdict must be the last line.

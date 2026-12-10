@@ -44,6 +44,22 @@ def _norm_tag(name: str) -> str:
     return name if ":" in name else name + ":latest"
 
 
+def openai_model_served(base_url: str, name: str) -> Optional[bool]:
+    """Preflight twin of is_model_installed() for an OpenAI-compatible server:
+    True/False from {base}/models, None when unreachable or unparseable (caller
+    proceeds; warm-up surfaces the real error)."""
+    if not (base_url and name):
+        return None
+    try:
+        r = requests.get("{0}/models".format(base_url.rstrip("/")), timeout=5)
+        ids = {m.get("id", "") for m in r.json().get("data", []) if isinstance(m, dict)}
+    except Exception:
+        return None
+    if not ids:
+        return None
+    return name in ids
+
+
 def is_model_installed(name: str) -> Optional[bool]:
     """Strict, tag-exact install check for the ingest preflight (issue #218).
 
@@ -400,9 +416,13 @@ def _call_vision(img_path, prompt, max_retries=2, model=None):
     import settings as _settings
     eff_model = model if model is not None else _settings.vision_model()
     eff_num_ctx = _settings.vision_num_ctx()
+    # An explicit `model` is the Ollama fallback path; only the library default
+    # goes to an OpenAI-compatible server when one is configured.
+    base_url = "" if model is not None else _settings.vision_base_url()
     for attempt in range(max_retries):
         try:
-            resp = vision(prompt=prompt, image_b64=b64, model=eff_model, num_ctx=eff_num_ctx)
+            extra = {"base_url": base_url} if base_url else {}
+            resp = vision(prompt=prompt, image_b64=b64, model=eff_model, num_ctx=eff_num_ctx, **extra)
             raw = resp.get("text", "").strip()
             raw = re.sub(r"^```(?:json)?\s*", "", raw)
             raw = re.sub(r"\s*```$", "", raw)

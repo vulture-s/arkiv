@@ -294,6 +294,7 @@ def _accessors(settings):
         "transcription.default_mode": (2, settings.transcription_default_mode),
         "transcription.default_language": ("ja", settings.transcription_default_language),
         "vision.model": ("some-vision:7b", settings.vision_model),
+        "vision.base_url": ("http://127.0.0.1:8010/v1", settings.vision_base_url),
         "vision.num_ctx": (8192, settings.vision_num_ctx),
         "export.default_dir": ("/tmp/arkiv-out", settings.export_default_dir),
         "export.subtitle_max_cjk": (30, settings.subtitle_max_cjk),

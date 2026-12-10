@@ -104,14 +104,47 @@ def embed(
     return response.json()["embedding"]
 
 
+def _vision_openai(prompt: str, image_b64: str, model: str, base_url: str) -> Dict[str, Any]:
+    """Same contract as vision(), against an OpenAI-compatible /chat/completions
+    (mlx-vlm server, LM Studio, llama.cpp). num_ctx is an Ollama option and does
+    not apply here; the server decides its own context."""
+    start = time.time()
+    response = requests.post(
+        "{0}/chat/completions".format(base_url.rstrip("/")),
+        json={
+            "model": model,
+            "temperature": 0,
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image_b64}},
+                {"type": "text", "text": prompt},
+            ]}],
+        },
+        timeout=300,
+    )
+    response.raise_for_status()
+    data = response.json()
+    usage = data.get("usage") or {}
+    return {
+        "text": ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "",
+        "tokens_used": _safe_nonnegative_int(usage.get("total_tokens")),
+        "provider": "openai-compatible",
+        "model": model,
+        "latency_ms": int((time.time() - start) * 1000),
+    }
+
+
 def vision(
     prompt: str,
     image_b64: str,
     model: Optional[str] = None,
     provider: Provider = Provider.OLLAMA,
     num_ctx: Optional[int] = None,
+    base_url: str = "",
 ) -> Dict[str, Any]:
     model = model or OLLAMA_VISION_MODEL
+    if base_url:
+        return _vision_openai(prompt, image_b64, model, base_url)
     if num_ctx is None:
         num_ctx = OLLAMA_VISION_NUM_CTX
     start = time.time()
