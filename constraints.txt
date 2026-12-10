@@ -54,7 +54,7 @@ build==1.4.4 ; python_full_version < '3.10'
     # via chromadb
 build==1.6.1 ; python_full_version >= '3.10'
     # via chromadb
-certifi==2026.7.22
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
@@ -324,7 +324,7 @@ numpy==2.5.4 ; python_full_version >= '3.12'
     #   onnxruntime
     #   scipy
     #   soundfile
-oauthlib==4.0.0
+oauthlib==4.0.1
     # via requests-oauthlib
 onnxruntime==1.19.2 ; python_full_version < '3.10'
     # via
@@ -354,28 +354,28 @@ opentelemetry-api==1.41.1 ; python_full_version < '3.10'
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-api==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-api==1.46.1 ; python_full_version >= '3.10'
     # via
     #   chromadb
     #   fastapi
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-common==0.66b1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-common==0.67b1 ; python_full_version >= '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-exporter-otlp-proto-common==1.41.1 ; python_full_version < '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-proto-common==1.46.1 ; python_full_version >= '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-exporter-otlp-proto-grpc==1.41.1 ; python_full_version < '3.10'
     # via chromadb
-opentelemetry-exporter-otlp-proto-grpc==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-proto-grpc==1.46.1 ; python_full_version >= '3.10'
     # via chromadb
 opentelemetry-proto==1.41.1 ; python_full_version < '3.10'
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-proto==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-proto==1.46.1 ; python_full_version >= '3.10'
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
@@ -383,14 +383,14 @@ opentelemetry-sdk==1.41.1 ; python_full_version < '3.10'
     # via
     #   chromadb
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-sdk==1.46.1 ; python_full_version >= '3.10'
     # via
     #   chromadb
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-semantic-conventions==0.62b1 ; python_full_version < '3.10'
     # via opentelemetry-sdk
-opentelemetry-semantic-conventions==0.66b1 ; python_full_version >= '3.10'
+opentelemetry-semantic-conventions==0.67b1 ; python_full_version >= '3.10'
     # via opentelemetry-sdk
 orjson==3.11.5 ; python_full_version < '3.10'
     # via chromadb
@@ -587,7 +587,7 @@ scipy==1.17.1 ; python_full_version == '3.11.*' and sys_platform == 'darwin'
     # via mlx-whisper
 scipy==1.18.1 ; python_full_version >= '3.12' and sys_platform == 'darwin'
     # via mlx-whisper
-setuptools==84.0.0 ; python_full_version >= '3.10' and sys_platform == 'darwin'
+setuptools==84.2.1 ; python_full_version >= '3.10' and sys_platform == 'darwin'
     # via torch
 shellingham==1.5.4
     # via typer
