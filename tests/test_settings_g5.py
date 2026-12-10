@@ -296,6 +296,7 @@ def _accessors(settings):
         "vision.model": ("some-vision:7b", settings.vision_model),
         "vision.base_url": ("http://127.0.0.1:8010/v1", settings.vision_base_url),
         "vision.num_ctx": (8192, settings.vision_num_ctx),
+        "watch.roots": ("/Volumes/SDCARD*", settings.watch_roots),
         "export.default_dir": ("/tmp/arkiv-out", settings.export_default_dir),
         "export.subtitle_max_cjk": (30, settings.subtitle_max_cjk),
         "ingest.recursive": (False, settings.ingest_recursive),

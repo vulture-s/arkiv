@@ -102,3 +102,68 @@ def test_without_allow_missing_still_exits_1(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         watch.main()
     assert e.value.code == 1
+
+
+# ---- Phase 11.4: pattern roots + --from-settings ----
+
+def test_pattern_root_expands_on_each_call(tmp_path):
+    import watch
+    w = watch.Watcher([str(tmp_path / "SD*")], dispatch=lambda p: True)
+    assert w.has_patterns and w.roots_alive() == []
+    (tmp_path / "SD_A").mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "SD_file").write_text("x")          # a file never counts as a root
+    assert w.roots_alive() == [tmp_path / "SD_A"]
+    (tmp_path / "SD_B").mkdir()
+    assert w.roots_alive() == [tmp_path / "SD_A", tmp_path / "SD_B"]
+
+
+def test_pattern_root_scans_matching_card(tmp_path):
+    import watch
+    card = tmp_path / "SDCARD1"
+    card.mkdir()
+    (card / "C001.mp4").write_bytes(b"\0" * 10)
+    w = watch.Watcher([str(tmp_path / "SDCARD*")], dispatch=lambda p: True)
+    assert [p.name for p in w._scan(w.roots_alive())] == ["C001.mp4"]
+
+
+def test_plist_with_pattern_or_settings_keeps_alive_unconditionally(tmp_path):
+    p = wl.build_plist(["/Volumes/SD*"], "/py", home=tmp_path)
+    assert p["KeepAlive"] is True
+    q = wl.build_plist([], "/py", home=tmp_path, from_settings=True)
+    assert q["KeepAlive"] is True and q["ProgramArguments"][-1] == "--from-settings"
+
+
+def test_from_settings_without_any_root_is_refused():
+    with pytest.raises(ValueError):
+        wl.build_plist([], "/py")
+
+
+def test_watch_from_settings_reads_setting(tmp_path, monkeypatch, capsys):
+    import watch
+    import settings
+    monkeypatch.setattr(settings, "watch_roots", lambda project=None: str(tmp_path / "gone") + "; " + str(tmp_path / "SD*"))
+    monkeypatch.setattr(sys, "argv", ["watch.py", "--from-settings", "--allow-missing", "--once"])
+    monkeypatch.setattr(watch.Watcher, "load_known", lambda self: None)
+    watch.main()
+    out = capsys.readouterr().out
+    assert "skipping (not present): " + str(tmp_path / "gone") in out
+    assert "dispatched 0 file(s)" in out
+
+
+@pytest.mark.parametrize("entry,ok", [
+    ("/Volumes/SDCARD*", True), ("/Volumes/*", True), ("/Users/x/inbox", True),
+    ("inbox", False), ("/", False), ("/Vol*/x", False),
+])
+def test_watch_root_validation(entry, ok):
+    import settings
+    assert (settings.watch_root_problem(entry) is None) is ok
+
+
+def test_watch_roots_setting_rejects_bad_entry(tmp_db):
+    import importlib
+    settings = importlib.reload(importlib.import_module("settings"))
+    with pytest.raises(settings.SettingError):
+        settings.put({"watch.roots": "/Users/x/in; relative/path"})
+    settings.put({"watch.roots": "~/in; /Volumes/SD*"})
+    assert settings.split_watch_roots(settings.watch_roots())[1] == "/Volumes/SD*"
