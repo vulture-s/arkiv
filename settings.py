@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -113,6 +114,12 @@ def _schema() -> Dict[str, Dict[str, Any]]:
             "type": "str",
             "default": lambda: config.OLLAMA_VISION_MODEL,
         },
+        "vision.base_url": {
+            "group": "vision",
+            "label": "OpenAI-compatible vision server URL (blank = Ollama)",
+            "type": "str",
+            "default": lambda: config.VISION_BASE_URL,
+        },
         "vision.num_ctx": {
             "group": "vision",
             "label": "Vision context window (num_ctx)",
@@ -166,6 +173,17 @@ def _schema() -> Dict[str, Dict[str, Any]]:
             "default": lambda: "",
             "validate": lambda v: _validate_extra_roots(v),
         },
+        # Phase 11.4: folders / card mount points the folder watcher (watch.py
+        # --from-settings, and the login agent from watch_launchd.py) ingests
+        # from. A glob in the LAST path segment matches cards by name as they
+        # are mounted (/Volumes/SDCARD*, /Volumes/*).
+        "watch.roots": {
+            "group": "ingest",
+            "label": "自動監看的資料夾／記憶卡 — 一行一個（或以分號分隔），最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*",
+            "type": "str",
+            "default": lambda: "",
+            "validate": lambda v: _validate_watch_roots(v),
+        },
         # Issue #558. Consumed by ingest Phase 3 (`ingest.proxies_mode`) and by
         # /api/stream, which has to tell a user of a `never` library why the
         # clip has no proxy instead of implying the next ingest will make one.
@@ -187,6 +205,38 @@ def _validate_extra_roots(value: str) -> None:
     import webguard
     for entry in webguard._split_extra_roots(value):
         problem = webguard._extra_root_problem(entry)
+        if problem:
+            raise SettingError(problem)
+
+
+def split_watch_roots(value: str) -> List[str]:
+    """`watch.roots` → entries, `~` expanded, order kept, duplicates dropped."""
+    out: List[str] = []
+    for raw in re.split(r"[;\n]", value or ""):
+        e = os.path.expanduser(raw.strip())
+        if e and e not in out:
+            out.append(e)
+    return out
+
+
+def watch_root_problem(entry: str) -> Optional[str]:
+    """Why `entry` can't be a watch root, or None. Absolute only (launchd has no
+    cwd/shell to resolve against); a glob only in the last segment (a pattern in
+    the middle would make the watcher rglob whole trees it was never told about);
+    never the filesystem root."""
+    if not os.path.isabs(entry):
+        return "watch root must be a full path: %s" % entry
+    parent, last = os.path.split(entry.rstrip("/\\"))
+    if not last:
+        return "refusing to watch the filesystem root: %s" % entry
+    if any(ch in parent for ch in "*?["):
+        return "a wildcard is only allowed in the last path segment: %s" % entry
+    return None
+
+
+def _validate_watch_roots(value: str) -> None:
+    for entry in split_watch_roots(value):
+        problem = watch_root_problem(entry)
         if problem:
             raise SettingError(problem)
 
@@ -310,6 +360,12 @@ def vision_model(project: Optional[str] = None) -> str:
     return for_project("vision.model", project)
 
 
+def vision_base_url(project: Optional[str] = None) -> str:
+    """OpenAI-compatible vision server base URL, or "" for Ollama (the default).
+    Equals config.VISION_BASE_URL when unset."""
+    return str(for_project("vision.base_url", project) or "").strip().rstrip("/")
+
+
 def vision_num_ctx(project: Optional[str] = None) -> int:
     """Effective vision num_ctx. Equals config.OLLAMA_VISION_NUM_CTX when unset."""
     return for_project("vision.num_ctx", project)
@@ -363,6 +419,11 @@ def source_preset_list(project: Optional[str] = None) -> List[Dict[str, str]]:
         out.append({"label": label or path.rstrip("/").split("/")[-1] or path,
                     "path": path})
     return out
+
+
+def watch_roots(project: Optional[str] = None) -> str:
+    """The raw `watch.roots` string; split with split_watch_roots()."""
+    return str(for_project("watch.roots", project) or "")
 
 
 def ingest_extra_roots(project: Optional[str] = None) -> str:

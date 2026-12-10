@@ -61,18 +61,23 @@
   let settingsList = []     // describe() output
   let settingsBusy = false
   let settingsMsg = ''
-  let visModel = '', visNumCtx = 16384, expDir = '', subMaxCjk = 14  // local edit buffers
+  let visModel = '', visBaseUrl = '', visNumCtx = 16384, expDir = '', subMaxCjk = 14  // local edit buffers
   // ingest.extra_roots — stored as one ';'-separated string, edited one per line.
   let extraRoots = ''
+  // watch.roots (Phase 11.4) — same storage shape; read by watch.py --from-settings.
+  let watchRoots = ''
   function settingMeta(key) { return settingsList.find((s) => s.key === key) || null }
   async function loadSettings() {
     try { settingsList = (await api.getSettings()).settings || [] } catch { settingsList = [] }
     const vm = settingMeta('vision.model'); if (vm) visModel = vm.value
     const vc = settingMeta('vision.num_ctx'); if (vc) visNumCtx = vc.value
+    const vb = settingMeta('vision.base_url'); if (vb) visBaseUrl = vb.value || ''
     const ed = settingMeta('export.default_dir'); if (ed) expDir = ed.value
     const sm = settingMeta('export.subtitle_max_cjk'); if (sm) subMaxCjk = sm.value
     const er = settingMeta('ingest.extra_roots')
     if (er) extraRoots = String(er.value || '').split(/[;\n]/).map((x) => x.trim()).filter(Boolean).join('\n')
+    const wr = settingMeta('watch.roots')
+    if (wr) watchRoots = String(wr.value || '').split(/[;\n]/).map((x) => x.trim()).filter(Boolean).join('\n')
   }
   async function saveSetting(values) {
     settingsBusy = true; settingsMsg = ''
@@ -580,6 +585,20 @@
                   {#if settingsMsg}<span class="setmsg">{settingsMsg}</span>{/if}
                 </div>
               </div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('自動監看的資料夾／記憶卡 · 一行一個')}</Mono>
+                <div class="setctl">
+                  <textarea class="ak-input" rows="3" bind:value={watchRoots} spellcheck="false"
+                            placeholder={'~/Movies/inbox\n/Volumes/SDCARD*'}></textarea>
+                  {#if settingMeta('watch.roots')}<span class="srctag">{settingMeta('watch.roots').source}</span>{/if}
+                </div>
+              </div>
+              <div class="frow"><span></span>
+                <div class="setctl">
+                  <button class="ak-btn" on:click={() => saveSetting({ 'watch.roots': watchRoots.split('\n').map((x) => x.trim()).filter(Boolean).join('; ') })} disabled={settingsBusy}>{$t('儲存')}</button>
+                  <button class="ak-btn" on:click={() => resetSettingKey('watch.roots')} disabled={settingsBusy}>{$t('重設')}</button>
+                  <span class="setmsg">{$t('放進這些資料夾或插入符合名稱的記憶卡就會自動匯入。最後一段可用 *。開機自動啟動：')}<code>python watch_launchd.py install --from-settings</code></span>
+                </div>
+              </div>
             </div>
           </section>
         {:else if section === 'transcription'}
@@ -624,6 +643,12 @@
                   {#if settingMeta('vision.model')}<span class="srctag">{settingMeta('vision.model').source}</span>{/if}
                 </div>
               </div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Server URL (OpenAI-compatible)</Mono>
+                <div class="setctl">
+                  <input class="ak-input" bind:value={visBaseUrl} placeholder="blank = Ollama · e.g. http://127.0.0.1:8010/v1" spellcheck="false" />
+                  {#if settingMeta('vision.base_url')}<span class="srctag">{settingMeta('vision.base_url').source}</span>{/if}
+                </div>
+              </div>
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Context window (num_ctx)</Mono>
                 <div class="setctl">
                   <input class="ak-input num" type="number" min="512" max="131072" bind:value={visNumCtx} />
@@ -632,8 +657,8 @@
               </div>
               <div class="frow"><span></span>
                 <div class="setctl">
-                  <button class="ak-btn" on:click={() => saveSetting({ 'vision.model': visModel, 'vision.num_ctx': Number(visNumCtx) })} disabled={settingsBusy}>{$t('儲存全庫預設')}</button>
-                  <button class="ak-btn" on:click={() => { resetSettingKey('vision.model'); resetSettingKey('vision.num_ctx') }} disabled={settingsBusy}>{$t('重設')}</button>
+                  <button class="ak-btn" on:click={() => saveSetting({ 'vision.model': visModel, 'vision.base_url': visBaseUrl.trim(), 'vision.num_ctx': Number(visNumCtx) })} disabled={settingsBusy}>{$t('儲存全庫預設')}</button>
+                  <button class="ak-btn" on:click={() => { resetSettingKey('vision.model'); resetSettingKey('vision.base_url'); resetSettingKey('vision.num_ctx') }} disabled={settingsBusy}>{$t('重設')}</button>
                   {#if settingsMsg}<span class="setmsg">{settingsMsg}</span>{/if}
                 </div>
               </div>
