@@ -360,6 +360,9 @@ python watch.py ~/Movies/rushes --poll-interval 10
 # …or start it at login (macOS launchd; an unplugged card is skipped, not a crash loop)
 python watch_launchd.py install ~/Movies/rushes /Volumes/SDCARD
 python watch_launchd.py status        # / uninstall
+# Cards by name pattern, and/or the folders saved in Settings → Ingest → watched folders
+python watch.py '/Volumes/SDCARD*' ~/Movies/inbox
+python watch_launchd.py install --from-settings
 
 # API search (requires server running)
 # Linux / macOS / Git Bash

@@ -6,6 +6,7 @@ so cards and inbox folders are ingested without a terminal left open.
 
     python watch_launchd.py install ~/Movies/inbox /Volumes/SDCARD
     python watch_launchd.py install ~/Movies/inbox --debounce 10 --dry-run
+    python watch_launchd.py install --from-settings     # Settings → Ingest → watch folders
     python watch_launchd.py status
     python watch_launchd.py uninstall
 
@@ -48,26 +49,40 @@ def normalize_roots(roots: Sequence[str]) -> List[str]:
     watch nothing."""
     out: List[str] = []
     for r in roots:
-        p = str(Path(os.path.expanduser(r)).resolve(strict=False))
+        e = os.path.expanduser(r)
+        p = os.path.abspath(e) if _is_pattern(e) else str(Path(e).resolve(strict=False))
         if p not in out:
             out.append(p)
     return out
 
 
+def _is_pattern(path: str) -> bool:
+    return any(ch in path for ch in "*?[")
+
+
 def build_plist(roots: Sequence[str], python: str, debounce: float = 5.0,
-                home: Optional[Path] = None) -> Dict:
-    if not roots:
-        raise ValueError("at least one root is required")
+                home: Optional[Path] = None, from_settings: bool = False) -> Dict:
+    if not roots and not from_settings:
+        raise ValueError("at least one root (or --from-settings) is required")
     for r in roots:
         if not os.path.isabs(r):
             raise ValueError("root must be absolute: %r" % r)
     args = [python, str(REPO / "watch.py"), *roots, "--debounce", str(debounce), "--allow-missing"]
+    if from_settings:
+        args.append("--from-settings")
+    # PathState needs literal paths known now. Settings can change after install
+    # and a glob has no single path, so those run always (watch.py keeps polling
+    # for a matching card; ThrottleInterval bounds restarts if it exits).
+    if from_settings or any(_is_pattern(r) for r in roots):
+        keep_alive = True
+    else:
+        keep_alive = {"PathState": {r: True for r in roots}}
     return {
         "Label": LABEL,
         "ProgramArguments": args,
         "WorkingDirectory": str(REPO),
         "RunAtLoad": True,
-        "KeepAlive": {"PathState": {r: True for r in roots}},
+        "KeepAlive": keep_alive,
         "ThrottleInterval": 30,
         "EnvironmentVariables": {
             # launchd's PATH lacks Homebrew; ingest needs ffmpeg/ffprobe.
@@ -84,14 +99,17 @@ def _launchctl(*args: str, run=subprocess.run) -> int:
 
 
 def install(roots: Sequence[str], debounce: float, dry_run: bool = False,
-            python: Optional[str] = None, home: Optional[Path] = None, run=subprocess.run) -> int:
+            python: Optional[str] = None, home: Optional[Path] = None, run=subprocess.run,
+            from_settings: bool = False) -> int:
     roots = normalize_roots(roots)
-    plist = build_plist(roots, python or sys.executable, debounce, home)
+    plist = build_plist(roots, python or sys.executable, debounce, home, from_settings)
     dst = agent_path(home)
     domain = "gui/%d" % os.getuid()
-    present = [r for r in roots if os.path.isdir(r)]
+    present = [r for r in roots if _is_pattern(r) or os.path.isdir(r)]
     print("  agent : %s" % dst)
-    print("  roots : %s" % ", ".join(roots))
+    print("  roots : %s" % (", ".join(roots) or "(none on the command line)"))
+    if from_settings:
+        print("  also  : the library's watch.roots setting, read each time the watcher starts")
     if len(present) < len(roots):
         print("  note  : not present now (will start when mounted): %s"
               % ", ".join(r for r in roots if r not in present))
@@ -130,7 +148,10 @@ def status(home: Optional[Path] = None, run=subprocess.run) -> int:
         print("  not installed")
         return 1
     plist = plistlib.loads(dst.read_bytes())
-    roots = list((plist.get("KeepAlive") or {}).get("PathState", {}))
+    pa = plist.get("ProgramArguments") or []
+    roots = [a for a in pa[2:] if a.startswith("/")]
+    if "--from-settings" in pa:
+        roots.append("(+ watch.roots setting)")
     rc = _launchctl("print", "gui/%d/%s" % (os.getuid(), LABEL), run=run)
     print("  installed : %s" % dst)
     print("  roots     : %s" % ", ".join(roots))
@@ -142,7 +163,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Run the arkiv folder watcher at login (macOS)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     pi = sub.add_parser("install", help="install (or replace) the login agent")
-    pi.add_argument("roots", nargs="+")
+    pi.add_argument("roots", nargs="*")
+    pi.add_argument("--from-settings", action="store_true",
+                    help="watch the library's watch.roots setting (Settings → Ingest)")
     pi.add_argument("--debounce", type=float, default=5.0)
     pi.add_argument("--dry-run", action="store_true", help="print the plist; write nothing")
     sub.add_parser("uninstall", help="unload and remove the login agent")
@@ -153,7 +176,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
               "under your own service manager." % sys.platform)
         return 2
     if a.cmd == "install":
-        return install(a.roots, a.debounce, a.dry_run)
+        if not a.roots and not a.from_settings:
+            pi.error("give roots, or --from-settings")
+        return install(a.roots, a.debounce, a.dry_run, from_settings=a.from_settings)
     if a.cmd == "uninstall":
         return uninstall()
     return status()

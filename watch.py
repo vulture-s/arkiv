@@ -26,6 +26,7 @@ observer + run loop are the thin I/O shell (verified on-device).
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import signal
 import subprocess
@@ -221,6 +222,10 @@ def _failure_detail(result) -> str:
 
 # ── watcher core (testable) ──────────────────────────────────────────────────
 
+def _is_pattern(path: str) -> bool:
+    return any(ch in path for ch in "*?[")
+
+
 class Watcher:
     """Ties roots → candidate files → stability → dispatch. `tick()` is the pure
     polling step (also reused to drain candidates queued by watchdog events)."""
@@ -243,7 +248,10 @@ class Watcher:
         max_batch: int = 8,
         batch_hold_s: float = 30.0,
     ):
+        # A root may be a glob in its last segment (Phase 11.4: /Volumes/SDCARD*),
+        # re-expanded on every roots_alive() so a card mounted later is picked up.
         self.roots = [Path(r) for r in roots]
+        self.has_patterns = any(_is_pattern(str(r)) for r in self.roots)
         self.tracker = StabilityTracker(debounce_s)
         self.dispatch = dispatch
         self.clock = clock
@@ -278,8 +286,15 @@ class Watcher:
                   f"starting empty — existing files may be re-processed")
 
     def roots_alive(self) -> List[Path]:
-        """Roots that still exist. A disappeared root = card unmounted."""
-        return [r for r in self.roots if r.exists()]
+        """Roots that exist right now. A disappeared root = card unmounted; a
+        pattern root expands to whatever currently matches (sorted, dirs only)."""
+        out: List[Path] = []
+        for r in self.roots:
+            if _is_pattern(str(r)):
+                out.extend(Path(m) for m in sorted(glob.glob(str(r))) if os.path.isdir(m))
+            elif r.exists():
+                out.append(r)
+        return out
 
     def _scan(self, roots: Iterable[Path]) -> List[Path]:
         found: List[Path] = []
@@ -397,9 +412,12 @@ class Watcher:
         try:
             while True:
                 alive = self.roots_alive()
-                if not alive:
+                if not alive and not self.has_patterns:
                     print("  all watched roots gone (unmounted) — stopping")
                     break
+                # With a pattern root, nothing matching yet just means no card is
+                # in: keep polling (FSEvents only covers roots alive at start, so a
+                # card mounted later is found by this safety scan, ~poll_interval).
                 # Drain watchdog-queued candidates, then a full safety scan.
                 queued = list(self._candidates)
                 self._candidates.clear()
@@ -443,7 +461,10 @@ class Watcher:
 
 def main():
     parser = argparse.ArgumentParser(description="arkiv folder watcher (Phase 11.2)")
-    parser.add_argument("roots", nargs="+", help="One or more directories / mount points to watch")
+    parser.add_argument("roots", nargs="*", help="One or more directories / mount points to watch "
+                        "(the last segment may be a glob, e.g. '/Volumes/SDCARD*')")
+    parser.add_argument("--from-settings", action="store_true",
+                        help="Also watch the library's `watch.roots` setting (Settings → Ingest)")
     parser.add_argument("--debounce", type=float, default=5.0,
                         help="Seconds a file's size+mtime must hold steady before ingest (default: 5)")
     parser.add_argument("--poll-interval", type=float, default=5.0,
@@ -460,12 +481,20 @@ def main():
                         help="Seconds to hold ready files while others are still copying in, so they batch (default: 30, 0 = never hold)")
     args = parser.parse_args()
 
-    roots = [Path(r).expanduser().resolve() for r in args.roots]
-    missing = [r for r in roots if not r.is_dir()]
+    specs = list(args.roots)
+    if args.from_settings:
+        import settings as _settings
+        for e in _settings.split_watch_roots(_settings.watch_roots()):
+            if e not in specs:
+                specs.append(e)
+    if not specs:
+        parser.error("no roots: pass paths, or --from-settings with Settings → Ingest → watch folders set")
+    roots = [Path(r).expanduser() if _is_pattern(r) else Path(r).expanduser().resolve() for r in specs]
+    missing = [r for r in roots if not _is_pattern(str(r)) and not r.is_dir()]
     if missing and args.allow_missing:
         print("  skipping (not present): " + ", ".join(str(m) for m in missing))
         roots = [r for r in roots if r not in missing]
-        if not roots:
+        if not roots:  # (a pattern root is never "missing", so this means none at all)
             # launchd's KeepAlive/PathState starts us again when one appears.
             print("  no watched root is present; exiting")
             return
