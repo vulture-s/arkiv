@@ -32,8 +32,9 @@ from pathres import _display_path, _resolve_media_path
 def _build_scenes(frames: List[Dict[str, Any]], media_duration_s: float) -> List[Dict[str, Any]]:
     """Frames → per-scene dicts. The shared core; carries NO path/URL field.
 
-    Per-scene shape (breaking change 2026-06-29): each scene = one scene-detect
-    boundary persisted in the frames table, with end_s computed from the next
+    Per-scene shape (breaking change 2026-06-29): each scene = one frame
+    persisted in the frames table — a scene-detect cut OR an evenly spaced
+    sample (clips under 60 s, or no cut found; see frames.boundary_source), with end_s computed from the next
     frame's start (or media.duration_s for the last). Consumers (smart-edit,
     OpenMontage arkiv_clip_search, Vyra, Palmier) expect start/end/duration +
     vision metadata per scene, not a per-frame flat list.
@@ -122,6 +123,15 @@ def _scenes_core(media_id: int, rec: Dict[str, Any],
 # true when both are visible in one screenful. Everything above the fold —
 # envelope, boundaries, vision fields — is shared by construction.
 
+def _append_boundary_source(scene: Dict[str, Any], frame: Dict[str, Any]) -> None:
+    """Shared by both surfaces, appended right after the keyframe key and only
+    when recorded — rows ingested before the column existed omit it, so their
+    bodies stay byte-identical. Absent = unknown, NOT "fixed-sample"."""
+    src = frame.get("boundary_source")
+    if src:
+        scene["boundary_source"] = src
+
+
 def _append_camera_motion(scene: Dict[str, Any], frame: Dict[str, Any]) -> None:
     """Shared by both surfaces, appended AFTER the keyframe key and only when the
     scene was measured — the same conditional-append convention as keyframe_url,
@@ -181,6 +191,7 @@ def _scenes_payload(media_id: int, rec: Dict[str, Any],
             # Appended LAST, and conditionally: key order is contract, and a
             # scene with no thumbnail omits the key rather than carrying null.
             scene["keyframe_url"] = _keyframe_url(frame["thumbnail_path"])
+        _append_boundary_source(scene, frame)
         _append_camera_motion(scene, frame)
         _append_people(scene, identities)
     return payload
@@ -195,6 +206,7 @@ def _scenes_for_mcp(media_id: int, rec: Dict[str, Any],
     for scene, frame in zip(payload["scenes"], frames):
         if frame.get("thumbnail_path"):
             scene["keyframe_path"] = _keyframe_path(frame["thumbnail_path"])
+        _append_boundary_source(scene, frame)
         _append_camera_motion(scene, frame)
         _append_people(scene, identities)
     return payload

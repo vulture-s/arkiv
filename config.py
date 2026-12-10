@@ -182,6 +182,17 @@ OLLAMA_VISION_FALLBACK_MODEL = os.getenv(
 )
 VISION_FALLBACK_MODEL = OLLAMA_VISION_FALLBACK_MODEL
 
+# Optional OpenAI-compatible vision server (blank = Ollama, the default). When set,
+# primary frame descriptions go to {base}/chat/completions instead of Ollama's
+# /api/generate. Measured 2026-12-10 on an M2 Max: the same Qwen3-VL-8B (4-bit)
+# served by mlx-vlm answers in 3–7 s/frame vs 54–245 s/frame under Ollama (the
+# regression above), and in two 20-frame side-by-sides it misread fewer frames than
+# qwen2.5vl:7b. Apple-Silicon only for MLX — but any OpenAI-compatible server works
+# (mlx-vlm `python -m mlx_vlm.server`, LM Studio, llama.cpp server), which is why
+# this is a URL and not an "MLX" switch. The model name comes from vision.model.
+# The fallback model (above) always runs on Ollama.
+VISION_BASE_URL = os.getenv("ARKIV_VISION_BASE_URL", "").strip().rstrip("/")
+
 # Cap the vision model's context window so it fits in GPU VRAM. qwen3-vl's
 # default context balloons the model to ~28 GB, which on a 12 GB GPU (e.g.
 # RTX 4070) offloads ~75% to CPU and drops vision to minutes/frame. 16384 is

@@ -90,7 +90,9 @@ coloredlogs==15.0.1 ; python_full_version < '3.11'
     # via onnxruntime
 coverage==7.10.7 ; python_full_version < '3.10'
     # via pytest-cov
-coverage==7.16.2 ; python_full_version >= '3.10'
+coverage==7.16.2 ; python_full_version == '3.10.*'
+    # via pytest-cov
+coverage==7.18.0 ; python_full_version >= '3.11'
     # via pytest-cov
 cryptography==50.0.2 ; python_full_version >= '3.10'
     # via pyjwt
@@ -120,7 +122,7 @@ filelock==4.1.0 ; python_full_version == '3.10.*'
     # via
     #   huggingface-hub
     #   torch
-filelock==4.3.1 ; python_full_version >= '3.11'
+filelock==4.4.2 ; python_full_version >= '3.11'
     # via
     #   huggingface-hub
     #   torch
@@ -352,28 +354,28 @@ opentelemetry-api==1.41.1 ; python_full_version < '3.10'
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-api==1.45.2 ; python_full_version >= '3.10'
+opentelemetry-api==1.46.1 ; python_full_version >= '3.10'
     # via
     #   chromadb
     #   fastapi
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-otlp-common==0.66b1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-common==0.67b1 ; python_full_version >= '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-exporter-otlp-proto-common==1.41.1 ; python_full_version < '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-exporter-otlp-proto-common==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-proto-common==1.46.1 ; python_full_version >= '3.10'
     # via opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-exporter-otlp-proto-grpc==1.41.1 ; python_full_version < '3.10'
     # via chromadb
-opentelemetry-exporter-otlp-proto-grpc==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-exporter-otlp-proto-grpc==1.46.1 ; python_full_version >= '3.10'
     # via chromadb
 opentelemetry-proto==1.41.1 ; python_full_version < '3.10'
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-proto==1.45.1 ; python_full_version >= '3.10'
+opentelemetry-proto==1.46.1 ; python_full_version >= '3.10'
     # via
     #   opentelemetry-exporter-otlp-proto-common
     #   opentelemetry-exporter-otlp-proto-grpc
@@ -381,14 +383,14 @@ opentelemetry-sdk==1.41.1 ; python_full_version < '3.10'
     # via
     #   chromadb
     #   opentelemetry-exporter-otlp-proto-grpc
-opentelemetry-sdk==1.45.2 ; python_full_version >= '3.10'
+opentelemetry-sdk==1.46.1 ; python_full_version >= '3.10'
     # via
     #   chromadb
     #   opentelemetry-exporter-otlp-common
     #   opentelemetry-exporter-otlp-proto-grpc
 opentelemetry-semantic-conventions==0.62b1 ; python_full_version < '3.10'
     # via opentelemetry-sdk
-opentelemetry-semantic-conventions==0.66b2 ; python_full_version >= '3.10'
+opentelemetry-semantic-conventions==0.67b1 ; python_full_version >= '3.10'
     # via opentelemetry-sdk
 orjson==3.11.5 ; python_full_version < '3.10'
     # via chromadb
@@ -606,7 +608,7 @@ starlette==1.7.0 ; python_full_version == '3.10.*'
     #   fastapi
     #   mcp
     #   sse-starlette
-starlette==1.8.0 ; python_full_version >= '3.11'
+starlette==1.10.0 ; python_full_version >= '3.11'
     # via
     #   fastapi
     #   mcp
@@ -629,7 +631,7 @@ tokenizers==0.23.3 ; python_full_version >= '3.10'
     # via
     #   chromadb
     #   faster-whisper
-tomli==2.5.0 ; python_full_version <= '3.11'
+tomli==2.5.0 ; python_full_version < '3.11'
     # via
     #   build
     #   coverage
@@ -738,7 +740,7 @@ whisper-guard==0.3.3
     # via
     #   -r requirements-ci.txt
     #   -r requirements.txt
-xxhash==4.0.1
+xxhash==4.1.0
     # via
     #   -r requirements-ci.txt
     #   -r requirements.txt

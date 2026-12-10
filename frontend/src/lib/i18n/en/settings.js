@@ -149,6 +149,8 @@ export default {
   "真實生效": "In effect",
   "：匯入前的路徑檢查會讀這裡（整顆本機磁碟如 C:\\ 不能加）。": ": the pre-ingest path check reads this list (a whole local drive such as C:\\ cannot be added).",
   "額外允許的資料夾 · 一行一個": "Extra allowed folders · one per line",
+  "自動監看的資料夾／記憶卡 · 一行一個": "Watched folders / cards · one per line",
+  "放進這些資料夾或插入符合名稱的記憶卡就會自動匯入。最後一段可用 *。開機自動啟動：": "Files dropped into these folders, or on a card whose mount name matches, are ingested automatically. The last segment may use *. Start at login: ",
   "儲存": "Save",
   "轉錄品質預設（whisper-guard 0–4）與強制語言，每次匯入於 setup 對話框選。此處顯示可用選項 + 目前預設；設成全庫預設＝下一步（settings 表）。": "Transcription quality presets (whisper-guard 0–4) and a forced language are chosen per ingest in the setup dialog. This shows the available options and current defaults; library-wide defaults are the next step (settings table).",
   "語言預設": "default language",
