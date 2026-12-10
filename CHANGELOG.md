@@ -27,6 +27,9 @@
 ### 修正
 - **跨過被剪掉靜音的字幕不再停留過長**：VAD 剪掉靜音後，segment 的 end 只要稍微越過所在的 chunk（≤ 0.3 秒，也就是 VAD 前後 padding 的寬度），就會被換算到下一個 chunk，中間那段靜音全部算進同一句字幕（實例 `再滑回去` 0.14–10.84，文字只講一秒多）。現在這種小幅越界會把 end 夾回原 chunk 在媒體上的結束點；越界更多的（真的跨兩段的長句）照舊。只影響之後新轉錄的檔，已入庫的逐字稿要重轉才會變。
 
+### 文件
+- **README 對外版收尾**：「MCP 區網連線」細節從 README 移到 `docs/api.md`／`docs/api.zh-TW.md`，README 只留連結；中文版 README 補上 Windows 安裝檔、內建範例素材、Docker 掛素材資料夾與分機部署（Ollama 在另一台）——原本中文版還寫著「Windows 目前沒有預建 app」。
+
 ### 內部
 - **發版流程：兩個平台平行建置，最後一個 `publish` job 統一建 Release**（arkiv-ops todo）：macOS／Windows 兩腿只上傳 workflow artifact、不再各自寫同一個 GitHub Release，Windows 腿拿掉 `needs: release` 序列化；任一腿失敗就不發布，不會再出現只有一半檔案的 Release。dry-run 的 artifact 名稱改為 `arkiv-macos`／`arkiv-windows`。
 
