@@ -2862,6 +2862,7 @@ def main():
                                     energy=fd.get("energy"),
                                     edit_position=fd.get("edit_position"),
                                     edit_reason=fd.get("edit_reason"),
+                                    boundary_source=fd.get("boundary_source"),
                                     _conn=conn,
                                 )
                                 if fd.get("camera_motion"):

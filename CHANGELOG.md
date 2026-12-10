@@ -2,8 +2,25 @@
 
 ## Unreleased
 
+**MCP 讀取可以只拿需要的那一段；場景邊界標明來源，並抓得到溶接。**
+
 ### 新增
 - **畫面描述可以改用 OpenAI 相容的模型服務**：設定 `vision.base_url`（或環境變數 `ARKIV_VISION_BASE_URL`）後，主要的畫面描述改送到 `{base}/chat/completions`，模型名稱沿用 `vision.model`。留空＝照舊走 Ollama，預設不變。在 Apple Silicon 上用 mlx-vlm 跑 Qwen3-VL-8B，實測每幀 3–7 秒（同一顆模型走 Ollama 要 54–245 秒），兩輪各 20 幀的並排對照中看錯的比 qwen2.5vl:7b 少。LM Studio、llama.cpp server 也能接。備援模型仍走 Ollama；匯入前會先查 `{base}/models` 確認服務上有這個模型，沒有就停下來說清楚。
+- **`get_transcript` 可讀時間區段**：新參數 `start_s`／`end_s` 只回傳與區段重疊的 segments（和 words），
+  `transcript` 也只由這些 segments 組成；`segments_only=true` 省略整段文字。`media_ids` 批次同樣適用。
+  沒有 segment 時間碼的舊素材無法依時間切，會回 `transcript: null`＋`range_unavailable: true`。
+- **`get_media` 輕量模式**：`light=true` 去掉 transcript／segments_json／words_json／frame_tags；
+  `fields=[...]` 只回指定欄位。預設仍是完整紀錄，舊呼叫不受影響。
+- **場景標明邊界來源**：`get_scenes` 與 `GET /api/media/{id}/scenes` 每個場景多一個 `boundary_source`
+  —— `scene-detect`（偵測到硬切）、`dissolve`（溶接／淡入淡出的中點）、`fixed-sample`（60 秒以下的片、
+  或沒偵測到切點時的等距取樣，**不是**換鏡點）。存在 frames 新欄位 `boundary_source`；
+  既有素材沒有這個值，回應中就不出現這個 key（＝未知），重新 ingest（`--refresh`）後才有。
+- **溶接偵測**：60 秒以上的影片除了硬切，也會找溶接（cross-fade）與淡入淡出，當作場景邊界。
+
+### 行為變更
+- 長片 ingest 多一道低解析度解碼（10 fps、160 px 灰階）找溶接；60 秒 1080p 測試片上約為原本場景偵測耗時的一半。
+  有溶接的片場景數可能變多（仍受原本的每片張數上限約束）。
+- `get_scenes` 的說明不再宣稱每個場景都是偵測到的切點。
 
 ### 修正
 - **跨過被剪掉靜音的字幕不再停留過長**：VAD 剪掉靜音後，segment 的 end 只要稍微越過所在的 chunk（≤ 0.3 秒，也就是 VAD 前後 padding 的寬度），就會被換算到下一個 chunk，中間那段靜音全部算進同一句字幕（實例 `再滑回去` 0.14–10.84，文字只講一秒多）。現在這種小幅越界會把 end 夾回原 chunk 在媒體上的結束點；越界更多的（真的跨兩段的長句）照舊。只影響之後新轉錄的檔，已入庫的逐字稿要重轉才會變。

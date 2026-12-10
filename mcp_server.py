@@ -257,13 +257,38 @@ def search_media_impl(
     return enriched[:limit]
 
 
-def get_media_impl(media_id: int) -> Optional[Dict[str, Any]]:
-    """Full metadata for one media item (sanitized paths + tags), or None."""
+# The media columns that make a get_media payload large: the flat transcript plus
+# the raw segment / word / per-frame JSON blobs. On an interview clip they are
+# tens to hundreds of KB, and get_transcript already serves the text in a
+# projected, sliceable form — so `light` drops exactly these.
+_HEAVY_MEDIA_FIELDS = ("transcript", "segments_json", "words_json", "frame_tags")
+
+
+def get_media_impl(
+    media_id: int,
+    light: bool = False,
+    fields: Optional[List[str]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Metadata for one media item (sanitized paths + tags), or None.
+
+    Default (light=False, fields=None) is the full record, unchanged. `light`
+    drops _HEAVY_MEDIA_FIELDS; `fields` keeps only the named keys (plus `id`).
+    An unknown field name is an error rather than a silently missing key."""
     rec = db.get_record_by_id(int(media_id))
     if not rec:
         return None
     out = _full(rec)
     out["tags"] = _tag_names(int(media_id))
+    if light:
+        for key in _HEAVY_MEDIA_FIELDS:
+            out.pop(key, None)
+    if fields is not None:
+        wanted = [str(f) for f in fields]
+        unknown = [f for f in wanted if f not in out and f not in _HEAVY_MEDIA_FIELDS]
+        if unknown:
+            raise ValueError("unknown field(s) {0}; available: {1}".format(
+                ", ".join(unknown), ", ".join(sorted(out))))
+        out = {k: out[k] for k in ["id"] + wanted if k in out}
     return out
 
 
@@ -330,31 +355,83 @@ def _project_segments(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+def _overlaps(row: Dict[str, Any], start_s: Optional[float], end_s: Optional[float]) -> bool:
+    """True when [row.start, row.end] overlaps the requested window by more than
+    a point. A row whose timing is missing or non-numeric cannot be placed in
+    time, so it is left out of a sliced read rather than guessed into it."""
+    try:
+        r_start = float(row.get("start"))
+        r_end = float(row.get("end"))
+    except (TypeError, ValueError):
+        return False
+    if start_s is not None and r_end <= start_s:
+        return False
+    if end_s is not None and r_start >= end_s:
+        return False
+    return True
+
+
 def get_transcript_impl(
     media_id: int,
     include_words: bool = False,
     max_words: int = 5000,
+    start_s: Optional[float] = None,
+    end_s: Optional[float] = None,
+    segments_only: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """Transcript + timecodes for one media item, or None."""
+    """Transcript + timecodes for one media item, or None.
+
+    start_s / end_s (either or both) keep only segments (and words) that overlap
+    that window, and `transcript` becomes the text of just those segments.
+    segments_only drops the flat `transcript` key. With neither, the shape is
+    exactly the pre-existing one."""
+    if start_s is not None:
+        start_s = float(start_s)
+    if end_s is not None:
+        end_s = float(end_s)
+    if start_s is not None and end_s is not None and end_s <= start_s:
+        raise ValueError("end_s must be greater than start_s")
+    ranged = start_s is not None or end_s is not None
+
     rec = db.get_record_by_id(int(media_id))
     if not rec:
         return None
     word_rows = _json_rows(rec.get("words_json"))
+    all_segments = _project_segments(_json_rows(rec.get("segments_json")))
+    segments = all_segments
+    transcript = rec.get("transcript")
+    if ranged:
+        segments = [seg for seg in all_segments if _overlaps(seg, start_s, end_s)]
+        # No segment timing (pre-9.4 clips) = the flat text cannot be cut by
+        # time. Say so instead of handing back the whole text or a silent "".
+        if all_segments:
+            transcript = "\n".join(
+                (seg.get("text") or "").strip() for seg in segments if seg.get("text"))
+        else:
+            transcript = None
     out = {
         # unchanged keys — pre-existing consumers keep working verbatim
         "id": rec.get("id"),
         "filename": rec.get("filename"),
         "lang": rec.get("lang"),
-        "transcript": rec.get("transcript"),
+        "transcript": transcript,
         # new: the timecodes. `segments` is the point of this tool — an agent
         # that only gets flat text cannot cut on a quote.
         "duration_s": rec.get("duration_s"),
-        "segments": _project_segments(_json_rows(rec.get("segments_json"))),
+        "segments": segments,
         # advertise word-level availability without paying for it
         "has_words": bool(word_rows),
     }
+    if segments_only:
+        del out["transcript"]
+    if ranged:
+        out["range"] = {"start_s": start_s, "end_s": end_s}
+        if not all_segments:
+            out["range_unavailable"] = True
     if include_words:
         words = _project(word_rows, _WORD_KEYS)
+        if ranged:
+            words = [w for w in words if _overlaps(w, start_s, end_s)]
         out["words"] = words[:max_words]
         out["words_truncated"] = len(words) > max_words
     return out
@@ -561,13 +638,27 @@ def search_media(query: str, limit: int = 20) -> str:
 
 
 @mcp.tool()
-def get_media(media_id: int) -> str:
-    """Full metadata for one media item (relative paths, tags, vision fields).
+def get_media(
+    media_id: int,
+    light: bool = False,
+    fields: Optional[List[str]] = None,
+) -> str:
+    """Metadata for one media item (relative paths, tags, vision fields).
+
+    By default this is the FULL record, which includes the whole transcript and
+    the raw segments_json / words_json / frame_tags blobs — on a long interview
+    that is a very large payload. For the text, call get_transcript instead (it
+    can return just a time range); for the visual side, get_scenes.
+
+    light=true   drop transcript, segments_json, words_json and frame_tags
+    fields=[...] return only these keys (plus id), e.g.
+                 ["filename", "duration_s", "camera_model", "tags"]. An unknown
+                 name is an error that lists the available ones.
 
     Returns a JSON object, or null if the id is unknown.
     """
     _require_ready()
-    return _j(get_media_impl(media_id))
+    return _j(get_media_impl(media_id, light=light, fields=fields))
 
 
 @mcp.tool()
@@ -579,8 +670,11 @@ def get_scenes(media_id: Optional[int] = None, media_ids: Optional[List[int]] = 
     result is {items: [<object below>, ...], missing: [ids not found]}.
 
     Use this to decide WHICH PART of a clip to use: search_media/get_media answer
-    "which clip", this answers "which seconds of it". Each scene is one
-    scene-detect boundary with vision analysis of its keyframe.
+    "which clip", this answers "which seconds of it". Each scene starts at one
+    analysed keyframe, with vision analysis of that keyframe. NOT every start_s
+    is a shot change: clips under 60 s (and longer clips where no cut was
+    found) are sampled at evenly spaced points instead — check
+    `boundary_source` before treating start_s as an edit point.
 
     Returns a JSON object, or null if the id is unknown:
       {media_id, media_duration_s, total, scenes: [...]}
@@ -603,6 +697,12 @@ def get_scenes(media_id: Optional[int] = None, media_ids: Optional[List[int]] = 
       audio_quality  str
       keyframe_path  str    PROJECT_ROOT-relative path to the keyframe JPEG.
                             Present only when a keyframe exists.
+      boundary_source str   what placed start_s: "scene-detect" = a hard cut
+                            was detected there; "dissolve" = the middle of a
+                            gradual cross-fade / fade; "fixed-sample" = an
+                            evenly spaced sample point, not a shot change.
+                            Absent = ingested before this was recorded
+                            (unknown) — re-ingest with --refresh to get it.
       camera_motion  obj    What the CAMERA does in this scene (pan / zoom /
                             shake). Present only when measured — the pass is
                             opt-in (`ingest.py --camera-motion`, backfill with
@@ -639,6 +739,9 @@ def get_transcript(
     media_id: Optional[int] = None,
     include_words: bool = False,
     media_ids: Optional[List[int]] = None,
+    start_s: Optional[float] = None,
+    end_s: Optional[float] = None,
+    segments_only: bool = False,
 ) -> str:
     """Speech transcript for one media item, with per-segment timecodes.
 
@@ -670,9 +773,22 @@ def get_transcript(
     and that payload can swamp your context. Segment timing is enough to locate
     and cut a quote. Check has_words first — asking for words on a clip that has
     none just returns [].
+
+    Read only the part you need:
+      start_s / end_s  seconds; either or both. Keeps only segments (and words)
+                       that overlap the window, and `transcript` becomes the text
+                       of just those segments (newline-joined). Adds
+                       range: {start_s, end_s}. A clip without segment timing
+                       cannot be cut by time: it then returns transcript: null,
+                       segments: [] and range_unavailable: true.
+      segments_only    true = omit the flat `transcript` key (the same text is
+                       in `segments`), halving the payload.
+    Both apply to every clip when used with media_ids.
     """
     _require_ready()
-    return _j(_one_or_many(get_transcript_impl, media_id, media_ids, include_words=include_words))
+    return _j(_one_or_many(get_transcript_impl, media_id, media_ids,
+                           include_words=include_words, start_s=start_s,
+                           end_s=end_s, segments_only=segments_only))
 
 
 @mcp.tool()
