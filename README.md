@@ -357,6 +357,9 @@ python offload.py --watch --dst /Volumes/Backup # auto-offload on card insert
 # Auto-watch a folder for new media (ingest)
 python watch.py /path/to/footage
 python watch.py ~/Movies/rushes --poll-interval 10
+# …or start it at login (macOS launchd; an unplugged card is skipped, not a crash loop)
+python watch_launchd.py install ~/Movies/rushes /Volumes/SDCARD
+python watch_launchd.py status        # / uninstall
 
 # API search (requires server running)
 # Linux / macOS / Git Bash

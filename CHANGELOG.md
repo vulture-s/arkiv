@@ -5,6 +5,7 @@
 **MCP 讀取可以只拿需要的那一段；場景邊界標明來源，並抓得到溶接。**
 
 ### 新增
+- **資料夾監看可以開機自動啟動（macOS）**：`python watch_launchd.py install <資料夾或卡的掛載點…>` 裝一個登入就啟動的 launchd 服務跑 `watch.py`；`status`／`uninstall` 查看與移除，`--dry-run` 只印設定不寫檔。卡還沒插時不會一直重啟：服務只在任一監看路徑存在時才跑，`watch.py` 新增 `--allow-missing` 跳過尚未掛載的路徑。記錄寫在 `~/Library/Logs/arkiv/watch.log`。
 - **畫面描述可以改用 OpenAI 相容的模型服務**：設定 `vision.base_url`（或環境變數 `ARKIV_VISION_BASE_URL`）後，主要的畫面描述改送到 `{base}/chat/completions`，模型名稱沿用 `vision.model`。留空＝照舊走 Ollama，預設不變。在 Apple Silicon 上用 mlx-vlm 跑 Qwen3-VL-8B，實測每幀 3–7 秒（同一顆模型走 Ollama 要 54–245 秒），兩輪各 20 幀的並排對照中看錯的比 qwen2.5vl:7b 少。LM Studio、llama.cpp server 也能接。備援模型仍走 Ollama；匯入前會先查 `{base}/models` 確認服務上有這個模型，沒有就停下來說清楚。
 - **`get_transcript` 可讀時間區段**：新參數 `start_s`／`end_s` 只回傳與區段重疊的 segments（和 words），
   `transcript` 也只由這些 segments 組成；`segments_only=true` 省略整段文字。`media_ids` 批次同樣適用。
