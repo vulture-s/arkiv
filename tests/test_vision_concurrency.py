@@ -34,6 +34,7 @@ def vis(monkeypatch):
     import settings as _settings
     monkeypatch.setattr(_settings, "vision_model", lambda project=None: "fake-vl")
     monkeypatch.setattr(_settings, "vision_num_ctx", lambda project=None: 2048)
+    monkeypatch.setattr(_settings, "vision_base_url", lambda project=None: "")
     monkeypatch.setattr(v, "_is_usable_frame", lambda p: "unusable" not in p)
     return v
 

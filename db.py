@@ -432,6 +432,10 @@ def init_db():
             # pan/net/jitter/zoom/znet/zjitter. NULL = not measured (the pass is
             # opt-in), which is NOT the same as "measured, static".
             ("camera_motion", "TEXT"),
+            # What placed this frame: "fixed-sample" (evenly spaced) /
+            # "scene-detect" (hard cut) / "dissolve" — frames.extract_frames. NULL = written
+            # before this column existed, i.e. unknown, not "fixed".
+            ("boundary_source", "TEXT"),
         ]:
             _add_column_if_missing(conn, "frames", col, typ)  # audit L10
         conn.execute("""
@@ -1479,6 +1483,7 @@ def upsert_frame(
     energy: Optional[str] = None,
     edit_position: Optional[str] = None,
     edit_reason: Optional[str] = None,
+    boundary_source: Optional[str] = None,
     _conn=None,
 ):
     def _do(c):
@@ -1486,9 +1491,9 @@ def upsert_frame(
             INSERT INTO frames (
                 media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
                 content_type, focus_score, exposure, stability, audio_quality,
-                atmosphere, energy, edit_position, edit_reason
+                atmosphere, energy, edit_position, edit_reason, boundary_source
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(media_id, frame_index) DO UPDATE SET
                 timestamp_s=excluded.timestamp_s, thumbnail_path=excluded.thumbnail_path,
                 description=excluded.description, tags=excluded.tags,
@@ -1496,11 +1501,12 @@ def upsert_frame(
                 exposure=excluded.exposure, stability=excluded.stability,
                 audio_quality=excluded.audio_quality, atmosphere=excluded.atmosphere,
                 energy=excluded.energy, edit_position=excluded.edit_position,
-                edit_reason=excluded.edit_reason
+                edit_reason=excluded.edit_reason,
+                boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source)
         """, (
             media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
             content_type, focus_score, exposure, stability, audio_quality,
-            atmosphere, energy, edit_position, edit_reason,
+            atmosphere, energy, edit_position, edit_reason, boundary_source,
         ))
     if _conn is not None:
         _do(_conn)
