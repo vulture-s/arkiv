@@ -12,17 +12,17 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "puppeteer-core": "^25.14.0",
-    "svelte": "^5.57.1",
-    "svelte-check": "^4.7.6",
+    "puppeteer-core": "^25.19.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
     "typescript": "^6.0.3",
-    "vite": "^8.3.1"
+    "vite": "^8.4.2"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/noto-sans-tc": "^5.2.0",
+    "@fontsource/noto-sans-tc": "^5.3.2",
     "svelte-spa-router": "^5.1.1",
     "three": "^0.186.1"
   }
