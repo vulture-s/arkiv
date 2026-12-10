@@ -113,6 +113,12 @@ def _schema() -> Dict[str, Dict[str, Any]]:
             "type": "str",
             "default": lambda: config.OLLAMA_VISION_MODEL,
         },
+        "vision.base_url": {
+            "group": "vision",
+            "label": "OpenAI-compatible vision server URL (blank = Ollama)",
+            "type": "str",
+            "default": lambda: config.VISION_BASE_URL,
+        },
         "vision.num_ctx": {
             "group": "vision",
             "label": "Vision context window (num_ctx)",
@@ -308,6 +314,12 @@ def vision_model(project: Optional[str] = None) -> str:
     """Effective vision model for an ingest run. Equals config.VISION_MODEL when
     unset, so wiring this in is behavior-preserving until an operator overrides."""
     return for_project("vision.model", project)
+
+
+def vision_base_url(project: Optional[str] = None) -> str:
+    """OpenAI-compatible vision server base URL, or "" for Ollama (the default).
+    Equals config.VISION_BASE_URL when unset."""
+    return str(for_project("vision.base_url", project) or "").strip().rstrip("/")
 
 
 def vision_num_ctx(project: Optional[str] = None) -> int:

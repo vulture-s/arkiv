@@ -61,7 +61,7 @@
   let settingsList = []     // describe() output
   let settingsBusy = false
   let settingsMsg = ''
-  let visModel = '', visNumCtx = 16384, expDir = '', subMaxCjk = 14  // local edit buffers
+  let visModel = '', visBaseUrl = '', visNumCtx = 16384, expDir = '', subMaxCjk = 14  // local edit buffers
   // ingest.extra_roots — stored as one ';'-separated string, edited one per line.
   let extraRoots = ''
   function settingMeta(key) { return settingsList.find((s) => s.key === key) || null }
@@ -69,6 +69,7 @@
     try { settingsList = (await api.getSettings()).settings || [] } catch { settingsList = [] }
     const vm = settingMeta('vision.model'); if (vm) visModel = vm.value
     const vc = settingMeta('vision.num_ctx'); if (vc) visNumCtx = vc.value
+    const vb = settingMeta('vision.base_url'); if (vb) visBaseUrl = vb.value || ''
     const ed = settingMeta('export.default_dir'); if (ed) expDir = ed.value
     const sm = settingMeta('export.subtitle_max_cjk'); if (sm) subMaxCjk = sm.value
     const er = settingMeta('ingest.extra_roots')
@@ -624,6 +625,12 @@
                   {#if settingMeta('vision.model')}<span class="srctag">{settingMeta('vision.model').source}</span>{/if}
                 </div>
               </div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Server URL (OpenAI-compatible)</Mono>
+                <div class="setctl">
+                  <input class="ak-input" bind:value={visBaseUrl} placeholder="blank = Ollama · e.g. http://127.0.0.1:8010/v1" spellcheck="false" />
+                  {#if settingMeta('vision.base_url')}<span class="srctag">{settingMeta('vision.base_url').source}</span>{/if}
+                </div>
+              </div>
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Context window (num_ctx)</Mono>
                 <div class="setctl">
                   <input class="ak-input num" type="number" min="512" max="131072" bind:value={visNumCtx} />
@@ -632,8 +639,8 @@
               </div>
               <div class="frow"><span></span>
                 <div class="setctl">
-                  <button class="ak-btn" on:click={() => saveSetting({ 'vision.model': visModel, 'vision.num_ctx': Number(visNumCtx) })} disabled={settingsBusy}>{$t('儲存全庫預設')}</button>
-                  <button class="ak-btn" on:click={() => { resetSettingKey('vision.model'); resetSettingKey('vision.num_ctx') }} disabled={settingsBusy}>{$t('重設')}</button>
+                  <button class="ak-btn" on:click={() => saveSetting({ 'vision.model': visModel, 'vision.base_url': visBaseUrl.trim(), 'vision.num_ctx': Number(visNumCtx) })} disabled={settingsBusy}>{$t('儲存全庫預設')}</button>
+                  <button class="ak-btn" on:click={() => { resetSettingKey('vision.model'); resetSettingKey('vision.base_url'); resetSettingKey('vision.num_ctx') }} disabled={settingsBusy}>{$t('重設')}</button>
                   {#if settingsMsg}<span class="setmsg">{settingsMsg}</span>{/if}
                 </div>
               </div>
