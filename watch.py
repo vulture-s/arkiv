@@ -451,6 +451,9 @@ def main():
     parser.add_argument("--no-watchdog", action="store_true",
                         help="Force the polling fallback even if watchdog is installed")
     parser.add_argument("--once", action="store_true", help="One tick then exit (no loop)")
+    parser.add_argument("--allow-missing", action="store_true",
+                        help="Skip roots that don't exist yet (an unplugged card) instead of exiting; "
+                             "exit 0 when none exist. Used by the launchd agent (watch_launchd.py).")
     parser.add_argument("--max-batch", type=int, default=8,
                         help="Max files per ingest run; files ready together share one model warm-up (default: 8, 1 = one run per file)")
     parser.add_argument("--batch-hold", type=float, default=30.0,
@@ -459,7 +462,14 @@ def main():
 
     roots = [Path(r).expanduser().resolve() for r in args.roots]
     missing = [r for r in roots if not r.is_dir()]
-    if missing:
+    if missing and args.allow_missing:
+        print("  skipping (not present): " + ", ".join(str(m) for m in missing))
+        roots = [r for r in roots if r not in missing]
+        if not roots:
+            # launchd's KeepAlive/PathState starts us again when one appears.
+            print("  no watched root is present; exiting")
+            return
+    elif missing:
         print("Error: not a directory: " + ", ".join(str(m) for m in missing))
         sys.exit(1)
 
