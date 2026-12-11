@@ -1,6 +1,6 @@
 """A user-typed path the OS refuses to let us LOOK at must not become a 500.
 
-2026-10-20 Windows first-run: adding `\\\\100.64.154.6\\home\\...` (an SMB share
+2026-10-20 Windows first-run: adding `\\\\192.0.2.10\\home\\...` (an SMB share
 Windows had not logged into) raised `OSError: [WinError 1326]` out of
 `Path.exists()` — which only swallows the not-found family — and the user saw
 "arkiv API 500 on /api/projects". These tests make `exists` / `is_dir` raise for

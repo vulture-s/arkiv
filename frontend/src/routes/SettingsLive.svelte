@@ -574,7 +574,7 @@
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('額外允許的資料夾 · 一行一個')}</Mono>
                 <div class="setctl">
                   <textarea class="ak-input" rows="4" bind:value={extraRoots} spellcheck="false"
-                            placeholder={'\\\\100.64.154.6\\home\\Photos\nD:\\Footage'}></textarea>
+                            placeholder={'\\\\NAS\\home\\Photos\nD:\\Footage'}></textarea>
                   {#if settingMeta('ingest.extra_roots')}<span class="srctag">{settingMeta('ingest.extra_roots').source}</span>{/if}
                 </div>
               </div>
