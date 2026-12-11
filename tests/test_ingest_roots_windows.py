@@ -1,7 +1,7 @@
 """Ingest allowlist on Windows + NAS (2026-10-20 Windows first-use run).
 
 The bug: in the Windows desktop app, "＋ INGEST" on a NAS folder
-(`\\\\100.64.154.6\\home\\Photos\\iCloud\\PrimarySync`) returned 403, and the only
+(`\\\\192.0.2.10\\home\\Photos\\iCloud\\PrimarySync`) returned 403, and the only
 way out was an env var nobody on Windows can set. Three gaps, each pinned here:
 
   * the default list said `~/Movies` (macOS) and never `~/Videos` (Windows/Linux);
@@ -90,7 +90,7 @@ def test_network_drive_root_allowed_local_drive_root_refused(webguard):
 
 def test_unc_share_root_allowed_but_admin_and_device_roots_refused(webguard):
     f = webguard._is_bare_local_root
-    assert f(PureWindowsPath("\\\\100.64.154.6\\home\\"), []) is False
+    assert f(PureWindowsPath("\\\\192.0.2.10\\home\\"), []) is False
     assert f(PureWindowsPath("\\\\nas\\home\\Photos"), []) is False   # not a root
     assert f(PureWindowsPath("\\\\localhost\\C$\\"), []) is True       # whole drive
     assert f(PureWindowsPath("\\\\?\\C:\\"), []) is True
