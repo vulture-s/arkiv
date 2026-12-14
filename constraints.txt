@@ -66,7 +66,7 @@ cffi==2.1.1 ; python_full_version >= '3.10'
     # via
     #   cryptography
     #   soundfile
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 chromadb==1.5.9
     # via -r requirements.txt
