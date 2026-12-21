@@ -19,7 +19,7 @@ enum OffloadEvent: Equatable {
     case dstStart(dst: String, total: Int)
     case file(dst: String, index: Int, total: Int, name: String, status: String)
     case phase(dst: String, phase: String, error: String?)
-    case done(code: Int, status: String, dsts: [DstSummary])
+    case done(code: Int, status: String, dsts: [DstSummary], skippedPhotos: Int)
     case text(String)
 }
 
@@ -56,7 +56,8 @@ func parseOffloadLine(_ raw: String) -> OffloadEvent {
                                    error: s["error"] as? String))
         }
         dsts.sort { $0.dst < $1.dst }
-        return .done(code: code, status: obj["status"] as? String ?? "", dsts: dsts)
+        return .done(code: code, status: obj["status"] as? String ?? "", dsts: dsts,
+                     skippedPhotos: int(obj["skipped_photos"]) ?? 0)
     default:
         return .text(line)
     }

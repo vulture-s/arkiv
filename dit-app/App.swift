@@ -90,7 +90,10 @@ struct RunResult {
     var reportNote: String?
     var ejected = false
     var message: String
+    var skippedPhotos = 0
     var ok: Bool { code == 0 }
+    /// Everything on the card is backed up — the only state in which the card may be wiped.
+    var cardFullyCopied: Bool { ok && skippedPhotos == 0 }
 }
 
 @MainActor
@@ -104,6 +107,8 @@ final class Model: ObservableObject {
     @Published var autoStart: Bool { didSet { save() } }
     @Published var autoEject: Bool { didSet { save() } }
     @Published var makeReport: Bool { didSet { save() } }
+    /// Leave DCIM stills for a separate photo tool (offload --skip-photos). Off = whole card.
+    @Published var skipPhotos: Bool { didSet { save() } }
 
     // state
     @Published var cards: [Card] = []
@@ -135,6 +140,7 @@ final class Model: ObservableObject {
         autoStart = d.object(forKey: "autoStart") as? Bool ?? true
         autoEject = d.object(forKey: "autoEject") as? Bool ?? true
         makeReport = d.object(forKey: "makeReport") as? Bool ?? true
+        skipPhotos = d.object(forKey: "skipPhotos") as? Bool ?? false
         // Cards already in the reader when the app opens are listed but NOT auto-started.
         arming = CardArming(baseline: [])
         let initial = scanCards(excluding: dsts)
@@ -155,6 +161,7 @@ final class Model: ObservableObject {
         d.set(dsts, forKey: "dsts"); d.set(organize, forKey: "organize"); d.set(reportDir, forKey: "reportDir")
         d.set(project, forKey: "project"); d.set(dp, forKey: "dp")
         d.set(autoStart, forKey: "autoStart"); d.set(autoEject, forKey: "autoEject"); d.set(makeReport, forKey: "makeReport")
+        d.set(skipPhotos, forKey: "skipPhotos")
     }
 
     var busy: Bool { running != nil }
@@ -258,7 +265,7 @@ final class Model: ObservableObject {
             finish(RunResult(card: card.name, code: rc, dsts: [], message: "已中止。再按一次開始會從中斷的地方接著拷。"))
             return
         }
-        guard case .done(let code, _, let summaries) = lastDone else {
+        guard case .done(let code, _, let summaries, let skipped) = lastDone else {
             let why = textLines.last ?? "offload 沒有回報結果（rc=\(rc)）"
             finish(RunResult(card: card.name, code: rc == 0 ? 1 : rc, dsts: [], message: why))
             return
@@ -269,7 +276,10 @@ final class Model: ObservableObject {
             finish(res)
             return
         }
-        res.message = "全部 \(dsts.count) 個目的地都拷完並驗證通過，MHL 已寫入。"
+        res.skippedPhotos = skipped
+        res.message = skipped > 0
+            ? "影片與其他檔案已拷到全部 \(dsts.count) 個目的地並驗證通過，MHL 已寫入。卡上還有 \(skipped) 張照片沒拷（設定為交給其他工具）。"
+            : "全部 \(dsts.count) 個目的地都拷完並驗證通過，MHL 已寫入。"
 
         if makeReport {
             stage = "產生報告"
@@ -318,6 +328,7 @@ final class Model: ObservableObject {
         args += ["--progress", "json", "--resume", state.path]
         let t = organize.trimmingCharacters(in: .whitespaces)
         if !t.isEmpty { args += ["--organize", t] }
+        if skipPhotos { args.append("--skip-photos") }
         append("開始：\(card.name) → \(dsts.joined(separator: "、"))")
         return await runPython(args) { [weak self] line, isErr in
             guard let self else { return }
@@ -554,6 +565,8 @@ struct ContentView: View {
                     Toggle("插卡自動開始", isOn: $m.autoStart)
                     Toggle("全部通過後自動退卡", isOn: $m.autoEject)
                     Toggle("產生 camera report", isOn: $m.makeReport)
+                    Toggle("照片交給其他工具", isOn: $m.skipPhotos)
+                        .help("打開後 DCIM 裡的照片不拷，只拷影片、聲音與附屬檔；卡上會留著照片，確認照片處理完才能清卡。")
                     Spacer()
                     Button("重新掃描", action: m.refresh).disabled(m.busy)
                 }
@@ -615,10 +628,13 @@ struct ContentView: View {
                     Text("Resolve：File → Import Metadata from CSV").font(.caption).foregroundStyle(.secondary)
                 }
                 if let note = r.reportNote { Text(note).font(.caption).foregroundStyle(.orange) }
-                if r.ok {
+                if r.cardFullyCopied {
                     Text(r.ejected ? "記憶卡已退出，可以拔卡。格式化請回相機做。"
                                    : "可以清卡。格式化請回相機做（App 不會刪卡上的任何東西）。")
                         .font(.callout)
+                } else if r.ok {
+                    Text("還不能清卡：卡上 \(r.skippedPhotos) 張照片這次沒拷，用照片工具確認完成後才能格式化。")
+                        .font(.callout).foregroundStyle(.orange)
                 }
                 if m.showArkivTip { arkivTip }
             }

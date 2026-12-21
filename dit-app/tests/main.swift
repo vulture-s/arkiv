@@ -19,12 +19,18 @@ check(parseOffloadLine(#"{"type": "phase", "dst": "/Volumes/A", "phase": "mhl_fa
 
 // done: summary per destination, sorted; code is what gates report + eject
 let done = #"{"type": "done", "code": 0, "state": "/s.json", "status": "ok", "needs_rename": [], "summary": {"/Volumes/B": {"verified_files": 12, "failed_files": 0, "needs_rename": [], "mhl_path": "/Volumes/B/ascmhl/0001.mhl", "status": "done", "error": null}, "/Volumes/A": {"verified_files": 11, "failed_files": 1, "needs_rename": [{"rel": "x"}], "mhl_path": null, "status": "failed", "error": "e"}}}"#
-if case .done(let code, let status, let dsts) = parseOffloadLine(done) {
+if case .done(let code, let status, let dsts, let skipped) = parseOffloadLine(done) {
+    check(skipped == 0, "done without skipped_photos → 0")
     check(code == 0 && status == "ok", "done code/status")
     check(dsts.map(\.dst) == ["/Volumes/A", "/Volumes/B"], "done sorted")
     check(dsts[0].failed == 1 && dsts[0].needsRename == 1 && dsts[0].mhlPath == nil && dsts[0].error == "e", "done dst A")
     check(dsts[1].verified == 12 && dsts[1].mhlPath == "/Volumes/B/ascmhl/0001.mhl", "done dst B")
 } else { check(false, "done not parsed") }
+
+// skip-photos run: the done event carries how many stills stayed on the card
+let doneSkip = #"{"type": "done", "code": 0, "status": "ok", "skipped_photos": 24, "summary": {}}"#
+if case .done(_, _, _, let skipped) = parseOffloadLine(doneSkip) { check(skipped == 24, "done skipped_photos") }
+else { check(false, "done skip not parsed") }
 
 // negatives: plain text, broken JSON, JSON without type, done without code
 check(parseOffloadLine("no files to offload under /Volumes/X") == .text("no files to offload under /Volumes/X"), "plain text")
