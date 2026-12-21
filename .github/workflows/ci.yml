@@ -339,6 +339,32 @@ jobs:
           # to skip. Revisit when torch ships fixes, or if arkiv ever calls
           # torch.load / jit.script directly — the guard for that is the grep above,
           # which is why the call sites are named here rather than summarised.
+          #
+          # 2026-12-21: four orjson advisories (Trail of Bits disclosure, 2026-12-10),
+          # all affecting 3.13.0, the newest release — OSV lists no fixed version, so
+          # no bump can clear them. orjson is NOT a direct dependency: constraints.txt
+          # pins it `via chromadb`, and arkiv's own code never imports it. Inside
+          # chromadb it is used only by the HTTP client (api/fastapi.py,
+          # api/base_http_client.py) and the HTTP server (server/fastapi) — the same
+          # server/client surface the chromadb block above already rules out, since
+          # arkiv only calls `chromadb.PersistentClient(path=...)` (vectordb.py,
+          # federation.py). FastAPI touches orjson only via ORJSONResponse, which
+          # arkiv never uses. The MCP servers are no exception: mcp_server.py and
+          # mcp_http_server.py reach the vector store in-process through vectordb
+          # (PersistentClient), and the mcp / pydantic / starlette / uvicorn / httpx
+          # packages contain no orjson reference at all. Verified at runtime: wrapping orjson.loads/dumps and
+          # running PersistentClient create + add + filtered query recorded 0 calls
+          # (a direct control call through chromadb's import recorded 1).
+          #   PYSEC-2026-4403 loads(): 64-bit key-hash collision swaps object keys
+          #   CVE-2026-111182 (same advisory, CVE spelling)
+          #   PYSEC-2026-4404 dumps(): heap overflow, strings followed by numbers
+          #   CVE-2026-111186 (same advisory, CVE spelling)
+          #   PYSEC-2026-4405 loads(): use-after-free on a released memoryview
+          #   CVE-2026-111189 (same advisory, CVE spelling)
+          #   PYSEC-2026-4406 dumps(): heap overflow closing nested arrays
+          #   CVE-2026-120506 (same advisory, CVE spelling)
+          # Revisit when orjson ships a fix, or if arkiv ever imports orjson or
+          # talks to chromadb over HTTP.
           IGNORES=(
             --ignore-vuln PYSEC-2026-311 --ignore-vuln GHSA-f4j7-r4q5-qw2c
             --ignore-vuln CVE-2026-45830 --ignore-vuln GHSA-2wm9-hf6c-p5cr
@@ -350,6 +376,14 @@ jobs:
             --ignore-vuln CVE-2025-3001 --ignore-vuln GHSA-qfhq-4f3w-5fph
             --ignore-vuln PYSEC-2026-2286 --ignore-vuln PYSEC-2026-1856
             --ignore-vuln CVE-2026-24747 --ignore-vuln GHSA-63cw-57p8-fm3p
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln CVE-2026-111182
+            --ignore-vuln GHSA-8w9h-qcf8-jg86
+            --ignore-vuln PYSEC-2026-4404 --ignore-vuln CVE-2026-111186
+            --ignore-vuln GHSA-gxwc-9pfr-x84p
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln CVE-2026-111189
+            --ignore-vuln GHSA-xx49-6mph-j9xm
+            --ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-120506
+            --ignore-vuln GHSA-x24x-6cph-g679
           )
           # Two audits (2026-11-27):
           # 1) The PINNED set — constraints.txt is what every install path and both
