@@ -164,6 +164,12 @@ def probe(path: str) -> Optional[Dict]:
         tc_stream = next((s for s in streams if s.get("codec_tag_string") == "tmcd"), None)
         if tc_stream:
             start_tc = (tc_stream.get("tags") or {}).get("timecode")
+    # Fallback: any other stream carrying a timecode tag. Sony XAVC HS/S-I in MP4
+    # (A7 V, FX30…) has no tmcd track — ffprobe reports the start TC on the `rtmd`
+    # real-time-metadata data stream instead, so stopping at tmcd left TC empty.
+    if not start_tc:
+        start_tc = next(((s.get("tags") or {}).get("timecode") for s in streams
+                         if (s.get("tags") or {}).get("timecode")), None)
 
     # Handle rotation metadata — swap width/height for 90/270 degree rotation
     w = video_stream.get("width") if video_stream else None

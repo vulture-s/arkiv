@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### 修正
+- **Sony MP4 讀得到 TC 了**：A7 V、FX30 等機身的 XAVC MP4 沒有 tmcd 軌，起始 TC 放在 `rtmd` 資料軌上，之前只找 tmcd 所以 camera report 的 TC-in／TC-out 和匯入的 `start_tc` 都是空的。現在任何帶 timecode 的軌都會讀。
+
 ### 新增
 - **拷卡可以把照片留給別的工具**：`offload.py --skip-photos` 只跳過 `DCIM/` 底下的相片（RAW／JPG／HEIF／TIFF），影片、聲音、XML 與縮圖照拷。範圍刻意是「相片副檔名＋在 DCIM 裡」兩個條件都成立：Sony 把影片縮圖存成 `PRIVATE/M4ROOT/THMNL/*.JPG`，GoPro／DJI／Canon 的 MP4 放在 `DCIM/` 裡，只看其中一個條件都會漏拷影片。結束訊息多一個 `skipped_photos` 告訴你卡上還留幾張沒拷。
 - **Camera report 可以直接從檔案產生**：`camera_report.py --from-dir <卡或備份碟>` 不經素材庫，直接讀資料夾裡的影片產出同樣 20 欄的報告（Resolve 的 `File → Import Metadata from CSV` 可用），拷完卡、還沒匯入就能交。抓 metadata 用的是跟匯入完全同一套程式（ffprobe 讀 TC／長度／FPS，ExifTool＋Sony XAVC `M01.XML` 讀機身／鏡頭／曝光）。電腦上沒有 ffprobe 或 ExifTool 時，對應欄位留空並各警告一次，不會逐支重試。`--date` 在這個模式下只是表頭日期，預設今天。
