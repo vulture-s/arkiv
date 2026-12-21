@@ -282,13 +282,34 @@ def _is_os_metadata(path, root):
     return name.lower() in _OS_METADATA_FILES or name.startswith("._")
 
 
-def _collect_sources(src, include_heic=False):
+# Stills a camera writes under DCIM/. `--skip-photos` leaves these for a separate
+# photo tool. Scoped to DCIM/ on purpose: Sony keeps clip thumbnails as .JPG under
+# PRIVATE/M4ROOT/THMNL, and GoPro/DJI/Canon put their MP4s inside DCIM/ — extension
+# alone or folder alone would drop part of the video offload.
+PHOTO_EXT = frozenset({
+    ".arw", ".cr2", ".cr3", ".nef", ".nrw", ".raf", ".rw2", ".orf", ".dng", ".pef",
+    ".srw", ".x3f", ".3fr", ".iiq",
+    ".jpg", ".jpeg", ".heic", ".heif", ".hif", ".tif", ".tiff",
+})
+
+
+def _is_card_photo(path, root):
+    """True for a still under the card's DCIM/ folder (case-insensitive)."""
+    if path.suffix.lower() not in PHOTO_EXT:
+        return False
+    parts = [part.upper() for part in path.relative_to(root).parts[:-1]]
+    return "DCIM" in parts or root.name.upper() == "DCIM"
+
+
+def _collect_sources(src, include_heic=False, skip_photos=False):
     root = Path(src).expanduser().resolve(strict=False)
     if root.is_file():
         return [root]
     files = []
     for path in root.rglob("*"):
         if not path.is_file():
+            continue
+        if skip_photos and _is_card_photo(path, root):
             continue
         # Relative parts only: a card mounted under (or a project folder named)
         # ".../ascmhl/..." used to drop EVERY file and report done with 0 files.
@@ -307,13 +328,23 @@ def _collect_sources(src, include_heic=False):
     return files
 
 
-def _state_template(source, dsts, hash_algo, retry_limit, include_heic, chunk_size):
+def count_card_photos(src):
+    """How many files `--skip-photos` leaves on the card (for the done event)."""
+    root = Path(src).expanduser().resolve(strict=False)
+    if not root.is_dir():
+        return 0
+    return sum(1 for p in root.rglob("*")
+               if p.is_file() and not _is_os_metadata(p, root) and _is_card_photo(p, root))
+
+
+def _state_template(source, dsts, hash_algo, retry_limit, include_heic, chunk_size, skip_photos=False):
     return {
         "version": STATE_VERSION,
         "source": str(Path(source).expanduser().resolve(strict=False)),
         "hash_algo": hash_algo,
         "retry_limit": retry_limit,
         "include_heic": bool(include_heic),
+        "skip_photos": bool(skip_photos),
         "chunk_size": chunk_size,
         "files": [],
         "destinations": {
@@ -927,7 +958,7 @@ def _emit(progress, event):
         print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
-def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=None, retry_limit=DEFAULT_RETRY_LIMIT, chunk_size=DEFAULT_CHUNK_SIZE, verify=True, emit_mhl=True, dry_run=False, progress="tui", organize=None):
+def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=None, retry_limit=DEFAULT_RETRY_LIMIT, chunk_size=DEFAULT_CHUNK_SIZE, verify=True, emit_mhl=True, dry_run=False, progress="tui", organize=None, skip_photos=False):
     src_root = Path(src).expanduser().resolve(strict=False)
     dst_roots = [Path(dst).expanduser().resolve(strict=False) for dst in dsts]
     if not src_root.exists():
@@ -940,7 +971,8 @@ def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=No
     state_path = Path(resume).expanduser().resolve(strict=False) if resume else Path.cwd() / "offload-state.json"
     state = _load_state(state_path) if resume else None
     if state is None:
-        state = _state_template(src_root, dst_roots, hash_algo, retry_limit, include_heic, chunk_size)
+        state = _state_template(src_root, dst_roots, hash_algo, retry_limit, include_heic, chunk_size,
+                                skip_photos=skip_photos)
         if organize:
             state["organize"] = organize
     else:
@@ -956,11 +988,12 @@ def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=No
                 "--organize mismatch on resume: state was built with {0!r}, "
                 "requested {1!r}. Resume with the original template, or omit "
                 "--organize to reuse it.".format(stored, organize))
-    source_files = _collect_sources(src_root, include_heic=include_heic)
+    source_files = _collect_sources(src_root, include_heic=include_heic, skip_photos=skip_photos)
     if not source_files:
         # "done, 0 files" reads as a finished card to a DIT about to format it.
         raise ValueError(
             "no files to offload under {0} (HEIC excluded unless --include-heic; "
+            "DCIM stills excluded with --skip-photos; "
             "OS metadata and ascmhl/ are skipped) — refusing to report an empty "
             "offload as done".format(src_root))
     if state.get("files"):
@@ -1335,7 +1368,8 @@ def _all_mounts(_partitions=None):
 
 def run_card_watch(dsts, organize=None, interval=3.0, hash_algo=DEFAULT_HASH,
                    include_heic=False, retry_limit=DEFAULT_RETRY_LIMIT, verify=True,
-                   emit_mhl=True, once=False, _loops=None, _list_fn=None, _mounts_fn=None):
+                   emit_mhl=True, once=False, _loops=None, _list_fn=None, _mounts_fn=None,
+                   skip_photos=False):
     """Poll for newly-appeared camera cards and offload each to ``dsts`` with the ①
     naming policy. Returns the list of (volume, exit_code) handled (for tests).
     Copy-only — never touches the source card. `once`/`_loops`/`_list_fn`/`_mounts_fn`
@@ -1382,7 +1416,7 @@ def run_card_watch(dsts, organize=None, interval=3.0, hash_algo=DEFAULT_HASH,
                 code, _summary, _sp = run_offload(
                     vol, dsts, hash_algo=hash_algo, include_heic=include_heic,
                     retry_limit=retry_limit, verify=verify, emit_mhl=emit_mhl,
-                    organize=organize)
+                    organize=organize, skip_photos=skip_photos)
                 print("[card-watch] {0} done (exit {1})".format(vol, code))
                 results.append((vol, code))
             except Exception as exc:
@@ -1408,6 +1442,10 @@ def build_parser():
     parser.add_argument("--no-verify", action="store_true")
     parser.add_argument("--no-mhl", action="store_true")
     parser.add_argument("--include-heic", action="store_true")
+    parser.add_argument("--skip-photos", action="store_true",
+                        help="Leave stills under DCIM/ (RAW/JPG/HEIF/TIFF) on the card for a "
+                             "separate photo tool; video, audio and sidecars are still offloaded. "
+                             "The card is NOT fully backed up by this run.")
     parser.add_argument("--resume", default=None)
     parser.add_argument("--progress", default="tui", choices=["json", "tui"])
     parser.add_argument("--retry-limit", type=int, default=DEFAULT_RETRY_LIMIT)
@@ -1435,7 +1473,7 @@ def main(argv=None):
                 args.dst, organize=args.organize, interval=args.interval,
                 hash_algo=args.hash_algo, include_heic=args.include_heic,
                 retry_limit=args.retry_limit, verify=not args.no_verify,
-                emit_mhl=not args.no_mhl)
+                emit_mhl=not args.no_mhl, skip_photos=args.skip_photos)
         except ValueError as exc:
             print(str(exc))
             return 4
@@ -1458,6 +1496,7 @@ def main(argv=None):
             dry_run=args.dry_run,
             progress=args.progress,
             organize=args.organize,
+            skip_photos=args.skip_photos,
         )
     except ValueError as exc:
         print(str(exc))
@@ -1472,6 +1511,7 @@ def main(argv=None):
         # single line so the stream's line reader parses it as the terminal event
         print(json.dumps({"type": "done", "code": code, "state": str(state_path), "summary": summary,
                           "status": overall_status(summary),
+                          "skipped_photos": count_card_photos(args.src) if args.skip_photos else 0,
                           "needs_rename": [item for s in summary.values()
                                            for item in (s.get("needs_rename") or [])]},
                          ensure_ascii=False), flush=True)
