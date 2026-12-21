@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 新增
+- **Camera report 可以直接從檔案產生**：`camera_report.py --from-dir <卡或備份碟>` 不經素材庫，直接讀資料夾裡的影片產出同樣 20 欄的報告（Resolve 的 `File → Import Metadata from CSV` 可用），拷完卡、還沒匯入就能交。抓 metadata 用的是跟匯入完全同一套程式（ffprobe 讀 TC／長度／FPS，ExifTool＋Sony XAVC `M01.XML` 讀機身／鏡頭／曝光）。電腦上沒有 ffprobe 或 ExifTool 時，對應欄位留空並各警告一次，不會逐支重試。`--date` 在這個模式下只是表頭日期，預設今天。
+
+### 內部
+- 匯入時讀 metadata 的函式（`probe`／`exiftool_extract`／`parse_xavc_sidecar` 等）原封不動搬到新的 `clipmeta.py`，`ingest.py` 照舊匯出同名函式，既有呼叫不受影響。`camera_report.py` 只在讀素材庫時才載入 `db`，讓不帶素材庫的程式（獨立 DIT App）也能用它。
+
 ## v1.10.0 - 2026-12-10
 
 **介面整理一輪、畫面描述可以改接 MLX（Mac 上快很多）、資料夾監看可以開機自動啟動並在設定頁管理。**
