@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
+import sys
 import sqlite3
 import subprocess
 import shutil
@@ -13,7 +15,8 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 import config
-import db
+# `db` is imported lazily in _load_rows: --from-dir (and the standalone DIT app that
+# bundles this file) must run without the library database or its dependencies.
 
 
 CAMERA_REPORT_COLS = [
@@ -325,9 +328,92 @@ def _load_rows(date_text: str) -> List[sqlite3.Row]:
          WHERE DATE(processed_at) = ?
          ORDER BY reel_name, filename
     """
+    import db
+
     with db.get_conn() as conn:
         rows = conn.execute(sql, (date_text,)).fetchall()
     return rows
+
+
+# The columns _load_rows selects; a --from-dir record carries the same keys so every
+# helper above reads it exactly like a database row.
+_REPORT_FIELDS = (
+    "filename", "path", "reel_name", "start_tc", "duration_s", "camera_make", "camera_model",
+    "lens_model", "ext", "iso", "white_balance", "shutter_speed", "aperture", "focal_length",
+    "focus_score", "rating_note", "rating", "fps", "frame_tags", "processed_at",
+)
+_SKIP_DIRS = {"ascmhl", ".spotlight-v100", ".fseventsd", ".trashes", ".temporaryitems"}
+
+
+def _tool_available(tool: Optional[str]) -> bool:
+    if not tool:
+        return False
+    return bool(shutil.which(tool)) or Path(tool).is_file()
+
+
+def records_from_dir(root, _probe=None, _exif=None, _sidecar=None):
+    """Clip records read straight from the files under `root` (a camera card or an
+    offload destination) — no library database. Uses the SAME extraction ingest uses
+    (clipmeta: ffprobe for duration / fps / start TC, ExifTool + XAVC M01.XML sidecar
+    for camera / lens / exposure, merged in ingest's order). Video files only.
+
+    Returns (records, warnings). A missing ffprobe leaves TC / duration / FPS empty and
+    a missing ExifTool leaves camera / lens / exposure empty; each is reported once in
+    `warnings` rather than per clip. `_probe` / `_exif` / `_sidecar` are test seams."""
+    import mediatypes
+
+    warnings: List[str] = []
+    if _probe is None:
+        import clipmeta
+        _probe, _exif, _sidecar = clipmeta.probe, clipmeta.exiftool_extract, clipmeta.parse_xavc_sidecar
+        # Checked once up front: clipmeta.probe on a missing binary retries with a 2 s
+        # sleep per clip, and exiftool_extract would just return {} for every clip.
+        have_probe = _tool_available(config.FFPROBE_PATH)
+        have_exif = _tool_available(config.EXIFTOOL_PATH)
+    else:
+        have_probe = have_exif = True
+    if not have_probe:
+        warnings.append("ffprobe not found: TC-in / TC-out / Duration / FPS left empty")
+    if not have_exif:
+        warnings.append("exiftool not found: Camera / Lens / ISO / Shutter / Aperture / Focal left empty")
+
+    root = Path(root).expanduser()
+    if not root.is_dir():
+        raise FileNotFoundError("not a directory: %s" % root)
+
+    paths = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d.lower() not in _SKIP_DIRS and not d.startswith("."))
+        for name in sorted(filenames):
+            if name.startswith("."):
+                continue
+            p = Path(dirpath) / name
+            if p.suffix.lower() in mediatypes.VIDEO_EXT:
+                paths.append(p)
+
+    records = []
+    for p in paths:
+        meta = (_probe(str(p)) if have_probe else None) or {}
+        exif = (_exif(str(p), fps=meta.get("fps")) if have_exif else None) or {}
+        for k, v in (_sidecar(str(p)) or {}).items():
+            if v and not exif.get(k):
+                exif[k] = v
+        rec = {k: None for k in _REPORT_FIELDS}
+        rec.update({
+            "filename": p.name,
+            "path": str(p),
+            "ext": p.suffix.lower(),
+            "start_tc": meta.get("start_tc"),
+            "duration_s": meta.get("duration_s"),
+            "fps": meta.get("fps"),
+        })
+        for k in ("reel_name", "camera_make", "camera_model", "lens_model", "iso", "white_balance",
+                  "shutter_speed", "aperture", "focal_length"):
+            rec[k] = exif.get(k)
+        records.append(rec)
+    # Same order as the database query: ORDER BY reel_name, filename (NULL reel first).
+    records.sort(key=lambda r: (r["reel_name"] is not None, str(r["reel_name"] or ""), r["filename"]))
+    return records, warnings
 
 
 def build_camera_report_rows(
@@ -338,11 +424,17 @@ def build_camera_report_rows(
     tc_format: str = "auto",
     scene_pattern: Optional[str] = None,
     take_pattern: Optional[str] = None,
+    rows: Optional[Sequence] = None,
 ):
+    """`rows` = clip records to report on (sqlite3.Row or plain dicts with the
+    _REPORT_FIELDS keys). None = the library database's clips processed on `date_text`."""
     _parse_date(date_text)
-    rows = _load_rows(date_text)
-    if not rows:
-        raise LookupError("no data for date")
+    if rows is None:
+        rows = _load_rows(date_text)
+        if not rows:
+            raise LookupError("no data for date")
+    elif not rows:
+        raise LookupError("no video clips found")
 
     resolved_rows = []
     for row in rows:
@@ -414,6 +506,7 @@ def render_camera_report_csv(
     tc_format: str = "auto",
     scene_pattern: Optional[str] = None,
     take_pattern: Optional[str] = None,
+    rows: Optional[Sequence] = None,
 ):
     buf = StringIO()
     writer = csv.writer(buf, lineterminator="\n")
@@ -425,6 +518,7 @@ def render_camera_report_csv(
         tc_format=tc_format,
         scene_pattern=scene_pattern,
         take_pattern=take_pattern,
+        rows=rows,
     ):
         writer.writerow(row)
     return buf.getvalue()
@@ -439,6 +533,7 @@ def write_camera_report(
     tc_format: str = "auto",
     scene_pattern: Optional[str] = None,
     take_pattern: Optional[str] = None,
+    rows: Optional[Sequence] = None,
 ):
     dest = Path(output) if output is not None else _default_output_path(date_text)
     dest = dest.expanduser()
@@ -451,6 +546,7 @@ def write_camera_report(
         tc_format=tc_format,
         scene_pattern=scene_pattern,
         take_pattern=take_pattern,
+        rows=rows,
     )
     with dest.open("w", encoding="utf-8", newline="") as fh:
         fh.write(csv_text)
@@ -459,7 +555,13 @@ def write_camera_report(
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Generate arkiv camera report CSV")
-    parser.add_argument("--date", required=True, help="Processed date in YYYY-MM-DD")
+    parser.add_argument("--date", default="",
+                        help="Processed date in YYYY-MM-DD (required unless --from-dir, where it is "
+                             "only the header's Date and defaults to today)")
+    parser.add_argument("--from-dir", default="", metavar="DIR",
+                        help="Report on the video files under DIR (a card or an offload destination) "
+                             "instead of the library database: same 20 columns, metadata read with "
+                             "ffprobe + ExifTool exactly as ingest reads it")
     parser.add_argument("--project", default="", help="Project name for the header block")
     parser.add_argument("--dp", default="", help="DP name for the header block")
     parser.add_argument(
@@ -493,10 +595,26 @@ def build_parser():
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    rows = None
+    date_text = args.date
+    if args.from_dir:
+        date_text = date_text or _date.today().isoformat()
+        try:
+            rows, warnings = records_from_dir(args.from_dir)
+        except OSError as exc:
+            print(str(exc), file=sys.stderr)
+            return 3
+        for w in warnings:
+            print("warning: " + w, file=sys.stderr)
+        if not rows:
+            print("no video clips under %s" % args.from_dir, file=sys.stderr)
+            return 1
+    elif not date_text:
+        parser.error("--date is required (or use --from-dir)")
     try:
         output = Path(args.output).expanduser() if args.output else None
         dest = write_camera_report(
-            date_text=args.date,
+            date_text=date_text,
             output=output,
             project=args.project,
             dp=args.dp,
@@ -504,6 +622,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             tc_format=args.tc_format,
             scene_pattern=args.scene_pattern or None,
             take_pattern=args.take_pattern or None,
+            rows=rows,
         )
     except LookupError:
         return 1
