@@ -169,6 +169,24 @@ def test_no_chromadb_server_client_anywhere():
     )
 
 
+def test_pillow_imagemath_stays_unused():
+    """ci.yml waives CVE-2026-137940 because arkiv never uses PIL.ImageMath.
+
+    If that stops being true the waiver has to go, so check the claim itself.
+    """
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    files = subprocess.run(["git", "ls-files", "*.py"], cwd=str(root), check=True,
+                           stdout=subprocess.PIPE, universal_newlines=True).stdout.split("\n")
+    product = [f for f in files if f and not f.startswith("tests/")]
+    assert "vision.py" in product, "file list looks wrong, so this test would prove nothing"
+    hits = [f for f in product
+            if "ImageMath" in (root / f).read_text(encoding="utf-8", errors="replace")]
+    assert not hits, "ImageMath is used in {0}: drop the CVE-2026-137940 waiver in ci.yml".format(hits)
+
+
 def test_every_ignored_advisory_carries_a_reason():
     """A bare `--ignore-vuln` with no comment is indistinguishable from `|| true`."""
     from pathlib import Path
