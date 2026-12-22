@@ -4,6 +4,8 @@
 
 ### 修正
 - **Sony MP4 讀得到 TC 了**：A7 V、FX30 等機身的 XAVC MP4 沒有 tmcd 軌，起始 TC 放在 `rtmd` 資料軌上，之前只找 tmcd 所以 camera report 的 TC-in／TC-out 和匯入的 `start_tc` 都是空的。現在任何帶 timecode 的軌都會讀。
+- **重新匯出失敗不會再毀掉上一份**：`export-to` 和 `metadata-csv-to` 以前直接在舊檔上寫，磁碟滿了或中途當掉，已經交付過的檔也跟著沒了。現在先寫在旁邊的暫存檔，完成才換過去。Windows 上目標檔正被其他程式開著時會回 409 說明原因，舊檔不動。
+- **批次 ZIP 不會再少檔**：`clip`、`clip`、`clip_1` 三支一起匯出時，第二支會被編成 `clip_1`，跟真的 `clip_1` 同名，解壓後只剩一份。現在用最後的檔名檢查（不分大小寫，因為 Windows 和 macOS 解壓時不分），而且重複的那支不會用到別支素材的名字。
 
 ### 新增
 - **拷卡可以把照片留給別的工具**：`offload.py --skip-photos` 只跳過 `DCIM/` 底下的相片（RAW／JPG／HEIF／TIFF），影片、聲音、XML 與縮圖照拷。範圍刻意是「相片副檔名＋在 DCIM 裡」兩個條件都成立：Sony 把影片縮圖存成 `PRIVATE/M4ROOT/THMNL/*.JPG`，GoPro／DJI／Canon 的 MP4 放在 `DCIM/` 裡，只看其中一個條件都會漏拷影片。結束訊息多一個 `skipped_photos` 告訴你卡上還留幾張沒拷。
