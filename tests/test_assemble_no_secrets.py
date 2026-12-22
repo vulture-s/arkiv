@@ -179,7 +179,7 @@ def test_pillow_imagemath_stays_unused():
 
     root = Path(__file__).resolve().parent.parent
     files = subprocess.run(["git", "ls-files", "*.py"], cwd=str(root), check=True,
-                           stdout=subprocess.PIPE, universal_newlines=True).stdout.split("\n")
+                           stdout=subprocess.PIPE, encoding="utf-8").stdout.split("\n")
     product = [f for f in files if f and not f.startswith("tests/")]
     assert "vision.py" in product, "file list looks wrong, so this test would prove nothing"
     hits = [f for f in product
