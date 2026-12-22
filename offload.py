@@ -191,11 +191,12 @@ def _organize_relpath(src_file, template, meta):
     return (folder + "/" + name) if folder else name
 
 
-def preview_layout(src, organize=None, include_heic=False, limit=0):
+def preview_layout(src, organize=None, include_heic=True, limit=0):
     """Return a layout preview without copying anything — powers the DIT Offload UI.
 
     Result: {"src": <root>, "count": N, "organize": template|None,
-             "files": [{"source": abs, "rel": dest-relpath, "size_mb": f}, ...]}.
+             "files": [{"source": abs, "rel": dest-relpath, "size_mb": f}, ...],
+             "not_copied": {reason: {"count", "examples"}}, "left_on_card": N}.
     For --organize each rel is the camera-metadata folder path; otherwise the mirror
     of the source tree. Pure / read-only (no copy, no state file)."""
     if organize:
@@ -203,7 +204,7 @@ def preview_layout(src, organize=None, include_heic=False, limit=0):
     src_root = Path(src).expanduser().resolve(strict=False)
     if not src_root.exists():
         raise FileNotFoundError("source missing: {0}".format(src_root))
-    files = _collect_sources(src_root, include_heic=include_heic)
+    files, not_copied = _scan_sources(src_root, include_heic=include_heic)
     if limit and limit > 0:
         files = files[:limit]
     meta_map = _probe_camera_meta_batch(files) if organize else {}  # one exiftool spawn
@@ -216,7 +217,8 @@ def preview_layout(src, organize=None, include_heic=False, limit=0):
         except OSError:
             size_mb = None
         out.append({"source": str(f), "rel": rel, "size_mb": size_mb})
-    return {"src": str(src_root), "count": len(out), "organize": organize or None, "files": out}
+    return {"src": str(src_root), "count": len(out), "organize": organize or None, "files": out,
+            "not_copied": not_copied, "left_on_card": _left_on_card(not_copied)}
 
 
 def _validate_organize_template(template):
@@ -301,40 +303,152 @@ def _is_card_photo(path, root):
     return "DCIM" in parts or root.name.upper() == "DCIM"
 
 
-def _collect_sources(src, include_heic=False, skip_photos=False):
+# Every reason a file on the card is not copied. _scan_sources() counts each one, so
+# "how many files did this run leave behind" always has an answer: a .heic used to be
+# dropped without a word and the card still read as done.
+NOT_COPIED_LABELS = {
+    "photos": "stills under DCIM/ (--skip-photos)",
+    "heic": ".heic stills (--exclude-heic)",
+    "mhl": "MHL manifests already on the card (each drive gets a new one)",
+    "partial": ".partial leftovers of an interrupted copy",
+    "trash": "files in the card's Trash / Recycle Bin",
+    "symlink": "links that lead to a folder or to nothing (not followed)",
+    "special": "entries that are not regular files",
+    "unreadable": "folders or files that could not be read",
+    "os_metadata": "OS bookkeeping (.DS_Store, Spotlight index, …)",
+}
+_TRASH_DIRS = frozenset((".trashes", "$recycle.bin"))
+_NOT_COPIED_EXAMPLES = 5
+
+
+def _blocking(not_copied):
+    """The part of `not_copied` that means the card is not backed up. The OS writes its own
+    bookkeeping onto every card it mounts, so that alone is not a reason to keep the card."""
+    return {reason: item for reason, item in (not_copied or {}).items() if reason != "os_metadata"}
+
+
+def _left_on_card(not_copied):
+    """How many files the card still holds and no drive has."""
+    return sum(item["count"] for item in _blocking(not_copied).values())
+
+
+def describe_not_copied(not_copied, sep="\n"):
+    """For people reading the terminal: how many of what, and the first few names."""
+    parts = []
+    for reason, item in sorted((not_copied or {}).items()):
+        more = item["count"] - len(item["examples"])
+        parts.append("{0} × {1}: {2}{3}".format(
+            item["count"], NOT_COPIED_LABELS.get(reason, reason), ", ".join(item["examples"]),
+            " … and {0} more".format(more) if more > 0 else ""))
+    return sep.join(parts)
+
+
+def _not_copied_reason(path, rel_parts, include_heic, skip_photos, root):
+    """Why this regular file is left on the card, or None to copy it."""
+    # Relative parts only: a card mounted under (or a project folder named)
+    # ".../ascmhl/..." used to drop EVERY file and report done with 0 files.
+    if _is_os_metadata(path, root):
+        trashed = any(part.lower() in _TRASH_DIRS for part in rel_parts[:-1])
+        os_name = path.name.lower() in _OS_METADATA_FILES or path.name.startswith("._")
+        return "trash" if trashed and not os_name else "os_metadata"
+    if skip_photos and _is_card_photo(path, root):
+        return "photos"
+    if "ascmhl" in rel_parts[:-1] or path.suffix.lower() == ".mhl":
+        return "mhl"
+    if path.name.endswith(".partial"):
+        return "partial"
+    if not include_heic and path.suffix.lower() == ".heic":
+        return "heic"
+    return None
+
+
+def _scan_sources(src, include_heic=True, skip_photos=False):
+    """Walk the card once → (files to copy, {reason: {"count", "examples"}} for the rest).
+
+    Own walk instead of rglob(): that swallows a folder it may not list (from Python
+    3.13 on, any OSError), so everything inside it vanished without a trace."""
     root = Path(src).expanduser().resolve(strict=False)
     if root.is_file():
-        return [root]
-    files = []
-    for path in root.rglob("*"):
-        if not path.is_file():
+        return [root], {}
+    files, left = [], {}
+
+    def leave(reason, path):
+        rel = unicodedata.normalize("NFC", path.relative_to(root).as_posix())
+        # A name that is not valid Unicode must not stop the state file being written.
+        left.setdefault(reason, []).append(rel.encode("utf-8", "replace").decode("utf-8"))
+
+    folders = [root]
+    while folders:
+        folder = folders.pop()
+        try:
+            with os.scandir(str(folder)) as it:
+                entries = list(it)
+        except OSError:
+            # The user may not list .Trashes / .Spotlight-V100 on most Mac volumes.
+            os_folder = any(part.lower() in _OS_METADATA_DIRS for part in folder.relative_to(root).parts)
+            leave("os_metadata" if os_folder else "unreadable", folder)
             continue
-        if skip_photos and _is_card_photo(path, root):
-            continue
-        # Relative parts only: a card mounted under (or a project folder named)
-        # ".../ascmhl/..." used to drop EVERY file and report done with 0 files.
-        if any(part == "ascmhl" for part in path.relative_to(root).parts[:-1]):
-            continue
-        if _is_os_metadata(path, root):
-            continue
-        if path.name.endswith(".partial"):
-            continue
-        if path.suffix.lower() == ".mhl":
-            continue
-        if not include_heic and path.suffix.lower() == ".heic":
-            continue
-        files.append(path)
+        for entry in entries:
+            path = folder / entry.name
+            try:
+                is_link, is_dir, is_file = entry.is_symlink(), entry.is_dir(), entry.is_file()
+            except OSError:
+                leave("unreadable", path)
+                continue
+            if is_dir and not is_link:
+                folders.append(path)
+            elif not is_file:
+                leave("symlink" if is_link else "special", path)
+            else:
+                reason = _not_copied_reason(path, path.relative_to(root).parts, include_heic, skip_photos, root)
+                if reason:
+                    leave(reason, path)
+                else:
+                    files.append(path)
     files.sort(key=lambda p: p.as_posix().lower())
-    return files
+    return files, {reason: {"count": len(rels), "examples": sorted(rels)[:_NOT_COPIED_EXAMPLES]}
+                   for reason, rels in sorted(left.items())}
+
+
+def _collect_sources(src, include_heic=True, skip_photos=False):
+    return _scan_sources(src, include_heic=include_heic, skip_photos=skip_photos)[0]
 
 
 def count_card_photos(src):
-    """How many files `--skip-photos` leaves on the card (for the done event)."""
-    root = Path(src).expanduser().resolve(strict=False)
-    if not root.is_dir():
-        return 0
-    return sum(1 for p in root.rglob("*")
-               if p.is_file() and not _is_os_metadata(p, root) and _is_card_photo(p, root))
+    """How many files `--skip-photos` leaves on the card."""
+    return _scan_sources(src, skip_photos=True)[1].get("photos", {"count": 0})["count"]
+
+
+def _same_inode(a, b):
+    try:
+        st_a, st_b = os.stat(str(a)), os.stat(str(b))
+    except OSError:
+        return False
+    # 0 / all ones = the filesystem hands out no usable ids (some network shares, ReFS);
+    # there every entry would look like the same one.
+    return (st_a.st_ino not in (0, 0xFFFFFFFFFFFFFFFF)
+            and (st_a.st_dev, st_a.st_ino) == (st_b.st_dev, st_b.st_ino))
+
+
+def destination_on_source(src, dst):
+    """True when `dst` is the source folder or lies inside it — then "copying" there
+    makes no second copy: each clip is already present, identical, and reads as
+    verified. Compared by path after resolving links / ".." / trailing slashes, and by
+    inode for what spelling cannot settle (case-insensitive volumes, bind mounts,
+    substituted drive letters). `dst` need not exist yet."""
+    src_root = Path(src).expanduser().resolve(strict=False)
+    dst_root = Path(dst).expanduser().resolve(strict=False)
+    wanted = os.path.normcase(str(src_root))
+    return any(os.path.normcase(str(folder)) == wanted or _same_inode(folder, src_root)
+               for folder in [dst_root] + list(dst_root.parents))
+
+
+def _refuse_destination_on_source(src, dsts):
+    for dst in dsts:
+        if destination_on_source(src, dst):
+            raise ValueError(
+                "destination {0} is the source or lies inside it ({1}) — that would leave the only "
+                "copy on the card. Nothing was written; pick a folder on another drive.".format(dst, src))
 
 
 def _state_template(source, dsts, hash_algo, retry_limit, include_heic, chunk_size, skip_photos=False):
@@ -364,6 +478,10 @@ def _load_state(path):
     if not path.exists():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _state_not_copied(path):
+    return (_load_state(path) or {}).get("not_copied") or {}
 
 
 def _save_state(path, state):
@@ -552,6 +670,8 @@ def _dest_still_matches(final_path, file_entry):
     try:
         if not final_path.is_file() or final_path.stat().st_size != file_entry.get("size"):
             return False
+        if _same_inode(file_entry["source"], final_path):
+            return False  # the clip itself, not a copy — _copy_single_file says so
         sample = file_entry.get("sample")
         # No sample (source was unreadable when recorded) → don't skip; the copy
         # step hash-compares and never overwrites.
@@ -613,7 +733,10 @@ def _check_destination_mount(dst_root):
 # ── same-name conflicts → needs_rename (Hevin 2026-10-09 23:14) ─────────────
 # Exit codes: 0 done · 1 some destination failed (another is OK) · 2 all failed ·
 # 3 only name conflicts are left (needs_rename) · 4 refused before copying (CLI) ·
-# 5 the user skipped a conflict — that clip is NOT backed up, the card is not done.
+# 5 something is NOT backed up and the card is not done: the user skipped a conflict, or
+#   files were left on the card (`not_copied`). Exception: stills left by --skip-photos
+#   alone exit 0, because the caller asked for exactly that and reads `skipped_photos`
+#   — the status words still say "incomplete".
 EXIT_NEEDS_RENAME = 3
 EXIT_INCOMPLETE = 5
 _HASH_PREFIX_LEN = 12
@@ -727,22 +850,22 @@ def _validate_new_name(new_name):
     return name
 
 
-def _dst_status(failed, needs_rename, skipped, mhl_error):
+def _dst_status(failed, needs_rename, skipped, mhl_error, left_on_card=0):
     if mhl_error:
         return "failed"
     if failed:
         return "partial"
     if needs_rename:
         return "needs_rename"
-    if skipped:
+    if skipped or left_on_card:
         return "incomplete"
     return "done"
 
 
 def overall_status(summary):
     """One word for the whole card across every destination. Only "done" means
-    every clip is on every drive, hash-verified, with a manifest — the only state
-    in which a DIT may format the card."""
+    every clip is on every drive, hash-verified, with a manifest, and nothing but OS
+    bookkeeping stayed behind — the only state in which a DIT may format the card."""
     statuses = [s.get("status") for s in summary.values()]
     if not statuses:
         return "failed"
@@ -755,13 +878,20 @@ def overall_status(summary):
     return "incomplete"
 
 
-def _exit_code(summary):
+def _exit_code(summary, not_copied=None):
     status = overall_status(summary)
+    # A drive holding everything this run was given is a good drive, even when the
+    # card itself still has files on it.
+    good = [s for s in summary.values() if s.get("status") == "done"
+            or (s.get("status") == "incomplete" and not s.get("skipped_unbacked"))]
     if status == "done":
         return 0
     if status == "failed":
-        return 1 if any(s.get("status") == "done" for s in summary.values()) else 2
-    return EXIT_NEEDS_RENAME if status == "needs_rename" else EXIT_INCOMPLETE
+        return 1 if good else 2
+    if status == "needs_rename":
+        return EXIT_NEEDS_RENAME
+    only_photos = not _left_on_card({k: v for k, v in (not_copied or {}).items() if k != "photos"})
+    return 0 if only_photos and len(good) == len(summary) else EXIT_INCOMPLETE
 
 
 def _conflict_item(state, file_entry, dst_key):
@@ -797,7 +927,7 @@ def _dst_summary_from_state(state, dst_key):
         else:
             failed += 1
     mhl_error = dst_state.get("mhl_error")
-    status = _dst_status(failed, len(items), len(skipped), mhl_error)
+    status = _dst_status(failed, len(items), len(skipped), mhl_error, _left_on_card(state.get("not_copied")))
     dst_state["status"] = status
     dst_state["verified_files"] = verified
     dst_state["failed_files"] = failed
@@ -830,6 +960,14 @@ def _copy_single_file(src_path, dst_root, rel_path, file_state, hash_algo, retry
     # (both sides' size / mtime / hash prefix) and the run does not read as done
     # until someone picks a new name (resolve_conflict) or explicitly skips it.
     if final_path.exists():
+        if _same_inode(src_path, final_path):
+            # Reached through a link inside the destination, or an --organize template
+            # that maps the clip onto itself: identical bytes, but no second copy.
+            file_state["status"] = "unverified"
+            file_state["partial"] = None
+            file_state["error"] = "{0} is the source file itself, not a copy of it".format(final_path)
+            _save_state(state_path, state)
+            return False
         conflict = None
         existing_hash = None
         src_hash = None
@@ -958,13 +1096,14 @@ def _emit(progress, event):
         print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
-def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=None, retry_limit=DEFAULT_RETRY_LIMIT, chunk_size=DEFAULT_CHUNK_SIZE, verify=True, emit_mhl=True, dry_run=False, progress="tui", organize=None, skip_photos=False):
+def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=True, resume=None, retry_limit=DEFAULT_RETRY_LIMIT, chunk_size=DEFAULT_CHUNK_SIZE, verify=True, emit_mhl=True, dry_run=False, progress="tui", organize=None, skip_photos=False):
     src_root = Path(src).expanduser().resolve(strict=False)
     dst_roots = [Path(dst).expanduser().resolve(strict=False) for dst in dsts]
     if not src_root.exists():
         raise FileNotFoundError("source missing: {0}".format(src_root))
     if not dst_roots:
         raise ValueError("at least one destination is required")
+    _refuse_destination_on_source(src_root, dst_roots)
     if organize:
         _validate_organize_template(organize)
 
@@ -988,17 +1127,18 @@ def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=No
                 "--organize mismatch on resume: state was built with {0!r}, "
                 "requested {1!r}. Resume with the original template, or omit "
                 "--organize to reuse it.".format(stored, organize))
-    source_files = _collect_sources(src_root, include_heic=include_heic, skip_photos=skip_photos)
+    source_files, not_copied = _scan_sources(src_root, include_heic=include_heic, skip_photos=skip_photos)
     if not source_files:
         # "done, 0 files" reads as a finished card to a DIT about to format it.
         raise ValueError(
-            "no files to offload under {0} (HEIC excluded unless --include-heic; "
-            "DCIM stills excluded with --skip-photos; "
-            "OS metadata and ascmhl/ are skipped) — refusing to report an empty "
-            "offload as done".format(src_root))
+            "no files to offload under {0} — refusing to report an empty offload as done{1}".format(
+                src_root, " (left on the card: {0})".format(describe_not_copied(not_copied, "; ")) if not_copied else ""))
     if state.get("files"):
         _assert_state_matches_source(state, source_files, src_root)
     state = _ensure_file_records(state, source_files, dst_roots, organize=organize)
+    left_on_card = _left_on_card(not_copied)
+    state["not_copied"] = not_copied
+    state["left_on_card"] = left_on_card
     _save_state(state_path, state)
 
     if organize and (dry_run or progress == "tui"):
@@ -1102,7 +1242,9 @@ def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=No
         # those passes persist a state that says finished with `mhl_path: null`,
         # which is indistinguishable from a real completion. For a DIT the manifest
         # IS the deliverable (chain of custody), so "copied" must not read as "done".
-        final_status = _dst_status(failed, len(needs_rename), len(skipped_unbacked), None)
+        final_status = _dst_status(failed, len(needs_rename), len(skipped_unbacked), None, left_on_card)
+        if dry_run:
+            final_status = "incomplete"  # nothing was copied
         _save_state(state_path, state)
 
         mhl_path = None
@@ -1184,7 +1326,9 @@ def run_offload(src, dsts, hash_algo=DEFAULT_HASH, include_heic=False, resume=No
         # exists to prevent. _exit_code() also keeps a needs_rename / skipped card
         # off 0: only "every clip on every drive, verified, with a manifest" is.
 
-    exit_code = _exit_code(summary)
+    exit_code = _exit_code(summary, not_copied)
+    if dry_run and exit_code == EXIT_INCOMPLETE:
+        exit_code = 0  # the preview itself worked
     return exit_code, summary, state_path
 
 
@@ -1210,6 +1354,13 @@ def resolve_conflict(state_path, dst, rel, action, new_name=None, confirm=False,
     dst_key = str(dst_root)
     if dst_key not in state.get("destinations", {}):
         raise ValueError("destination {0} is not part of this offload".format(dst_key))
+    _refuse_destination_on_source(state["source"], [dst_root])
+    if "not_copied" not in state:
+        # Written before leftovers were counted: count them now, or settling the last
+        # conflict would call the card done without anyone having looked.
+        state["not_copied"] = _scan_sources(state["source"], include_heic=bool(state.get("include_heic")),
+                                            skip_photos=bool(state.get("skip_photos")))[1]
+        state["left_on_card"] = _left_on_card(state["not_copied"])
     file_entry = next((fe for fe in state.get("files", []) if fe.get("rel") == rel), None)
     if file_entry is None:
         raise ValueError("{0} is not a clip of this offload".format(rel))
@@ -1367,7 +1518,7 @@ def _all_mounts(_partitions=None):
 
 
 def run_card_watch(dsts, organize=None, interval=3.0, hash_algo=DEFAULT_HASH,
-                   include_heic=False, retry_limit=DEFAULT_RETRY_LIMIT, verify=True,
+                   include_heic=True, retry_limit=DEFAULT_RETRY_LIMIT, verify=True,
                    emit_mhl=True, once=False, _loops=None, _list_fn=None, _mounts_fn=None,
                    skip_photos=False):
     """Poll for newly-appeared camera cards and offload each to ``dsts`` with the ①
@@ -1417,7 +1568,12 @@ def run_card_watch(dsts, organize=None, interval=3.0, hash_algo=DEFAULT_HASH,
                     vol, dsts, hash_algo=hash_algo, include_heic=include_heic,
                     retry_limit=retry_limit, verify=verify, emit_mhl=emit_mhl,
                     organize=organize, skip_photos=skip_photos)
-                print("[card-watch] {0} done (exit {1})".format(vol, code))
+                not_copied = _state_not_copied(_sp)
+                if _left_on_card(not_copied):
+                    print("[card-watch] {0} NOT fully backed up (exit {1}) — still only on the card:\n{2}".format(
+                        vol, code, describe_not_copied(_blocking(not_copied))))
+                else:
+                    print("[card-watch] {0} done (exit {1})".format(vol, code))
                 results.append((vol, code))
             except Exception as exc:
                 print("[card-watch] offload failed for {0}: {1}".format(vol, exc))
@@ -1441,11 +1597,17 @@ def build_parser():
     parser.add_argument("--hash", dest="hash_algo", default="xxh3", choices=["xxh3", "md5", "sha1", "sha256"])
     parser.add_argument("--no-verify", action="store_true")
     parser.add_argument("--no-mhl", action="store_true")
-    parser.add_argument("--include-heic", action="store_true")
+    heic = parser.add_mutually_exclusive_group()
+    heic.add_argument("--include-heic", dest="include_heic", action="store_true", default=True,
+                      help="Copy .heic stills — the default; still accepted so existing callers keep working.")
+    heic.add_argument("--exclude-heic", dest="include_heic", action="store_false",
+                      help="Leave .heic stills on the card. They are counted (`not_copied`) and the "
+                           "card then never reads as done.")
     parser.add_argument("--skip-photos", action="store_true",
                         help="Leave stills under DCIM/ (RAW/JPG/HEIF/TIFF) on the card for a "
                              "separate photo tool; video, audio and sidecars are still offloaded. "
-                             "The card is NOT fully backed up by this run.")
+                             "The card is NOT fully backed up by this run: exit 0, status "
+                             "\"incomplete\", `skipped_photos` = how many stills stayed.")
     parser.add_argument("--resume", default=None)
     parser.add_argument("--progress", default="tui", choices=["json", "tui"])
     parser.add_argument("--retry-limit", type=int, default=DEFAULT_RETRY_LIMIT)
@@ -1507,16 +1669,25 @@ def main(argv=None):
     except RuntimeError as exc:
         print(str(exc))
         return 1
+    # What the scan saw, not a recount: the card may already be out of the reader, and
+    # a recount then says 0 stills were left on it.
+    not_copied = _state_not_copied(state_path)
+    left = {"not_copied": not_copied, "left_on_card": _left_on_card(not_copied),
+            "skipped_photos": not_copied.get("photos", {"count": 0})["count"]}
     if args.progress == "json":
         # single line so the stream's line reader parses it as the terminal event
         print(json.dumps({"type": "done", "code": code, "state": str(state_path), "summary": summary,
-                          "status": overall_status(summary),
-                          "skipped_photos": count_card_photos(args.src) if args.skip_photos else 0,
+                          "status": overall_status(summary), **left,
                           "needs_rename": [item for s in summary.values()
                                            for item in (s.get("needs_rename") or [])]},
                          ensure_ascii=False), flush=True)
     else:
-        print(json.dumps({"state": str(state_path), "summary": summary}, ensure_ascii=False, indent=2))
+        print(json.dumps({"state": str(state_path), "summary": summary, "status": overall_status(summary),
+                          **left}, ensure_ascii=False, indent=2))
+        if left["left_on_card"]:
+            # stderr: callers parse stdout as one JSON document
+            print("NOT fully backed up — still only on the card:\n" + describe_not_copied(_blocking(not_copied)),
+                  file=sys.stderr)
     return code
 
 

@@ -48,7 +48,7 @@ def _release_offload_slot(key: str) -> None:
         _offload_active.discard(key)
 
 
-def _offload_state_path(state_cwd: Path, src: Path, include_heic: bool = False) -> Path:
+def _offload_state_path(state_cwd: Path, src: Path, include_heic: bool = True) -> Path:
     """Resumable state file for ONE card.
 
     Audit 2026-10-09 (HIGH): this used to be keyed on the mount path alone, so a
@@ -63,7 +63,9 @@ def _offload_state_path(state_cwd: Path, src: Path, include_heic: bool = False) 
     import offload as _offload
     files = _offload._collect_sources(src, include_heic=include_heic)
     fp = _offload.source_fingerprint(files, src)
-    key = "{0}\0{1}\0{2}".format(src, int(bool(include_heic)), fp)
+    # 0 = the default. It was 0 when .heic was left out by default too, so a card without
+    # .heic files (same fingerprint either way) keeps the state it had before the upgrade.
+    key = "{0}\0{1}\0{2}".format(src, int(not include_heic), fp)
     return state_cwd / "offload-state-{0}.json".format(
         _hashlib.sha1(key.encode("utf-8")).hexdigest()[:16])
 
@@ -71,7 +73,7 @@ def _offload_state_path(state_cwd: Path, src: Path, include_heic: bool = False) 
 class OffloadPreviewRequest(BaseModel):
     src: str
     organize: Optional[str] = None
-    include_heic: bool = False
+    include_heic: bool = True  # False = leave .heic on the card; the run then ends "incomplete"
     limit: int = 200  # cap the preview; a full card can be hundreds of files
 
 
@@ -79,7 +81,7 @@ class OffloadRequest(BaseModel):
     src: str
     dst: List[str]
     organize: Optional[str] = None
-    include_heic: bool = False
+    include_heic: bool = True  # False = leave .heic on the card; the run then ends "incomplete"
 
 
 def _user_src_exists(raw: str):
@@ -91,6 +93,18 @@ def _user_src_exists(raw: str):
         return src, src.exists()
     except OSError as exc:
         raise path_access_error(400, exc, "轉存")
+
+
+def _assert_dst_not_on_source(src: Path, dst: str) -> None:
+    """The engine refuses this too; checking here turns it into a 400 with a reason
+    instead of a stream that ends with a bare exit code."""
+    import offload as _offload
+    try:
+        on_source = _offload.destination_on_source(src, dst)
+    except OSError as exc:
+        raise path_access_error(400, exc, "轉存")
+    if on_source:
+        raise ApiError(400, "目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}", path=dst)
 
 
 @router.post("/api/offload/preview")
@@ -135,13 +149,14 @@ def offload_run(
         raise HTTPException(400, "至少需要一個目的地 (dst)")
     for d in body.dst:
         _assert_offload_dst_safe(d)  # fable-audit 2026-07-12 (#1): block system/exec dirs
+        _assert_dst_not_on_source(src, d)
     cmd = [sys.executable, str(BASE_DIR / "offload.py"), "--src", str(src), "--progress", "json"]
     for d in body.dst:
         cmd += ["--dst", d]
     if body.organize:
         cmd += ["--organize", body.organize]
-    if body.include_heic:
-        cmd += ["--include-heic"]
+    if not body.include_heic:
+        cmd += ["--exclude-heic"]
     # offload writes offload-state.json into its cwd; keep that out of the install
     # ROOT (it would dirty the repo / install dir on every UI run). Use the
     # project's .arkiv dir so the state is scoped + resumable per project.
@@ -224,7 +239,7 @@ class OffloadResolveRequest(BaseModel):
     action: str  # "rename" | "skip"
     new_name: Optional[str] = None
     confirm: bool = False  # required for "skip": that clip is then NOT backed up
-    include_heic: bool = False
+    include_heic: bool = True  # False = leave .heic on the card; the run then ends "incomplete"
 
 
 @router.post("/api/offload/resolve")
@@ -243,6 +258,7 @@ def offload_resolve(
     if not src_exists:
         raise HTTPException(400, "來源路徑不存在（卡片要插著才能補拷）")
     _assert_offload_dst_safe(body.dst)
+    _assert_dst_not_on_source(src, body.dst)
     state_cwd = config.THUMBNAILS_DIR.parent
     try:
         state_path = _offload_state_path(state_cwd, src, body.include_heic)
