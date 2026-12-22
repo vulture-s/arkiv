@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
@@ -591,6 +592,22 @@ def init_db():
                 trash_path    TEXT,
                 deleted_at    TEXT NOT NULL DEFAULT (datetime('now')),
                 expires_at    TEXT
+            )
+        """)
+        # A delete whose row is gone and whose file is still on its way to the recycle
+        # bin. Written in the transaction that removes the row and dropped when the delete
+        # is finished; whatever is in here at startup was cut short
+        # (media_delete.finish_interrupted_deletes).
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pending_deletes (
+                id            INTEGER PRIMARY KEY,
+                media_id      INTEGER,
+                filename      TEXT,
+                original_path TEXT,
+                trash_path    TEXT,
+                file_stamp    TEXT,
+                thumbs_json   TEXT,
+                created_at    TEXT NOT NULL DEFAULT (datetime('now'))
             )
         """)
         # ── library provenance ─────────────────────────────────────────────
@@ -1588,8 +1605,36 @@ def delete_media(media_id: int, _conn=None):
 
 # ── Trash (recycle bin) + orphan reconcile (Phase 14.5) ───────────────────────
 
+def add_pending_delete(media_id: int, filename: str, original_path: str, trash_path: str,
+                       file_stamp: str, thumbs: list, _conn) -> Dict:
+    """Record what is left to do of a delete, in the transaction that removes its row."""
+    cur = _conn.execute(
+        "INSERT INTO pending_deletes (media_id, filename, original_path, trash_path, "
+        "file_stamp, thumbs_json) VALUES (?,?,?,?,?,?)",
+        (media_id, filename, original_path, trash_path, file_stamp, json.dumps(thumbs)),
+    )
+    return {"id": cur.lastrowid, "media_id": media_id, "filename": filename,
+            "original_path": original_path, "trash_path": trash_path}
+
+
+def list_pending_deletes() -> List[Dict]:
+    with get_conn() as conn:
+        rows = conn.execute("SELECT * FROM pending_deletes ORDER BY id").fetchall()
+    return [dict(r, thumbs=json.loads(r["thumbs_json"] or "[]")) for r in rows]
+
+
+def close_pending_delete(pending: Dict, trashed: bool, ttl_days: int = 30) -> None:
+    """The delete is finished. Dropping its record and listing the file in the recycle bin
+    are one transaction, so closing it twice cannot list the file twice."""
+    with get_conn() as conn:
+        dropped = conn.execute("DELETE FROM pending_deletes WHERE id=?", (pending["id"],)).rowcount
+        if dropped and trashed:
+            trash_media(pending["media_id"], pending["filename"], pending["original_path"],
+                        pending["trash_path"], ttl_days, _conn=conn)
+
+
 def trash_media(media_id: int, filename: str, original_path: str, trash_path: str,
-                ttl_days: int = 30) -> None:
+                ttl_days: int = 30, _conn=None) -> None:
     """Record a deleted media's original in the recycle bin. `trash_path` is the
     path it was moved to, or '' when only metadata was removed (external path)."""
     import datetime as _dt
@@ -1598,12 +1643,18 @@ def trash_media(media_id: int, filename: str, original_path: str, trash_path: st
         _dt.datetime.now(_dt.timezone.utc)
         + _dt.timedelta(days=ttl_days)
     ).isoformat()
-    with get_conn() as conn:
-        conn.execute(
+
+    def _do(c):
+        c.execute(
             "INSERT INTO trash (media_id, filename, original_path, trash_path, "
             "deleted_at, expires_at) VALUES (?,?,?,?,?,?)",
             (media_id, filename, original_path, trash_path, deleted_at, expires_at),
         )
+    if _conn is not None:
+        _do(_conn)
+    else:
+        with get_conn() as conn:
+            _do(conn)
 
 
 def list_trash() -> list:
