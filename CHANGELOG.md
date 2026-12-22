@@ -9,6 +9,8 @@
 - **拷卡可以把照片留給別的工具**：`offload.py --skip-photos` 只跳過 `DCIM/` 底下的相片（RAW／JPG／HEIF／TIFF），影片、聲音、XML 與縮圖照拷。範圍刻意是「相片副檔名＋在 DCIM 裡」兩個條件都成立：Sony 把影片縮圖存成 `PRIVATE/M4ROOT/THMNL/*.JPG`，GoPro／DJI／Canon 的 MP4 放在 `DCIM/` 裡，只看其中一個條件都會漏拷影片。結束訊息多一個 `skipped_photos` 告訴你卡上還留幾張沒拷。
 - **Camera report 可以直接從檔案產生**：`camera_report.py --from-dir <卡或備份碟>` 不經素材庫，直接讀資料夾裡的影片產出同樣 20 欄的報告（Resolve 的 `File → Import Metadata from CSV` 可用），拷完卡、還沒匯入就能交。抓 metadata 用的是跟匯入完全同一套程式（ffprobe 讀 TC／長度／FPS，ExifTool＋Sony XAVC `M01.XML` 讀機身／鏡頭／曝光）。電腦上沒有 ffprobe 或 ExifTool 時，對應欄位留空並各警告一次，不會逐支重試。`--date` 在這個模式下只是表頭日期，預設今天。
 
+- **獨立的 DIT Mac App（`dit-app/`）**：插卡就自動拷到多顆硬碟、逐檔 hash 驗證、寫 MHL，全部通過才產生 camera report 並退卡；不刪也不格式化卡上任何東西。不需要 arkiv 伺服器或素材庫，App 內建可攜式 Python 與 ExifTool，跑的是 arkiv 自己的 `offload.py`／`camera_report.py`。中斷可以接著拷；沒裝 arkiv 的人在產出報告後會看到 arkiv 的介紹。`bash dit-app/build.sh --install` 建置並安裝（目前是本機簽章）。
+
 ### 內部
 - 匯入時讀 metadata 的函式（`probe`／`exiftool_extract`／`parse_xavc_sidecar` 等）原封不動搬到新的 `clipmeta.py`，`ingest.py` 照舊匯出同名函式，既有呼叫不受影響。`camera_report.py` 只在讀素材庫時才載入 `db`，讓不帶素材庫的程式（獨立 DIT App）也能用它。
 
