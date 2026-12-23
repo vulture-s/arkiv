@@ -249,12 +249,14 @@ def _add_column_if_missing(conn, table: str, col: str, typ: str):
 
 
 def _backfill_shot_date(conn):
-    """Populate `media.shot_date` for rows written before the column existed.
+    """Populate `media.shot_date` for rows written before the column existed, and correct
+    rows a refresh left on their old day (it updated creation_date without re-deriving).
 
-    Scoped to rows that have a creation_date but no shot_date, so it costs one
-    indexless scan on an already-migrated library and nothing after the first run.
-    Rows whose date is unreadable stay NULL — that is the `unknown` bucket, and
-    re-deriving them every startup is exactly the work this column exists to avoid.
+    Scoped to rows that have a creation_date but no shot_date, or one that does not match
+    the date it starts with, so it costs one indexless scan on an already-migrated library
+    and nothing after the first run. Rows whose date is unreadable stay as they are — NULL
+    is the `unknown` bucket, and re-deriving them every startup is exactly the work this
+    column exists to avoid.
 
     Deliberately does NOT clear a shot_date whose creation_date is now NULL: writes
     go through `upsert`, which keeps the pair consistent, and a repair pass that also
@@ -262,7 +264,8 @@ def _backfill_shot_date(conn):
     """
     rows = conn.execute(
         "SELECT id, creation_date FROM media "
-        "WHERE shot_date IS NULL AND creation_date IS NOT NULL"
+        "WHERE creation_date IS NOT NULL AND (shot_date IS NULL "
+        "OR shot_date <> replace(substr(trim(creation_date), 1, 10), ':', '-'))"
     ).fetchall()
     updates = [
         (normalise_shot_date(r["creation_date"]), r["id"])
@@ -1066,19 +1069,25 @@ _ALLOWED_COLS = {
 }
 
 
-def upsert(record: dict, _conn=None):
+def _writable_columns(record: dict) -> dict:
+    """The columns of `record` that may be written, for insert and update alike."""
     # Only allow known column names to prevent SQL injection via dict keys
     safe = {k: v for k, v in record.items() if k in _ALLOWED_COLS}
-    if not safe:
-        return
     # shot_date is DERIVED, never accepted from the caller — it is not in
     # _ALLOWED_COLS, so a record carrying one is ignored above and recomputed here.
-    # Deriving it at the single write path is what makes the facet and the three
-    # filter branches agree by construction instead of by three matching predicates.
-    # Keyed on `creation_date` being present in this write: a partial upsert that
+    # Deriving it in the one place both write paths go through is what makes the facet and
+    # the three filter branches agree by construction instead of by matching predicates.
+    # Keyed on `creation_date` being present in this write: a partial write that
     # doesn't touch the date must not blank the day derived from the last one.
     if "creation_date" in safe:
         safe["shot_date"] = normalise_shot_date(safe["creation_date"])
+    return safe
+
+
+def upsert(record: dict, _conn=None):
+    safe = _writable_columns(record)
+    if not safe:
+        return
     cols = ", ".join(safe.keys())
     placeholders = ", ".join(["?"] * len(safe))
     updates = ", ".join(f"{k}=excluded.{k}" for k in safe if k != "path")
@@ -1106,7 +1115,7 @@ def update_media_by_id(media_id: int, record: dict, _conn=None):
     attached to arbitrarily. Callers that already resolved the row id (via
     abs-OR-rel lookup) update in place instead, which also normalizes a legacy
     absolute path to the incoming relative form."""
-    safe = {k: v for k, v in record.items() if k in _ALLOWED_COLS}
+    safe = _writable_columns(record)
     if not safe:
         return
     sets = ", ".join(f"{k}=?" for k in safe)
