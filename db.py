@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -727,77 +729,229 @@ def get_library_origin():
     return {"version": row["value"], "created_at": row["created_at"]}
 
 
+def _beside_db(tag: str, suffix: str) -> Path:
+    """A path next to the library that does not exist yet: <db>.<tag>-<time><suffix>."""
+    db_file = Path(get_db_path())
+    stem = "{0}.{1}-{2}".format(db_file.name, tag, time.strftime("%Y%m%d-%H%M%S"))
+    path, n = db_file.with_name(stem + suffix), 1
+    while path.exists():
+        path, n = db_file.with_name("{0}-{1}{2}".format(stem, n, suffix)), n + 1
+    return path
+
+
+def backup_db(tag: str) -> Path:
+    """Copy the whole library next to itself; returns the copy, raises if it cannot be made.
+
+    SQLite's backup API, not a file copy: another process may have the library open, and
+    rows still in its write-ahead log are not in the .db file yet."""
+    dest = _beside_db(tag, ".bak")
+    partial = dest.with_name(dest.name + ".partial")
+    # Owner-only from the start: like the library itself it holds access-token hashes.
+    os.close(os.open(str(partial), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    src = sqlite3.connect(str(get_db_path()), timeout=30)
+    try:
+        dst = sqlite3.connect(str(partial))
+        try:
+            src.backup(dst)
+            check = dst.execute("PRAGMA quick_check").fetchone()[0]
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    if check != "ok":
+        raise RuntimeError("the copy of the library is not readable: {0}".format(check))
+    os.replace(str(partial), str(dest))
+    return dest
+
+
+# ── merging two rows of the same file (--migrate-relative) ──────────────────
+# Not taken from the dropped row: what the surviving row *is*, and the state of the
+# vector index, which is stored under the dropped row's id.
+_MERGE_KEPT_AS_IS = frozenset(("id", "path", "filename", "ext", "embed_hash", "embedded_at"))
+# Columns that only mean something together: (the ones that decide, the ones that follow).
+# Filling them one by one would pair one row's in point with the other's out point, or put
+# a note about a "bad" take under "good".
+_MERGE_GROUPS = (
+    (("rating", "rating_note"), ()),
+    (("in_point", "out_point"), ()),
+    (("transcript",), ("lang", "segments_json", "words_json")),
+    (("file_hash",), ("hash_algo", "hash_verified_at")),
+    (("gps_lat", "gps_lon"), ()),
+)
+# What a person enters or corrects: a difference here is printed, not only recorded.
+_MERGE_USER_COLUMNS = ("rating", "rating_note", "in_point", "out_point", "camera_id", "angle", "transcript")
+
+
+def _blank(value) -> bool:
+    return value is None or value == ""
+
+
+def _merge_media_values(keep: Dict, drop: Dict) -> Tuple[Dict, Dict]:
+    """Two rows of one clip → (values the surviving row takes over,
+    {column: {"kept", "dropped"}} where both have one and they differ)."""
+    fill: Dict = {}
+    conflicts: Dict = {}
+    groups = list(_MERGE_GROUPS)
+    grouped = {c for lead, follow in groups for c in lead + follow}
+    groups += [((c,), ()) for c in keep if c not in grouped and c not in _MERGE_KEPT_AS_IS]
+    for lead, follow in groups:
+        if all(_blank(drop[c]) for c in lead):
+            continue
+        if all(_blank(keep[c]) for c in lead):
+            fill.update({c: drop[c] for c in lead + follow})
+            continue
+        merged = {c: drop[c] if _blank(keep[c]) else keep[c] for c in lead}
+        clash = any(not _blank(drop[c]) and merged[c] != drop[c] for c in lead)
+        if lead == ("in_point", "out_point") and not clash:
+            clash = None not in merged.values() and merged["in_point"] >= merged["out_point"]
+        if clash:
+            conflicts.update({c: {"kept": keep[c], "dropped": drop[c]} for c in lead if keep[c] != drop[c]})
+        else:
+            fill.update({c: v for c, v in merged.items() if v != keep[c]})
+    return fill, conflicts
+
+
+def _media_id_columns(conn) -> List[Tuple[str, str]]:
+    """Every (table, column) that points at media.id: declared foreign keys, plus
+    `media_id` columns without one (trash). Read from the schema, so a new table cannot be
+    forgotten here the way `identities` was."""
+    found = []
+    tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                          "AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+    for (table,) in [tuple(t) for t in tables]:
+        if table == "media":
+            continue
+        cols = {r["from"] for r in conn.execute('PRAGMA foreign_key_list("{0}")'.format(table))
+                if r["table"] == "media"}
+        cols |= {r["name"] for r in conn.execute('PRAGMA table_info("{0}")'.format(table))
+                 if r["name"] == "media_id" or r["name"].endswith("_media_id")}
+        found += [(table, col) for col in sorted(cols)]
+    return found
+
+
+def _merge_media_rows(conn, keep_id: int, drop_id: int, drop_thumb: Optional[str]) -> Dict:
+    """Fold media row `drop_id` into `keep_id` (the same file under its other path form) and
+    delete it. Returns what was taken over, what differed, and every value that is gone."""
+    keep = dict(conn.execute("SELECT * FROM media WHERE id=?", (keep_id,)).fetchone())
+    drop = dict(conn.execute("SELECT * FROM media WHERE id=?", (drop_id,)).fetchone())
+    fill, conflicts = _merge_media_values(keep, dict(drop, thumbnail_path=drop_thumb))
+    ids = {"keep": keep_id, "drop": drop_id}
+
+    # Same word on both rows: a hand-typed tag must not become a machine tag, which the
+    # next refresh clears.
+    conn.execute("UPDATE tags SET source='manual' WHERE media_id=:keep AND name IN "
+                 "(SELECT name FROM tags WHERE media_id=:drop AND source='manual')", ids)
+    # Frames without a single description lose to a described set — as a whole, because the
+    # two sets may be sampled at different times.
+    described = "SELECT 1 FROM frames WHERE media_id=? AND COALESCE(description, '') <> ''"
+    if conn.execute(described, (drop_id,)).fetchone() and not conn.execute(described, (keep_id,)).fetchone():
+        conn.execute("DELETE FROM frames WHERE media_id=:keep", ids)
+    conn.execute("DELETE FROM transcripts WHERE media_id=:keep AND COALESCE(transcript, '') = '' AND lang IN "
+                 "(SELECT lang FROM transcripts WHERE media_id=:drop AND COALESCE(transcript, '') <> '')", ids)
+    # People: ranges of one name that touch become one range, as when they are typed in.
+    for r in conn.execute("SELECT * FROM identities WHERE media_id=:drop", ids).fetchall():
+        touching = conn.execute(
+            "SELECT 1 FROM identities WHERE media_id=? AND name=? AND "
+            "(start_s IS NULL OR ? IS NULL OR (start_s <= ? AND end_s >= ?))",
+            (keep_id, r["name"], r["start_s"], r["end_s"], r["start_s"])).fetchone()
+        if touching:
+            conn.execute("DELETE FROM identities WHERE id=?", (r["id"],))
+            _add_identity(conn, keep_id, r["name"], r["start_s"], r["end_s"], r["source"])
+        else:
+            conn.execute("UPDATE identities SET media_id=? WHERE id=?", (keep_id, r["id"]))
+
+    dropped_children = {}
+    for table, col in _media_id_columns(conn):
+        # OR IGNORE: a child the surviving row already has (same frame index, tag name,
+        # language) stays behind — its own copy wins — and goes on record.
+        conn.execute('UPDATE OR IGNORE "{0}" SET "{1}"=:keep WHERE "{1}"=:drop'.format(table, col), ids)
+        left = [dict(r) for r in conn.execute('SELECT * FROM "{0}" WHERE "{1}"=:drop'.format(table, col), ids)]
+        if left:
+            dropped_children[table] = left
+            conn.execute('DELETE FROM "{0}" WHERE "{1}"=:drop'.format(table, col), ids)
+    conn.execute("DELETE FROM media WHERE id=:drop", ids)
+    if fill:
+        conn.execute("UPDATE media SET {0} WHERE id=?".format(", ".join('"{0}"=?'.format(c) for c in fill)),
+                     list(fill.values()) + [keep_id])
+    return {"path": keep["path"], "kept_id": keep_id, "dropped_id": drop_id, "filled": sorted(fill),
+            "conflicts": conflicts, "dropped_row": drop, "dropped_children": dropped_children}
+
+
+def _write_merge_record(merged: List[Dict], backup: Path) -> Path:
+    path = _beside_db("migrate-relative", ".json")
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text(json.dumps(
+        {"created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "backup": backup.name,
+         "merged": merged}, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    os.replace(str(partial), str(path))
+    return path
+
+
 def migrate_to_relative():
-    """Convert DB path fields from absolute to relative paths."""
+    """Convert DB path fields from absolute to relative paths.
+
+    A clip can be stored twice, once per path form (the upsert's ON CONFLICT(path) never
+    fires across the two, audit H5). Those rows are merged: the relative one stays and takes
+    over whatever only the other one has. A copy of the library is made before the first
+    change, and every value the merge gives up is written to a file next to it."""
     media_count = 0
     frame_count = 0
-    merged_count = 0
+    merged = []
+    backup = None
     with get_conn() as conn:
         rows = conn.execute("SELECT id, path, thumbnail_path FROM media").fetchall()
-        for row in rows:
-            # canonical_stored_path (not to_relative) so a pre-fix Windows
-            # backslash-relative row is also normalised, not just abs→rel (#9).
-            new_path = canonical_stored_path(row["path"]) if row["path"] else row["path"]
-            new_thumb = canonical_stored_path(row["thumbnail_path"]) if row["thumbnail_path"] else row["thumbnail_path"]
-            if new_path != row["path"] or new_thumb != row["thumbnail_path"]:
-                try:
-                    conn.execute(
-                        "UPDATE media SET path=?, thumbnail_path=? WHERE id=?",
-                        (new_path, new_thumb, row["id"]),
-                    )
-                    media_count += 1
-                except sqlite3.IntegrityError:
-                    # audit H5: another row already holds the relative form
-                    # (abs/rel duplicate pair — upsert's ON CONFLICT(path) never
-                    # fires across the two forms). Merge instead of skip: move
-                    # over child rows the survivor doesn't already have, then
-                    # drop the duplicate. UPDATE OR IGNORE skips children that
-                    # would violate UNIQUE(media_id, frame_index/name) — the
-                    # survivor's own copy wins there.
-                    survivor = conn.execute(
-                        "SELECT id FROM media WHERE path=? AND id<>?",
-                        (new_path, row["id"]),
-                    ).fetchone()
-                    if survivor is None:
-                        print(f"[migrate] warning: media id={row['id']} UNIQUE conflict without locatable survivor — skipped")
-                        continue
-                    sid = survivor["id"]
-                    conn.execute("UPDATE OR IGNORE frames SET media_id=? WHERE media_id=?", (sid, row["id"]))
-                    conn.execute("DELETE FROM frames WHERE media_id=?", (row["id"],))
-                    conn.execute("UPDATE OR IGNORE tags SET media_id=? WHERE media_id=?", (sid, row["id"]))
-                    conn.execute("DELETE FROM tags WHERE media_id=?", (row["id"],))
-                    # fable-audit round-5 #7: transcripts.media_id is ON DELETE
-                    # CASCADE, so the media DELETE below would wipe the loser's
-                    # per-language transcript archive. These abs/rel rows are the
-                    # SAME physical file, so re-parent every language the survivor
-                    # LACKS (UPDATE OR IGNORE); a shared-language conflict keeps the
-                    # survivor's authoritative copy (identical content) and the
-                    # cascade drops the redundant loser row. Without this, a language
-                    # present only on the loser (survivor zh, loser en) was silently
-                    # destroyed by the cascade.
-                    conn.execute("UPDATE OR IGNORE transcripts SET media_id=? WHERE media_id=?", (sid, row["id"]))
-                    conn.execute("DELETE FROM transcripts WHERE media_id=?", (row["id"],))
-                    conn.execute("DELETE FROM media WHERE id=?", (row["id"],))
-                    merged_count += 1
-                    print(f"[migrate] merged duplicate media id={row['id']} into id={sid} ({new_path})")
         frame_rows = conn.execute(
-            "SELECT id, thumbnail_path FROM frames WHERE thumbnail_path IS NOT NULL"
-        ).fetchall()
-        for row in frame_rows:
-            new_thumb = to_relative(row["thumbnail_path"])
-            if new_thumb != row["thumbnail_path"]:
-                conn.execute(
-                    "UPDATE frames SET thumbnail_path=? WHERE id=?",
-                    (new_thumb, row["id"]),
-                )
-                frame_count += 1
+            "SELECT id, thumbnail_path FROM frames WHERE thumbnail_path IS NOT NULL").fetchall()
+    # canonical_stored_path (not to_relative) so a pre-fix Windows backslash-relative row is
+    # also normalised, not just abs→rel (#9).
+    changes = [(r["id"], r["path"], canonical_stored_path(r["path"]) if r["path"] else r["path"],
+                r["thumbnail_path"],
+                canonical_stored_path(r["thumbnail_path"]) if r["thumbnail_path"] else r["thumbnail_path"])
+               for r in rows]
+    changes = [c for c in changes if c[1] != c[2] or c[3] != c[4]]
+    frame_changes = [(to_relative(r["thumbnail_path"]), r["id"], r["thumbnail_path"]) for r in frame_rows]
+    frame_changes = [c for c in frame_changes if c[0] != c[2]]
+    if changes or frame_changes:
+        backup = backup_db("pre-migrate-relative")
+        print("[migrate] 已先備份資料庫：{0}".format(backup))
+    with get_conn() as conn:
+        for media_id, old_path, new_path, _old_thumb, new_thumb in changes:
+            try:
+                media_count += conn.execute(
+                    "UPDATE media SET path=?, thumbnail_path=? WHERE id=? AND path IS ?",
+                    (new_path, new_thumb, media_id, old_path)).rowcount
+            except sqlite3.IntegrityError:
+                survivor = conn.execute(
+                    "SELECT id FROM media WHERE path=? AND id<>?", (new_path, media_id)).fetchone()
+                if survivor is None:
+                    print(f"[migrate] warning: media id={media_id} UNIQUE conflict without locatable survivor — skipped")
+                    continue
+                result = _merge_media_rows(conn, survivor["id"], media_id, new_thumb)
+                merged.append(result)
+        # The pre-read ran outside this transaction; a frame merged away since then simply
+        # matches nothing.
+        for new_thumb, frame_id, old_thumb in frame_changes:
+            frame_count += conn.execute("UPDATE frames SET thumbnail_path=? WHERE id=? AND thumbnail_path=?",
+                                        (new_thumb, frame_id, old_thumb)).rowcount
+        # Before the commit: if the record cannot be written, nothing is merged.
+        record = _write_merge_record(merged, backup) if merged else None
     print(
         "[migrate] 完成。{0}/{1} media + {2}/{3} frames 路徑已轉為相對。".format(
             media_count, len(rows), frame_count, len(frame_rows)
         )
     )
-    if merged_count:
-        print("[migrate] 另合併 {0} 組 abs/rel 重複 row（audit H5）。".format(merged_count))
+    if merged:
+        print("[migrate] 另合併 {0} 組 abs/rel 重複 row（audit H5）。".format(len(merged)))
+        print("[migrate] 合併紀錄（含沒有採用的值）：{0}".format(record))
+        # After the commit on purpose: a console that cannot print a name must not undo it.
+        for result in merged:
+            print("[migrate] merged duplicate media id={dropped_id} into id={kept_id} ({path})".format(**result))
+            for col in _MERGE_USER_COLUMNS:
+                if col in result["conflicts"]:
+                    both = result["conflicts"][col]
+                    print("[migrate]   {0} 兩列不同：保留 {1}，沒有採用 {2}".format(
+                        col, *(repr(v if not isinstance(v, str) or len(v) <= 60 else v[:60] + "...")
+                               for v in (both["kept"], both["dropped"]))))
 
 
 def is_processed(path: str) -> bool:
@@ -1378,43 +1532,49 @@ def add_identity(media_id: int, name: str, start_s: Optional[float] = None,
       * ranges that overlap OR touch the new one → collapsed into their union
     Caller validates the range (both-or-neither, finite, start < end).
     """
+    with get_conn() as c:
+        return _add_identity(c, media_id, name, start_s, end_s, source)
+
+
+def _add_identity(c, media_id: int, name: str, start_s: Optional[float],
+                  end_s: Optional[float], source: str) -> Dict:
+    """add_identity() inside the caller's transaction."""
     name = normalize_identity_name(name)
     whole = start_s is None and end_s is None
-    with get_conn() as c:
-        same = c.execute(
-            "SELECT * FROM identities WHERE media_id = ? AND name = ?",
-            (media_id, name)).fetchall()
+    same = c.execute(
+        "SELECT * FROM identities WHERE media_id = ? AND name = ?",
+        (media_id, name)).fetchall()
+    for r in same:
+        if r["start_s"] is None and r["end_s"] is None:
+            return _identity_row(r)
+    if whole:
+        drop = [r["id"] for r in same]
+    else:
+        lo, hi = float(start_s), float(end_s)
+        drop = []
         for r in same:
-            if r["start_s"] is None and r["end_s"] is None:
-                return _identity_row(r)
-        if whole:
-            drop = [r["id"] for r in same]
-        else:
-            lo, hi = float(start_s), float(end_s)
-            drop = []
+            if r["start_s"] <= hi and r["end_s"] >= lo:
+                lo, hi = min(lo, r["start_s"]), max(hi, r["end_s"])
+                drop.append(r["id"])
+        # A widened union can now reach a range it skipped earlier.
+        changed = True
+        while changed:
+            changed = False
             for r in same:
-                if r["start_s"] <= hi and r["end_s"] >= lo:
+                if r["id"] not in drop and r["start_s"] <= hi and r["end_s"] >= lo:
                     lo, hi = min(lo, r["start_s"]), max(hi, r["end_s"])
                     drop.append(r["id"])
-            # A widened union can now reach a range it skipped earlier.
-            changed = True
-            while changed:
-                changed = False
-                for r in same:
-                    if r["id"] not in drop and r["start_s"] <= hi and r["end_s"] >= lo:
-                        lo, hi = min(lo, r["start_s"]), max(hi, r["end_s"])
-                        drop.append(r["id"])
-                        changed = True
-            start_s, end_s = lo, hi
-        if drop:
-            c.execute("DELETE FROM identities WHERE id IN ({0})".format(
-                ",".join("?" * len(drop))), drop)
-        cur = c.execute(
-            "INSERT INTO identities (media_id, name, start_s, end_s, source) "
-            "VALUES (?, ?, ?, ?, ?)", (media_id, name, start_s, end_s, source))
-        row = c.execute("SELECT * FROM identities WHERE id = ?",
-                        (cur.lastrowid,)).fetchone()
-        return _identity_row(row)
+                    changed = True
+        start_s, end_s = lo, hi
+    if drop:
+        c.execute("DELETE FROM identities WHERE id IN ({0})".format(
+            ",".join("?" * len(drop))), drop)
+    cur = c.execute(
+        "INSERT INTO identities (media_id, name, start_s, end_s, source) "
+        "VALUES (?, ?, ?, ?, ?)", (media_id, name, start_s, end_s, source))
+    row = c.execute("SELECT * FROM identities WHERE id = ?",
+                    (cur.lastrowid,)).fetchone()
+    return _identity_row(row)
 
 
 def delete_identity(media_id: int, identity_id: int) -> bool:
