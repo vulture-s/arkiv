@@ -563,9 +563,44 @@ def _get_media_id_for_path(path: Path, _conn=None) -> Optional[int]:
         return _do(conn)
 
 
+# What the vision model writes on a frame.
+_VISION_FIELDS = ("description", "tags", "content_type", "focus_score", "exposure", "stability",
+                  "audio_quality", "atmosphere", "energy", "edit_position", "edit_reason")
+_SAME_PICTURE_S = 0.04  # one frame at 25 fps
+
+
+def _keep_frame_analysis(frames: List[Dict], stored: List[Dict]) -> bool:
+    """Carry the stored analysis over to the same picture in a fresh extraction; True when
+    anything was carried.
+
+    A refresh rewrites the frame rows long before vision runs, and vision may be skipped, be
+    down or never be reached — so those rows have to hold the previous description until a
+    new one replaces it. Matched by time, not index: one more detected cut shifts every index
+    after it, and a description must not end up on another picture."""
+    kept = False
+    for fd in frames:
+        old = min(stored, key=lambda r: abs(r["timestamp_s"] - fd["timestamp_s"]), default=None)
+        if old is None or abs(old["timestamp_s"] - fd["timestamp_s"]) > _SAME_PICTURE_S:
+            continue
+        if old.get("description") and not fd.get("description"):
+            fd.update({k: old[k] for k in _VISION_FIELDS}, tags=old["tags"] or "")
+            kept = True
+        if old.get("camera_motion") and not fd.get("camera_motion"):
+            fd["camera_motion"] = old["camera_motion"]
+    return kept
+
+
 def _apply_vision_to_frame_data(frame_data: List[Dict], frame_results: List[Dict]) -> List[float]:
     scores = []
-    for fd, vr in zip(frame_data, frame_results):
+    for i, (fd, vr) in enumerate(zip(frame_data, frame_results)):
+        if fd.get("description") and (vr.get("error") or not vr.get("description")):
+            # Failed on a frame an earlier run described: that stays, here and in the
+            # per-clip roll-up the caller builds from frame_results.
+            frame_results[i] = dict({k: fd.get(k) for k in _VISION_FIELDS},
+                                    tags=[t for t in (fd.get("tags") or "").split(",") if t])
+            if fd.get("focus_score") is not None:
+                scores.append(db.compute_editability(fd))
+            continue
         fd["description"] = vr.get("description", "")
         fd["tags"] = ",".join(vr.get("tags", []))
         fd["content_type"] = vr.get("content_type")
@@ -2418,6 +2453,7 @@ def main():
     not_reached = []  # files after an [INGEST HALTED] break
     consecutive_ingest_fail = 0  # whole-file failures in a row → drive-gone halt
     refreshed_ids = set()  # already-indexed ids re-processed this run → force re-embed
+    previous_descriptions = set()  # refreshed files still showing what an earlier run described
     bench_log = []  # per-file benchmark records
     batch_start = _time.time()
 
@@ -2503,8 +2539,13 @@ def main():
                             refreshed_ids.add(mid)
                         for tag_name in auto_tags:
                             db.add_tag(mid, tag_name, source="auto", _conn=conn)
-                        # Store frame records (without vision descriptions yet)
+                        # Store frame records (no new vision descriptions yet; the same
+                        # picture keeps the one it has until Phase 2 replaces it)
                         if frames:
+                            old_hash = (existing or {}).get("file_hash")
+                            if not old_hash or old_hash == record.get("file_hash", old_hash):
+                                if _keep_frame_analysis(frames, db.get_frames(mid, _conn=conn)):
+                                    previous_descriptions.add(str(f))
                             db.delete_frames(mid, _conn=conn)
                             for fd in frames:
                                 db.upsert_frame(
@@ -2677,6 +2718,8 @@ def main():
                 v_elapsed = _time.time() - v_start
                 consecutive_vision_fail = 0  # reset EXCEPTION streak: file processed without raising
                 n_failed = len(still_failed_idx)
+                if not n_failed:
+                    previous_descriptions.discard(fpath)
                 if n_failed:
                     # issue #48: some frames still empty after both models. The
                     # successful frames were already committed above; the failed
@@ -2747,6 +2790,10 @@ def main():
         print(f"\nPhase 2 skipped: all {skipped} files already indexed (use --refresh to re-vision).")
     elif need_vision:
         print("\nNo new files to run vision on.")
+
+    if previous_descriptions:
+        print(f"\n{len(previous_descriptions)} refreshed file(s) keep their previous descriptions where vision "
+              "did not finish. Run --refresh again to redo them (--vision-only only fills empty ones).")
 
     # ── Phase 3: Proxy generation (browser-incompatible codecs) ────────────
     run_proxy_phase(proxies_mode(getattr(args, "proxies", None)))
