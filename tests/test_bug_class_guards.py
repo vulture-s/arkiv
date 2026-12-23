@@ -139,6 +139,10 @@ KNOWN_MEDIA_ID_WITHOUT_CASCADE = {
     # A trash row outlives its media row by design (it IS the record of the
     # delete). Restore must key on original_path / trash_path, never media_id.
     "trash": "historical record; restore keys on original_path (#499)",
+    # Also outlives its media row by design: it is the rest of that delete. The file is
+    # identified by path + size + mtime, and what is filed under the id is left alone once
+    # another clip has it (media_delete.finish_interrupted_deletes).
+    "pending_deletes": "unfinished delete; keys on original_path + file_stamp",
 }
 
 
