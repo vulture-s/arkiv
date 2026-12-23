@@ -133,7 +133,7 @@ arkiv to list every file on your PC. A NAS folder picked as a network path
    `\\NAS\home`. Then choose `Z:\Photos\…` in arkiv. Every mapped network
    drive is allowed automatically; your own `C:\` is not.
 2. **Add the folder in Settings.** arkiv → *Settings* → *Ingest · 匯入* →
-   *額外允許的資料夾*, one folder per line, e.g. `\\100.64.154.6\home\Photos`,
+   *額外允許的資料夾*, one folder per line, e.g. `\\NAS\home\Photos`,
    then *儲存*. It applies to this library only. A whole local disk (`C:\`) is
    refused.
 

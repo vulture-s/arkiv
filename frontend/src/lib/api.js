@@ -299,12 +299,14 @@ export const getEmbedStatus = (opts) => req('/api/embed/status', opts)
 
 // ---- DIT offload (card → backup) ----
 // POST /api/offload/preview {src, organize?, include_heic?, limit?} → read-only
-// layout {src, count, organize, files:[{source, rel, size_mb}]}. videos_write.
+// layout {src, count, organize, files:[{source, rel, size_mb}], not_copied, left_on_card}.
+// include_heic defaults to true; not_copied = {reason: {count, examples}}. videos_write.
 export const offloadPreview = (body, opts) =>
   req('/api/offload/preview', { method: 'POST', body, ...opts })
 
 // POST /api/offload {src, dst:[…], organize?, include_heic?} → ndjson stream of
-// {type:"dst_start"|"file"|"done", …}. req() can't stream, so return the raw
+// {type:"dst_start"|"file"|"done", …}; `done` carries not_copied / left_on_card, and
+// its status is only "done" when nothing stayed on the card. req() can't stream, so return the raw
 // Response for the caller to read line-by-line; auth header attached when set
 // (token-free on loopback). Throws ApiError on a non-OK status (e.g. bad path).
 export async function offloadRun(body, { signal } = {}) {
