@@ -74,6 +74,8 @@ export default {
   '匯出路徑必須在批准的目錄下（Desktop / Documents / Downloads / Movies / Videos / temp，或 ARKIV_EXPORT_ROOTS 指定的目錄）':
     'The export path must be inside an approved folder (Desktop / Documents / Downloads / Movies / Videos / temp, or a folder listed in ARKIV_EXPORT_ROOTS)',
   '不允許的匯出副檔名：{ext}': 'Export file extension not allowed: {ext}',
+  '無法取代 {path}：檔案正被其他程式開著，或是唯讀。關閉後再匯出一次；原本的檔案沒有被動到。':
+    'Cannot replace {path}: another program has it open, or it is read-only. Close it and export again; the existing file was not touched.',
   '拒絕寫入系統敏感目錄（LaunchAgents / .ssh / cron / systemd 等）': 'Refusing to write to a sensitive system folder (LaunchAgents / .ssh / cron / systemd, etc.)',
   '拒絕寫入系統目錄': 'Refusing to write to a system folder',
   '子片段切不出來：{error}': 'Could not cut the subclip: {error}',

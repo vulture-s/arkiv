@@ -232,8 +232,6 @@ KNOWN_NON_ATOMIC_WRITES = {
     "ingest.py:main": 1,
     "resolve_plugin/arkiv_resolve.py:download_metadata_csv": 1,
     "resolve_plugin/arkiv_resolve_lan.py:download_metadata_csv": 1,
-    "routers/export.py:export_metadata_csv_to": 1,
-    "routers/export.py:export_to_file": 1,
     "routers/ingest.py:_save_upload_file": 1,
     "sample_prebuilt.py:load_prebuilt": 2,
     "sample_prebuilt.py:remove_sample": 1,
