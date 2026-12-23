@@ -74,6 +74,8 @@ export default {
   '匯出路徑必須在批准的目錄下（Desktop / Documents / Downloads / Movies / Videos / temp，或 ARKIV_EXPORT_ROOTS 指定的目錄）':
     'The export path must be inside an approved folder (Desktop / Documents / Downloads / Movies / Videos / temp, or a folder listed in ARKIV_EXPORT_ROOTS)',
   '不允許的匯出副檔名：{ext}': 'Export file extension not allowed: {ext}',
+  '無法取代 {path}：檔案正被其他程式開著，或是唯讀。關閉後再匯出一次；原本的檔案沒有被動到。':
+    'Cannot replace {path}: another program has it open, or it is read-only. Close it and export again; the existing file was not touched.',
   '拒絕寫入系統敏感目錄（LaunchAgents / .ssh / cron / systemd 等）': 'Refusing to write to a sensitive system folder (LaunchAgents / .ssh / cron / systemd, etc.)',
   '拒絕寫入系統目錄': 'Refusing to write to a system folder',
   '子片段切不出來：{error}': 'Could not cut the subclip: {error}',
@@ -81,6 +83,7 @@ export default {
   // offload
   '來源路徑不存在': 'The source path does not exist',
   '來源路徑不存在（卡片要插著才能補拷）': 'The source path does not exist (the card must be inserted to re-copy)',
+  '目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}': 'The destination cannot be the source or a folder inside it (that would not make a second copy): {path}',
   '至少需要一個目的地 (dst)': 'At least one destination (dst) is required',
   '此來源的轉存正在進行中，請稍候': 'An offload from this source is already in progress. Please wait',
   '找不到這張卡的轉存紀錄 — 請先跑一次 offload': 'No offload record for this card — run an offload first',

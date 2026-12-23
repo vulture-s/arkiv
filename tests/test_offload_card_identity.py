@@ -379,7 +379,9 @@ def test_card_under_a_folder_named_ascmhl_is_still_copied(scratch, monkeypatch):
     card = _card(scratch / "ascmhl" / "card", {"CLIP/C0001.MP4": b"clip", "ascmhl/x.mhl": b"m"})
     dst = scratch / "dst"
     code, summary, _ = offload.run_offload(card, [dst], emit_mhl=False)
-    assert code == 0 and summary[str(dst.resolve())]["verified_files"] == 1
+    assert summary[str(dst.resolve())]["verified_files"] == 1
+    # The card's own manifest stays on the card, so the card does not read as done.
+    assert code == offload.EXIT_INCOMPLETE
 
 
 def test_empty_source_is_refused_not_done(scratch, monkeypatch):
@@ -387,7 +389,7 @@ def test_empty_source_is_refused_not_done(scratch, monkeypatch):
     monkeypatch.chdir(scratch)
     card = _card(scratch / "card", {"DCIM/IMG_0001.HEIC": b"heic only"})
     with pytest.raises(ValueError):
-        offload.run_offload(card, [scratch / "dst"], emit_mhl=False)
+        offload.run_offload(card, [scratch / "dst"], emit_mhl=False, include_heic=False)
 
 
 def test_orphan_truncated_mhl_from_an_interrupted_run_does_not_poison_the_drive(scratch, monkeypatch):

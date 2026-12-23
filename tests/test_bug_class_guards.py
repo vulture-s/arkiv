@@ -139,6 +139,10 @@ KNOWN_MEDIA_ID_WITHOUT_CASCADE = {
     # A trash row outlives its media row by design (it IS the record of the
     # delete). Restore must key on original_path / trash_path, never media_id.
     "trash": "historical record; restore keys on original_path (#499)",
+    # Also outlives its media row by design: it is the rest of that delete. The file is
+    # identified by path + size + mtime, and what is filed under the id is left alone once
+    # another clip has it (media_delete.finish_interrupted_deletes).
+    "pending_deletes": "unfinished delete; keys on original_path + file_stamp",
 }
 
 
@@ -228,8 +232,6 @@ KNOWN_NON_ATOMIC_WRITES = {
     "ingest.py:main": 1,
     "resolve_plugin/arkiv_resolve.py:download_metadata_csv": 1,
     "resolve_plugin/arkiv_resolve_lan.py:download_metadata_csv": 1,
-    "routers/export.py:export_metadata_csv_to": 1,
-    "routers/export.py:export_to_file": 1,
     "routers/ingest.py:_save_upload_file": 1,
     "sample_prebuilt.py:load_prebuilt": 2,
     "sample_prebuilt.py:remove_sample": 1,

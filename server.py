@@ -103,6 +103,7 @@ async def _lifespan(app: FastAPI):
     db.init_db()  # R5-23 (#53): create/migrate the db on startup, not at import
     _install_token_redaction_filter()
     _bootstrap_admin_token()  # late-bound; defined below near the admin routes
+    _finish_interrupted_deletes()
     try:
         # First-run demo library (A1): seed the pre-indexed sample into a fresh,
         # explicitly-configured project so the main grid is instantly searchable.
@@ -114,6 +115,17 @@ async def _lifespan(app: FastAPI):
         pass
     yield
     # no shutdown work today; add teardown after the yield when needed
+
+
+def _finish_interrupted_deletes() -> None:
+    """In the background: to another volume the move is a copy and can take minutes."""
+    try:
+        import media_delete
+        if db.list_pending_deletes():
+            _threading.Thread(target=media_delete.finish_interrupted_deletes,
+                              name="finish-deletes", daemon=True).start()
+    except Exception as exc:  # noqa: BLE001 — must never block startup
+        _logging.getLogger("arkiv.delete").warning("could not check for unfinished deletes: %s", exc)
 
 
 def _install_token_redaction_filter() -> None:

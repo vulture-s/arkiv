@@ -16,7 +16,12 @@ The format serialisers (_subtitle_*, _edl_*, _fcpxml_rational, _build_metadata_c
 already live in export_builders.py; path/guard helpers in pathres/webguard/reqopts.
 Imports auth + db + settings + those leaf modules — no server import, no cycle.
 """
+import os
 import re as _re
+import shutil
+import time
+import unicodedata
+import uuid
 from pathlib import Path
 from typing import List, Optional
 
@@ -73,6 +78,58 @@ def _file_url(path: str) -> str:
     if not posix.startswith("/"):
         posix = "/" + posix
     return "file://" + quote(posix, safe="/:")
+
+
+def _write_export(dest: Path, content: str) -> None:
+    """Write next to `dest` and swap the finished file in: a failed re-export must not cost
+    the user the last good one.
+
+    Windows refuses to replace a file another program has open. A virus scanner lets go
+    within moments, so try for a second; otherwise say so and leave the old file alone."""
+    tmp = dest.with_name(".arkiv-export-{0}.tmp".format(uuid.uuid4().hex[:12]))
+    try:
+        with tmp.open("x", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if dest.exists():
+            shutil.copymode(str(dest), str(tmp))
+        for attempt in range(5):
+            try:
+                os.replace(str(tmp), str(dest))
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise ApiError(
+                        409, "無法取代 {path}：檔案正被其他程式開著，或是唯讀。"
+                             "關閉後再匯出一次；原本的檔案沒有被動到。", path=str(dest))
+                time.sleep(0.25)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass  # swapped in, or never created
+
+
+def _zip_names(filenames: List[str], ext: str) -> List[str]:
+    """One name per clip, all different — also where upper/lower case does not count
+    (Windows, macOS), or unzipping loses one. A clip keeps its own name; only a repeat gets
+    a number, and never one that would make it look like another clip."""
+    def key(name):
+        return unicodedata.normalize("NFC", name).casefold()
+
+    stems = [f.rsplit(".", 1)[0] for f in filenames]
+    own = {key("{0}.{1}".format(s, ext)) for s in stems}
+    used, last, names = set(), {}, []
+    for stem in stems:
+        name, n = "{0}.{1}".format(stem, ext), last.get(key(stem), 0)
+        while key(name) in used or (n and key(name) in own):
+            n += 1
+            name = "{0}_{1}.{2}".format(stem, n, ext)
+        last[key(stem)] = n
+        used.add(key(name))
+        names.append(name)
+    return names
 
 
 @router.get("/api/export/metadata-csv")
@@ -143,9 +200,7 @@ def export_metadata_csv_to(
             media_ids = [int(i) for i in body.ids]
         except (TypeError, ValueError):
             raise HTTPException(400, "ids 必須是整數 list")
-    csv_body = _build_metadata_csv(media_ids=media_ids)
-    with dest.open("w", encoding="utf-8", newline="") as fh:
-        fh.write(csv_body)
+    _write_export(dest, _build_metadata_csv(media_ids=media_ids))
     return {"ok": True, "path": str(dest), "size": dest.stat().st_size, "rows": len(media_ids) if media_ids is not None else None}
 
 
@@ -433,8 +488,7 @@ def export_to_file(
     dest = Path(body.dest).expanduser().resolve()
     _assert_export_dest_safe(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with dest.open("w", encoding="utf-8", newline="") as fh:
-        fh.write(content)
+    _write_export(dest, content)
     return {"ok": True, "path": str(dest), "size": dest.stat().st_size}
 
 
@@ -466,26 +520,15 @@ def export_batch(
 
     ext = "edl" if fmt == "edl-markers" else fmt
     buf = io.BytesIO()
-    used: dict = {}
-    written = 0
+    found = [(mid, rec) for mid, rec in ((m, db.get_record_by_id(m)) for m in body.ids) if rec]
+    if not found:
+        raise HTTPException(404, "none of the requested ids exist")
+    names = _zip_names([rec.get("filename") or "media_{0}".format(mid) for mid, rec in found], ext)
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for mid in body.ids:
-            rec = db.get_record_by_id(mid)
-            if not rec:
-                continue
+        for (mid, _rec), arcname in zip(found, names):
             resp = export_media(media_id=mid, fmt=fmt, markers=body.markers, _tok=_tok)  # _tok is gate-only
             content = resp.body if isinstance(resp.body, (bytes, bytearray)) else str(resp.body).encode("utf-8")
-            stem = (rec.get("filename") or "media_{0}".format(mid)).rsplit(".", 1)[0]
-            arcname = "{0}.{1}".format(stem, ext)
-            # de-collide duplicate stems so no file is silently overwritten
-            n = used.get(arcname, 0)
-            used[arcname] = n + 1
-            if n:
-                arcname = "{0}_{1}.{2}".format(stem, n, ext)
             zf.writestr(arcname, content)
-            written += 1
-    if written == 0:
-        raise HTTPException(404, "none of the requested ids exist")
     buf.seek(0)
     return Response(
         content=buf.getvalue(),

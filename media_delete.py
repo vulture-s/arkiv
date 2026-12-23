@@ -18,6 +18,7 @@ Reused by:
 - routers/sample.py remove (so sample cleanup also nukes proxies/waveforms)
 """
 import json
+import logging
 import os
 import shutil
 from datetime import datetime, timezone
@@ -86,6 +87,57 @@ def _join_warning(existing, extra):
     return "{0}; {1}".format(existing, extra)
 
 
+def _file_stamp(path):
+    """size:mtime of an original, to tell it from a file put at the same path later."""
+    st = os.stat(path)
+    return "{0}:{1}".format(st.st_size, int(st.st_mtime))
+
+
+def _is_original(path, stamp):
+    if not os.path.exists(path):
+        return False
+    (size, mtime), (old_size, old_mtime) = _file_stamp(path).split(":"), stamp.split(":")
+    return size == old_size and abs(int(mtime) - int(old_mtime)) <= 2
+
+
+def _trash_destination(media_id, filename, resolved):
+    stem = "%d__%s" % (media_id, filename or Path(resolved).name)
+    dest = config.TRASH_DIR / stem
+    # Ids are reused, so an unfinished delete can be about to take this very name.
+    if dest.exists() or str(dest) in {p["trash_path"] for p in db.list_pending_deletes()}:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = config.TRASH_DIR / ("%s__%s" % (stamp, stem))
+    return dest
+
+
+def _move_to_trash(src, dest, stamp, in_use=False):
+    """Move an original into the recycle bin → True when it is there afterwards.
+
+    May be cut short anywhere and run again. Between volumes the move is a copy, so the file
+    gets its final name last: `dest` is always whole, and a .partial counts as whole only at
+    its full size with the original gone. A file that is `in_use` again, or is not the one
+    that was deleted, stays where it is."""
+    dest = Path(dest)
+    partial = dest.with_name(dest.name + ".partial")
+    if dest.exists():
+        return True
+    if _is_original(src, stamp):
+        if in_use:
+            partial.unlink(missing_ok=True)
+            return False
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.move(str(src), str(partial))
+        except Exception:
+            if os.path.exists(src):
+                partial.unlink(missing_ok=True)  # the original is intact: drop the half copy
+            raise
+    elif not partial.exists() or str(partial.stat().st_size) != stamp.split(":")[0]:
+        return False
+    os.replace(partial, dest)
+    return True
+
+
 def _audit(media_id, filename, file_deleted, warning, token_info):
     try:
         actor = "unknown"
@@ -137,36 +189,100 @@ def delete_media_full(media_id, allow_file_delete=True, token_info=None):
     # the thumbnails, which are named by the source path and so are shared too.
     others = _other_rows_on_same_file(media_id, path, resolved)
 
-    thumbs = db.delete_media(media_id) or []
-    if others:
-        thumbs = []
-
     file_deleted = False
     warning = None
-    trash_path = ""
+    dest = stamp = None
     if others:
         warning = "其他素材列仍引用同一個檔案（id {0}）：只移除這一列，原檔保留".format(
             ", ".join(str(i) for i in others))
     elif resolved and allow_file_delete:
         if _within_allowed_roots(resolved):
             try:
-                config.TRASH_DIR.mkdir(parents=True, exist_ok=True)
-                stem = "%d__%s" % (media_id, filename or Path(resolved).name)
-                dest = config.TRASH_DIR / stem
-                if dest.exists():
-                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-                    dest = config.TRASH_DIR / ("%s__%s" % (stamp, stem))
-                shutil.move(str(resolved), str(dest))
-                trash_path = str(dest)
-                file_deleted = True
-            except Exception:
+                stamp = _file_stamp(resolved)
+                dest = _trash_destination(media_id, filename, resolved)
+            except OSError:
                 warning = "file move to trash failed; metadata removed"
         else:
             warning = "external path outside allowed roots: metadata-only, original kept"
 
+    pending = None
+    if dest:
+        # One transaction: there is no moment at which the row is gone and nothing knows
+        # that its file still has to go to the recycle bin.
+        with db.get_conn() as conn:
+            thumbs = db.delete_media(media_id, _conn=conn)
+            if thumbs is not None:
+                pending = db.add_pending_delete(
+                    media_id, filename, path or "", str(dest), stamp, thumbs, _conn=conn)
+    else:
+        thumbs = db.delete_media(media_id)
+    if thumbs is None:
+        return None  # another request deleted it first
+    if others:
+        thumbs = []
+
+    if pending:
+        try:
+            file_deleted = _move_to_trash(resolved, dest, stamp)
+        except Exception:
+            pass
+        if not file_deleted:
+            warning = "file move to trash failed; metadata removed"
+    warning = _join_warning(warning, _clean_up(media_id, resolved, thumbs))
+    # Only a moved file gets a recycle-bin entry (it is the only thing recoverable).
+    # Metadata-only deletes are still captured by the audit log below.
+    if pending:
+        db.close_pending_delete(pending, file_deleted, config.TRASH_TTL_DAYS)
+    _audit(media_id, filename, file_deleted, warning, token_info)
+
+    return {
+        "ok": True,
+        "media_id": media_id,
+        "file_deleted": file_deleted,
+        "warning": warning,
+    }
+
+
+def finish_interrupted_deletes():
+    """Finish the deletes that were cut short: a crash, a power cut, a forced quit while a
+    large original was being copied into the recycle bin. Run at startup, safe to repeat.
+    → how many were finished; one whose volume is away or whose move fails is kept for the
+    next start."""
+    finished = 0
+    for p in db.list_pending_deletes():
+        path, dest = p["original_path"], p["trash_path"]
+        if not os.path.isdir(os.path.dirname(dest)):  # the library folder was moved since
+            dest = p["trash_path"] = str(config.TRASH_DIR / Path(dest).name)
+        try:
+            resolved = db.resolve_path(path)
+            in_use = bool(_other_rows_on_same_file(-1, path, resolved))
+            if not os.path.exists(dest) and not db.storage_status(resolved)["available"]:
+                continue
+            moved = _move_to_trash(resolved, dest, p["file_stamp"], in_use=in_use)
+            with db.get_conn() as conn:
+                id_reused = conn.execute(
+                    "SELECT 1 FROM media WHERE id=?", (p["media_id"],)).fetchone() is not None
+            warning = _clean_up(p["media_id"], resolved, [] if in_use else p["thumbs"], id_reused)
+            db.close_pending_delete(p, moved, config.TRASH_TTL_DAYS)
+        except Exception as exc:
+            logging.getLogger("arkiv.delete").warning(
+                "an interrupted delete is still unfinished (%s): %s", p["filename"], exc)
+            continue
+        _audit(p["media_id"], p["filename"], moved,
+               _join_warning("finished at startup after an interruption", warning), None)
+        finished += 1
+    return finished
+
+
+def _clean_up(media_id, resolved, thumbs, id_reused=False):
+    """Remove what was derived from a deleted clip → warning or None. With `id_reused` the
+    id already belongs to another clip, and everything filed under it is that clip's."""
+    warning = None
     # derivatives (best-effort, run even when the original was already gone)
     for rel in thumbs:
         _unlink_rel(rel)
+    if id_reused:
+        return warning
     if resolved:
         try:
             config.proxy_path_for(media_id, str(resolved)).unlink(missing_ok=True)
@@ -218,17 +334,4 @@ def delete_media_full(media_id, allow_file_delete=True, token_info=None):
                 "精選集未能清除此素材（{0}）：該編號會被下一支匯入的素材重用".format(
                     type(exc).__name__),
             )
-
-    # Only record a recycle-bin entry when an actual file was moved (it is the
-    # only thing recoverable). Metadata-only deletes are still captured by the
-    # audit log below.
-    if trash_path:
-        db.trash_media(media_id, filename, path or "", trash_path, config.TRASH_TTL_DAYS)
-    _audit(media_id, filename, file_deleted, warning, token_info)
-
-    return {
-        "ok": True,
-        "media_id": media_id,
-        "file_deleted": file_deleted,
-        "warning": warning,
-    }
+    return warning
