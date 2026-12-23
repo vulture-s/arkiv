@@ -365,6 +365,18 @@ jobs:
           #   CVE-2026-120506 (same advisory, CVE spelling)
           # Revisit when orjson ships a fix, or if arkiv ever imports orjson or
           # talks to chromadb over HTTP.
+          #
+          # 2026-12-23: one Pillow advisory (published 2026-12-22) that covers every
+          # release up to and including 13.0.0, the newest one. It lists no patched
+          # version, so no bump can clear it. The bug is in ImageMath's integer divide
+          # and modulo: INT32_MIN by -1 traps and kills the process. arkiv's product
+          # code uses Pillow in one place, vision.py (_is_usable_frame: open, convert
+          # to "L", resize), and never touches ImageMath. Neither does any other package
+          # installed by constraints.txt on macOS or Windows (site-packages searched,
+          # Pillow itself excluded).
+          #   CVE-2026-137940 ImageMath divide/modulo can raise a hardware exception
+          # Revisit when Pillow ships a fix. `test_pillow_imagemath_stays_unused` goes
+          # red if arkiv ever starts using ImageMath.
           IGNORES=(
             --ignore-vuln PYSEC-2026-311 --ignore-vuln GHSA-f4j7-r4q5-qw2c
             --ignore-vuln CVE-2026-45830 --ignore-vuln GHSA-2wm9-hf6c-p5cr
@@ -384,6 +396,7 @@ jobs:
             --ignore-vuln GHSA-xx49-6mph-j9xm
             --ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-120506
             --ignore-vuln GHSA-x24x-6cph-g679
+            --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-rr9w-vmjp-9cg9
           )
           # Two audits (2026-11-27):
           # 1) The PINNED set — constraints.txt is what every install path and both

@@ -24,17 +24,53 @@ export const shouldOpenRenameDialog = (ev) => conflictsFromDone(ev).length > 0
 export function cardStatus(ev) {
   if (!ev) return 'failed'
   if (conflictsFromDone(ev).length) return 'needs_rename'
-  if (ev.status) return ev.status
-  return ev.code === 0 ? 'done' : 'failed'
+  const status = ev.status || (ev.code === 0 ? 'done' : 'failed')
+  return status === 'done' && ev.left_on_card > 0 ? 'incomplete' : status
+}
+
+// What the run left on the card, by reason (offload.NOT_COPIED_LABELS). Every file
+// the scan passes over is counted there — a .heic used to be dropped without a word
+// and the card still read as complete. Only the OS's own files may stay behind.
+const NOT_COPIED = {
+  photos: () => tr('DCIM 裡的相片（指定留在卡上）'),
+  heic: () => tr('.heic 靜照（指定不拷）'),
+  mhl: () => tr('卡上原有的 MHL 校驗清單'),
+  partial: () => tr('沒拷完的暫存檔（.partial）'),
+  trash: () => tr('卡片垃圾桶裡的檔案'),
+  symlink: () => tr('指向別處的連結（不會跟進）'),
+  special: () => tr('不是一般檔案的項目'),
+  unreadable: () => tr('讀不到的資料夾或檔案'),
+  os_metadata: () => tr('系統自己的檔案（可忽略）'),
+}
+
+/** `not_copied` of a preview or done event → rows for the screen, blocking ones first. */
+export function notCopiedRows(ev) {
+  return Object.entries(ev?.not_copied || {})
+    .map(([reason, item]) => ({
+      reason, count: item?.count || 0, examples: item?.examples || [],
+      label: NOT_COPIED[reason] ? NOT_COPIED[reason]() : reason, blocks: reason !== 'os_metadata',
+    }))
+    .filter((r) => r.count > 0)
+    .sort((a, b) => Number(b.blocks) - Number(a.blocks) || b.count - a.count)
+}
+
+/** Every drive holds all it was given — ingesting from it is fine even when the card
+ *  itself still has files on it. */
+export const drivesComplete = (summary) => {
+  const rows = Object.values(summary || {})
+  return rows.length > 0 && rows.every((s) => !s.failed_files && !s.error && !s.skipped_unbacked?.length
+    && (s.status === 'done' || s.status === 'incomplete'))
 }
 
 export const canFormat = (status) => status === 'done'
 
-export function statusLine(status, pending = 0) {
+export function statusLine(status, pending = 0, left = 0) {
   switch (status) {
     case 'done': return tr('✓ 轉存完成 · 全部校驗通過')
     case 'needs_rename': return tr('⚠ {n} 支同名衝突待改名 — 卡片尚未完整備份，請勿格式化', { n: pending })
-    case 'incomplete': return tr('✗ 有檔案未備份（已跳過）— 卡片尚未完整備份，請勿格式化')
+    case 'incomplete': return left > 0
+      ? tr('✗ 卡上還有 {n} 個檔案沒有備份 — 請勿格式化', { n: left })
+      : tr('✗ 有檔案未備份（已跳過）— 卡片尚未完整備份，請勿格式化')
     default: return tr('✗ 轉存有失敗 — 請勿格式化')
   }
 }
