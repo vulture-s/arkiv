@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 
 import {
   conflictsFromDone, shouldOpenRenameDialog, cardStatus, canFormat,
-  checkNewName, applyResolveResult, statusLine,
+  checkNewName, applyResolveResult, statusLine, notCopiedRows, drivesComplete,
 } from '../src/lib/offloadConflicts.js'
 
 const item = (over = {}) => ({
@@ -91,4 +91,42 @@ test('resolve results drive the rows and the card status', () => {
   assert.equal(skipped.rows[1].state, 'skipped')
   assert.equal(skipped.status, 'incomplete')
   assert.equal(canFormat(skipped.status), false)
+})
+
+// ── files left on the card (2 .heic used to vanish while the screen said complete) ──
+const doneWithLeftovers = {
+  type: 'done', code: 5, status: 'incomplete', left_on_card: 3,
+  not_copied: {
+    heic: { count: 2, examples: ['DCIM/100APPLE/IMG_0003.HEIC', 'DCIM/100APPLE/IMG_0004.heic'] },
+    os_metadata: { count: 9, examples: ['.DS_Store'] },
+    unreadable: { count: 1, examples: ['PRIVATE/LOCKED'] },
+  },
+  summary: { '/Volumes/B1': { status: 'incomplete', verified_files: 3, failed_files: 0, skipped_unbacked: [] } },
+}
+
+test('files left on the card are listed with a count, and the card is not formattable', () => {
+  const rows = notCopiedRows(doneWithLeftovers)
+  assert.deepEqual(rows.map((r) => [r.reason, r.count, r.blocks]),
+    [['heic', 2, true], ['unreadable', 1, true], ['os_metadata', 9, false]])
+  assert.ok(rows.every((r) => r.label && r.label !== r.reason), 'every known reason has words, not a code')
+  assert.equal(canFormat(cardStatus(doneWithLeftovers)), false)
+  assert.match(statusLine('incomplete', 0, 3), /3/)
+  assert.notEqual(statusLine('incomplete', 0, 3), statusLine('incomplete', 0, 0), 'skipping a conflict keeps its own wording')
+})
+
+test('a count wins over a stray "done", an unknown reason is still shown, an older server shows nothing', () => {
+  assert.equal(cardStatus({ type: 'done', code: 0, status: 'done', left_on_card: 1 }), 'incomplete')
+  assert.deepEqual(notCopiedRows({ not_copied: { new_reason: { count: 1, examples: ['x'] } } })
+    .map((r) => [r.label, r.blocks]), [['new_reason', true]])
+  assert.deepEqual(notCopiedRows({ type: 'done', code: 0 }), [])
+  assert.deepEqual(notCopiedRows(null), [])
+})
+
+test('ingest is offered only when every drive holds all it was given', () => {
+  assert.equal(drivesComplete(doneWithLeftovers.summary), true)
+  const with_ = (over) => ({ '/a': { status: 'incomplete', failed_files: 0, skipped_unbacked: [], ...over } })
+  assert.equal(drivesComplete(with_({ skipped_unbacked: ['CLIP/C0001.MP4'] })), false)
+  assert.equal(drivesComplete(with_({ status: 'partial', failed_files: 1 })), false)
+  assert.equal(drivesComplete(with_({ status: 'failed', error: 'mhl' })), false)
+  assert.equal(drivesComplete({}), false)
 })
