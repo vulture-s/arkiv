@@ -81,6 +81,7 @@ export default {
   // offload
   '來源路徑不存在': 'The source path does not exist',
   '來源路徑不存在（卡片要插著才能補拷）': 'The source path does not exist (the card must be inserted to re-copy)',
+  '目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}': 'The destination cannot be the source or a folder inside it (that would not make a second copy): {path}',
   '至少需要一個目的地 (dst)': 'At least one destination (dst) is required',
   '此來源的轉存正在進行中，請稍候': 'An offload from this source is already in progress. Please wait',
   '找不到這張卡的轉存紀錄 — 請先跑一次 offload': 'No offload record for this card — run an offload first',

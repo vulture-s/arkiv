@@ -31,15 +31,16 @@
   import OffloadRenameDialog from '../lib/OffloadRenameDialog.svelte'
   import {
     conflictsFromDone, shouldOpenRenameDialog, cardStatus, canFormat, statusLine, applyResolveResult,
+    notCopiedRows, drivesComplete,
   } from '../lib/offloadConflicts.js'
 
   let src = ''
   let organize = ''
   let dsts = [''] // one or more backup destinations (one-click multi-backup)
-  let includeHeic = false
+  let includeHeic = true
 
   let phase = 'idle' // idle | previewing | preview | running | done
-  let preview = null // {src, count, organize, files:[{source, rel, size_mb}]}
+  let preview = null // {src, count, organize, files:[{source, rel, size_mb}], not_copied, left_on_card}
   let err = ''
 
   // run progress
@@ -71,7 +72,10 @@
   let renameOpen = false
   let renameBusy = ''
   let runSrc = '' // the card the conflicts belong to (src may be edited after the run)
-  let runHeic = false
+  let runHeic = true
+  let doneEvent = null // the last `done` event: what stayed on the card (not_copied / left_on_card)
+  $: leftRows = notCopiedRows(phase === 'preview' ? preview : doneEvent)
+  $: leftOnCard = doneEvent?.left_on_card || 0
   $: renamePending = renameRows.filter((r) => r.state === 'pending' || r.state === 'error').length
 
   $: liveDsts = dsts.map((d) => d.trim()).filter(Boolean)
@@ -161,7 +165,7 @@
     err = ''; phase = 'running'; stopped = false
     curDst = ''; pTotal = 0; pDone = 0; pFailed = 0; recent = []; summary = null; doneCode = null; conflictToasted = false
     stage = ''; stageFiles = 0
-    card = ''; renameRows = []; renameOpen = false; renameBusy = ''
+    card = ''; renameRows = []; renameOpen = false; renameBusy = ''; doneEvent = null
     runSrc = src.trim(); runHeic = includeHeic
     abortCtl = new AbortController()
     try {
@@ -210,7 +214,7 @@
             stage = ''
             doneCode = ev.code
             summary = ev.summary || {}
-            card = cardStatus(ev)
+            card = cardStatus(ev); doneEvent = ev
             renameRows = conflictsFromDone(ev)
             // Open the dialog ourselves — an EXISTS tag in the list is too easy
             // to read past, and the card is NOT fully backed up until this is done.
@@ -373,7 +377,7 @@
           <Eyebrow>Options</Eyebrow>
           <div class="optrow">
             <button class="seg" class:on={includeHeic} aria-pressed={includeHeic} on:click={() => includeHeic = !includeHeic} disabled={phase === 'running'}>{includeHeic ? 'ON' : 'OFF'}</button>
-            <div class="optlabel"><span>Include .heic</span><Mono dim style="font-size:10px;">{$t('連同 .heic 靜照一起轉存')}</Mono></div>
+            <div class="optlabel"><span>Include .heic</span><Mono dim style="font-size:10px;">{includeHeic ? $t('連同 .heic 靜照一起轉存') : $t('.heic 會留在卡上，這張卡不會算完整備份')}</Mono></div>
           </div>
         </div>
       </div>
@@ -398,7 +402,7 @@
           </div>
         {:else}
           <!-- running / done -->
-          <Eyebrow>{phase === 'running' ? 'Copying · verify + MHL' : (stopped ? 'Offload — stopped' : (anyFailed ? 'Offload — failed' : 'Offload — complete'))}</Eyebrow>
+          <Eyebrow>{phase === 'running' ? 'Copying · verify + MHL' : (stopped ? 'Offload — stopped' : (card === 'incomplete' ? 'Offload — incomplete' : anyFailed ? 'Offload — failed' : 'Offload — complete'))}</Eyebrow>
           {#if curDst}<Mono dim style="font-size:10px;">→ {curDst}</Mono>{/if}
           <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' ? 100 : pct}%;"></div></div>
           <Mono dim style="font-size:10.5px;">{pDone}{pTotal ? `/${pTotal}` : ''} files{pFailed ? ` · ${pFailed} failed` : ''}</Mono>
@@ -435,6 +439,19 @@
           {/if}
         {/if}
 
+        {#if leftRows.length && (phase === 'preview' || phase === 'done')}
+          <div class="summary">
+            <Eyebrow>{phase === 'preview' ? $t('會留在卡上的檔案') : $t('沒有拷貝的檔案')}</Eyebrow>
+            {#each leftRows as r}
+              <div class="srow" class:fail={r.blocks} title={r.examples.join('\n')}>
+                <Mono style="font-size:10.5px;">{r.label}</Mono>
+                <Mono dim style="font-size:10px;">{r.count}</Mono>
+              </div>
+              {#if r.blocks}<Mono dim style="font-size:9.5px;overflow-wrap:anywhere;">{r.examples.join(' · ')}{r.count > r.examples.length ? ' …' : ''}</Mono>{/if}
+            {/each}
+          </div>
+        {/if}
+
         <div class="noticebox">
           <Mono dim style="font-size:10px;">◇ Copy + xxh3 verify + ascMHL. Never deletes the source card.</Mono>
         </div>
@@ -444,13 +461,13 @@
     <div class="footer">
       {#if err}<Mono style="font-size:11px;" class="errtext">{err}</Mono>
       {:else if phase === 'done' && stopped}<Mono style="font-size:11px;">{$t('■ 已停止 · 已校驗檔案保留，可續傳')}</Mono>
-      {:else if phase === 'done' && card && card !== 'done'}<Mono style="font-size:11px;" class="errtext">{statusLine(card, renamePending)}</Mono>
+      {:else if phase === 'done' && card && card !== 'done'}<Mono style="font-size:11px;" class="errtext">{statusLine(card, renamePending, leftOnCard)}</Mono>
       {:else if phase === 'done'}<Mono style="font-size:11px;" class={anyFailed ? 'errtext' : ''}>{anyFailed ? $t('✗ 轉存有失敗 (exit {code})', { code: doneCode }) : $t('✓ 轉存完成 (exit {code})', { code: doneCode })}</Mono>{/if}
       <div class="grow"></div>
       {#if phase === 'done' && renamePending}
         <button class="ak-btn" on:click={() => (renameOpen = true)}>{$t('處理同名衝突（{n}）', { n: renamePending })}</button>
       {/if}
-      {#if phase === 'done' && !anyFailed}
+      {#if phase === 'done' && (!anyFailed || (card === 'incomplete' && drivesComplete(summary)))}
         <button class="ak-btn" on:click={ingestNext}>{$t('接著 ingest →')}</button>
       {/if}
       {#if phase === 'running'}
