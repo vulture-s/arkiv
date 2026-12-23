@@ -37,6 +37,8 @@ Available scopes: `videos_read`, `videos_write`, `media_read`, `collections_read
 
 `media_delete` is separate from `videos_write` and guards `DELETE /api/media/{id}` and `POST /api/media/bulk-delete`. Source files inside `PROJECT_ROOT` are moved to `.arkiv/trash`, not unlinked; files outside it are metadata-only.
 
+`GET /api/media/{id}/original` (scope `videos_read`) returns the original file, or 404 when it is out of reach; it never returns a proxy. `GET /api/stream/{id}` is for playback and may return a low-resolution proxy. Both say what they sent in the `X-Arkiv-Source` header (`original` or `proxy`).
+
 ### Chat API — RAG over your video library
 
 Ask natural-language questions about your archive. The classifier routes each prompt to one of five handlers:

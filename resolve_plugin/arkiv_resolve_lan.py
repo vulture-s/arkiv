@@ -6,7 +6,7 @@ Search arkiv media library and import selected files into the current Resolve pr
 This is the remote/LAN build: it defaults to http://localhost:8501 and sends a
 media_read + videos_read token (ARKIV_TOKEN) on every request, because the
 server only trusts loopback (localhost) as admin WITHOUT a token. Import
-downloads each clip via /api/stream/{id} to a local temp dir first — the
+downloads each clip's original to a local temp dir first — the
 server's internal media-in/... path is NOT reachable from a different machine
 on the LAN, so passing it straight to Resolve would create an empty
 "media-in" bin and import zero clips. Use this copy when arkiv runs on
@@ -21,10 +21,12 @@ Install (Windows):
 Usage:
     In DaVinci Resolve → Workspace → Scripts → arkiv_resolve_lan
 """
+import hashlib
 import json
 import os
 import shutil
 import tempfile
+import urllib.error
 import urllib.request
 import urllib.parse
 from pathlib import Path
@@ -82,41 +84,113 @@ def _api_request(url, data=None, headers=None):
 _DOWNLOAD_DIR = os.path.join(tempfile.gettempdir(), "arkiv_import")
 
 
-def _download_media(media_id, filename):
-    """Download a media file from arkiv to a local temp dir.
+def _open_media(media_id):
+    """Ask for the original; if the server cannot give it, for what it plays in a browser,
+    which may be a low-resolution proxy.
+
+    A server from before /original answers 404; what it plays is all it can offer."""
+    try:
+        resp = urllib.request.urlopen(
+            _api_request("{0}/api/media/{1}/original".format(ARKIV_API, int(media_id))), timeout=600)
+        if _header(resp, "X-Arkiv-Source") == "original":
+            return resp
+        with resp:
+            pass
+    except urllib.error.HTTPError as e:
+        if e.code not in (404, 405):
+            raise
+    return urllib.request.urlopen(
+        _api_request("{0}/api/stream/{1}".format(ARKIV_API, int(media_id))), timeout=600)
+
+
+def _header(resp, name):
+    headers = getattr(resp, "headers", None)
+    return (headers.get(name) or "") if headers else ""
+
+
+def _proxy_extension(resp, base, size_mb):
+    """The extension of the proxy this response carries, or None for the original.
+
+    An older server does not say which it sent. Its own proxies are called
+    <clip>_proxy.mp4; one made by the editing software has the clip's name, so compare the
+    size with the one in the library as well."""
+    headers = getattr(resp, "headers", None)
+    served = (headers.get_filename() if hasattr(headers, "get_filename") else None) or base
+    source = _header(resp, "X-Arkiv-Source")
+    if not source:
+        length_mb = int(_header(resp, "Content-Length") or 0) / 1024.0 / 1024.0
+        other_size = bool(size_mb and length_mb) and abs(length_mb - size_mb) > max(0.05, size_mb * 0.01)
+        source = "proxy" if served != base or other_size else "original"
+    return (os.path.splitext(served)[1] or ".mp4") if source == "proxy" else None
+
+
+def _short_hash(*parts):
+    return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:10]
+
+
+def _download_media(media_id, filename, size_mb=None, proxies=None):
+    """Download a clip from arkiv to a local temp dir → its path, or None on failure.
 
     The LAN build runs on a DIFFERENT machine from the arkiv server, so the
     library's internal (relative) path — e.g. ``media-in/foo.mp4`` — is not
-    reachable from Resolve. We pull the bytes via /api/stream/{id} (which
-    resolves the file server-side) and hand Resolve a local path it can import
-    by reference. Returns the local path, or None on failure.
+    reachable from Resolve. The server resolves the file, and Resolve gets a local
+    path it can import by reference.
+
+    When only a proxy can be had it is saved as <clip>_proxy.<ext>, never under the
+    original's name, and `filename` is added to `proxies`.
     """
-    # Keep the ORIGINAL filename (in a per-id folder so two cards' C0001.MP4
+    # Keep the ORIGINAL filename (in a folder of its own so two cards' C0001.MP4
     # don't collide): the metadata CSV matches clips by File Name, and an
     # "{id}_C0001.MP4" rename made every row miss (audit N1).
     base = os.path.basename(str(filename or "clip").replace("\\", "/")) or "clip"
-    folder = os.path.join(_DOWNLOAD_DIR, str(int(media_id)))
-    os.makedirs(folder, exist_ok=True)
-    dest = os.path.join(folder, base)
-    partial = dest + ".partial"
-    url = "{0}/api/stream/{1}".format(ARKIV_API, media_id)
+    partial = None
     try:
-        # Stream to disk — resp.read() held the whole clip (tens of GB for
-        # ProRes) in Resolve's embedded Python. Write to .partial and rename so
-        # an interrupted download never leaves a truncated file at `dest`.
-        with urllib.request.urlopen(_api_request(url), timeout=600) as resp:
-            with open(partial, "wb") as f:
-                shutil.copyfileobj(resp, f, 1024 * 1024)
-        os.replace(partial, dest)
-        print(f"[arkiv] 已下載 {filename} → {dest}")
+        with _open_media(media_id) as resp:
+            proxy_ext = _proxy_extension(resp, base, size_mb)
+            name = base if proxy_ext is None else os.path.splitext(base)[0] + "_proxy" + proxy_ext
+            # Resolve keeps using this file, so its path has to say exactly which file it
+            # is: ids start over in every library, and are reused after a delete.
+            folder = os.path.join(
+                _DOWNLOAD_DIR,
+                _short_hash(ARKIV_API, _header(resp, "X-Arkiv-Library")),
+                "{0}-{1}".format(int(media_id), _short_hash(
+                    *(_header(resp, h) for h in ("ETag", "Last-Modified", "Content-Length")))))
+            dest = os.path.join(folder, name)
+            size = int(_header(resp, "Content-Length") or -1)
+            if os.path.isfile(dest) and os.path.getsize(dest) == size:
+                print(f"[arkiv] {name} 之前已下載，沿用 {dest}")
+            else:
+                os.makedirs(folder, exist_ok=True)
+                partial = dest + ".partial"
+                # Stream to disk — resp.read() held the whole clip (tens of GB for
+                # ProRes) in Resolve's embedded Python. Write to .partial and rename so
+                # an interrupted download never leaves a truncated file at `dest`.
+                with open(partial, "wb") as f:
+                    shutil.copyfileobj(resp, f, 1024 * 1024)
+                if size >= 0 and os.path.getsize(partial) != size:
+                    raise OSError("連線中斷，檔案不完整")
+                os.replace(partial, dest)
+                print(f"[arkiv] 已下載 {filename} → {dest}")
+        if proxy_ext is not None:
+            print(f"[arkiv] ！{filename} 拿不到原檔，這是低解析的代理檔，不要直接拿來輸出：{dest}")
+            if proxies is not None:
+                proxies.append(filename)
         return dest
     except Exception as e:
         try:
-            os.remove(partial)
+            if partial:
+                os.remove(partial)
         except OSError:
             pass
         print(f"[arkiv] 下載失敗 (id={media_id}, {filename}): {e}")
         return None
+
+
+def _proxy_note(proxies):
+    """The metadata CSV matches by file name, so it does not reach a proxy either."""
+    if not proxies:
+        return ""
+    return f"，其中 {len(proxies)} 個只有低解析代理檔（檔名有 _proxy，CSV 對不到）"
 
 
 def download_metadata_csv(dest_path=None, media_ids=None):
@@ -432,7 +506,7 @@ def add_markers_to_timeline(resolve, media_items):
             stem = filename.rsplit(".", 1)[0] if "." in filename else filename
             # exact stem only — `startswith` matched C0001 to C00012.MP4 (audit N1)
             for k, v in clip_map.items():
-                if (k.rsplit(".", 1)[0] if "." in k else k) == stem:
+                if (k.rsplit(".", 1)[0] if "." in k else k) in (stem, stem + "_proxy"):
                     ti = v
                     break
         if not ti:
@@ -668,6 +742,7 @@ def create_ui(resolve):
             ratings = {}
             tags = {}
             media_ids = []
+            proxies = []
             for sel_id in selected:
                 row = selected[sel_id]
                 item_data = results_map.get(row.Text[5])
@@ -678,6 +753,7 @@ def create_ui(resolve):
                 local = _download_media(
                     item_data["id"],
                     item_data.get("filename") or "clip_{0}".format(item_data["id"]),
+                    item_data.get("size_mb"), proxies,
                 )
                 if not local:
                     continue
@@ -697,7 +773,7 @@ def create_ui(resolve):
                     # Phase 7.6d: import_to_resolve 已下載 CSV 並 print 路徑到
                     # console；StatusLabel 受字數限制，改用 chevron 提示去看 console。
                     win.Find("StatusLabel").Text = (
-                        f"已匯入 {len(paths)} 個片段 → 詳見 console 的 Metadata CSV 路徑"
+                        f"已匯入 {len(paths)} 個片段{_proxy_note(proxies)} → 詳見 console 的 Metadata CSV 路徑"
                     )
                 else:
                     win.Find("StatusLabel").Text = "匯入失敗 — 請檢查媒體庫"
@@ -777,16 +853,20 @@ def run_cli_mode(resolve):
             valid = [items[i] for i in indices if 0 <= i < len(items)]
             paths = []
             media_ids = []
+            proxies = []
             for it in valid:
                 mid = it.get("id")
                 if not mid:
                     continue
-                local = _download_media(mid, it.get("filename") or "clip_{0}".format(mid))
+                local = _download_media(mid, it.get("filename") or "clip_{0}".format(mid),
+                                        it.get("size_mb"), proxies)
                 if local:
                     paths.append(local)
                     media_ids.append(mid)
             if paths and resolve:
                 import_to_resolve(resolve, paths, media_ids=media_ids or None, bin_name="Arkiv")
+                if proxies:
+                    print(f"[arkiv] {len(paths)} 個片段{_proxy_note(proxies)}")
         except (ValueError, IndexError) as e:
             print(f"無效選擇：{e}")
         print()

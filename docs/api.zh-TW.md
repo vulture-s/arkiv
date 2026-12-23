@@ -37,6 +37,8 @@ curl -H "Authorization: Bearer <token>" http://localhost:8501/api/media
 
 `media_delete` 跟 `videos_write` 是分開的 scope，守 `DELETE /api/media/{id}` 與 `POST /api/media/bulk-delete`。`PROJECT_ROOT` 內的原始檔會移進 `.arkiv/trash`，不是直接刪除；`PROJECT_ROOT` 外的檔只刪資料庫紀錄。
 
+`GET /api/media/{id}/original`（scope `videos_read`）只回原檔，原檔讀不到就回 404，不會拿代理檔代替。`GET /api/stream/{id}` 是給播放用的，可能回低解析代理檔。兩個端點都用 `X-Arkiv-Source` 標頭說明送出的是 `original` 還是 `proxy`。
+
 ### Chat API — 素材庫 RAG 問答
 
 你可以用自然語言詢問素材庫。分類器會把每個 prompt 交給五個 handler 其中之一：

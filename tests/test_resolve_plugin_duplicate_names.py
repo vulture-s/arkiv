@@ -230,7 +230,7 @@ def test_lan_download_keeps_original_name_per_id_and_streams(monkeypatch, tmp_pa
     payload = {11: b"card A bytes", 22: b"card B bytes"}
 
     def fake_urlopen(req, *a, **k):
-        mid = int(req.full_url.rsplit("/", 1)[1])
+        mid = int(req.full_url.replace("/original", "").rsplit("/", 1)[1])
         return _Stream(payload[mid])
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)

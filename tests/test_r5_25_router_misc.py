@@ -31,6 +31,7 @@ def test_router_owns_misc_routes_and_helpers():
     }
     assert pairs == {
         ("/api/stream/{media_id}", "GET"),
+        ("/api/media/{media_id}/original", "GET"),
         ("/api/embed/rebuild", "POST"),
         ("/api/embed/status", "GET"),
         ("/api/open-file", "POST"),

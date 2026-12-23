@@ -72,6 +72,7 @@ NOT_EXPOSED = {
     "GET /dit": ("ui", "DIT page"),
     "GET /thumbnails/{name}": ("ui", "image bytes; MCP never ships media"),
     "GET /api/stream/{media_id}": ("ui", "video bytes; MCP never ships media"),
+    "GET /api/media/{media_id}/original": ("ui", "the original file, for the Resolve plugin; MCP never ships media"),
     "GET /api/media/{media_id}/waveform": ("ui", "waveform image for the player"),
     "GET /api/media/position/{media_id}": ("ui", "list-position helper for paging"),
     "GET /api/media/pool": ("ui", "sidebar folder tree"),

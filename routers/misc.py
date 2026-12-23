@@ -2,7 +2,8 @@
 
 The handlers that don't form a larger group but still leave server.py as a pure
 app shell: /api/stream (range-friendly playback, serves the H.264 proxy when the
-source codec is browser-incompatible), /api/embed/rebuild (single-flight semantic
+source codec is browser-incompatible), /api/media/{id}/original (the camera file,
+never a proxy), /api/embed/rebuild (single-flight semantic
 index rebuild), /api/open-file (OS-level open/reveal — videos_write gated), and
 the unauthenticated /api/client-log diagnostics sink (+ its _log_safe sanitiser).
 
@@ -10,6 +11,7 @@ _proxy_ready + _resolve_media_path come from pathres; the embed single-flight
 guard + _rebuild_embeddings worker from state (the ONE shared instance);
 _assert_same_site from webguard. No server import, no cycle.
 """
+import hashlib
 import mimetypes
 import os
 from pathlib import Path
@@ -102,6 +104,37 @@ def _need_proxy_response(media_id: int, rec: dict, reason: str) -> JSONResponse:
     return JSONResponse(status_code=409, content=content)
 
 
+def _source_headers(source: str) -> dict:
+    """For a client that keeps the file: whether it got the original or a proxy, and which
+    library it came from. Ids start over in every library, so an id alone does not name a
+    clip. The library's name is opaque; no path leaves the server."""
+    library = hashlib.sha256(str(Path(db.get_db_path()).resolve()).encode("utf-8")).hexdigest()[:16]
+    return {"X-Arkiv-Source": source, "X-Arkiv-Library": library}
+
+
+@router.get("/api/media/{media_id}/original")
+def original_media(media_id: int, _tok: dict = Depends(require_scopes("videos_read"))):
+    """The original file and nothing else, whatever its codec.
+
+    /api/stream answers "what can a browser play" and may hand over a low-resolution proxy.
+    A client that edits with the file needs this one, and a 404 when the original is out of
+    reach — then it can fall back knowingly instead of cutting with a proxy."""
+    rec = db.get_record_by_id(media_id)
+    if not rec:
+        raise HTTPException(404, "找不到媒體")
+    file_path = Path(_resolve_media_path(rec["path"]))
+    if not file_path.is_file():
+        raise HTTPException(404, "找不到檔案")
+    if file_path.suffix.lower() not in mediatypes.MEDIA_EXT:
+        raise HTTPException(403, "不是媒體檔案")
+    return FileResponse(
+        path=str(file_path),
+        media_type=mimetypes.guess_type(str(file_path))[0] or "application/octet-stream",
+        filename=file_path.name,
+        headers=_source_headers("original"),
+    )
+
+
 @router.get("/api/stream/{media_id}")
 def stream_media(media_id: int, _tok: dict = Depends(require_scopes("videos_read"))):
     """Stream a media file with range request support for seeking.
@@ -128,6 +161,7 @@ def stream_media(media_id: int, _tok: dict = Depends(require_scopes("videos_read
             path=str(arkiv_proxy),
             media_type="video/mp4",
             filename=Path(resolved_src).stem + "_proxy.mp4",
+            headers=_source_headers("proxy"),
         )
 
     # A cutting-room sidecar. `.mxf` is excluded on purpose: a browser cannot demux
@@ -212,6 +246,7 @@ def stream_media(media_id: int, _tok: dict = Depends(require_scopes("videos_read
         path=str(file_path),
         media_type=mime,
         filename=file_path.name,
+        headers=_source_headers("proxy" if serving_editor_proxy else "original"),
     )
 
 

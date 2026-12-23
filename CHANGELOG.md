@@ -16,6 +16,8 @@
 
 ### 新增
 - **拷卡可以把照片留給別的工具**：`offload.py --skip-photos` 只跳過 `DCIM/` 底下的相片（RAW／JPG／HEIF／TIFF），影片、聲音、XML 與縮圖照拷。範圍刻意是「相片副檔名＋在 DCIM 裡」兩個條件都成立：Sony 把影片縮圖存成 `PRIVATE/M4ROOT/THMNL/*.JPG`，GoPro／DJI／Canon 的 MP4 放在 `DCIM/` 裡，只看其中一個條件都會漏拷影片。結束訊息多一個 `skipped_photos` 告訴你卡上還留幾張沒拷。
+- **只回原檔的端點 `GET /api/media/{id}/original`**：原檔讀不到就回 404，不會拿代理檔代替。`/api/stream` 行為不變，多了 `X-Arkiv-Source` 標頭說明送出的是原檔還是代理檔。
+- **Resolve 區網外掛改拿原檔，也不再覆蓋別的庫的檔**：以前下載走播放用的 `/api/stream`，拿到的常是低解析代理檔，卻存成原檔名、顯示匯入成功；下載位置又只看素材編號，換一個庫匯入同編號同檔名的素材，會蓋掉舊專案正在用的檔。現在先要原檔，拿不到才用代理檔，檔名加上 `_proxy` 並在畫面上講明；下載位置依庫和檔案版本分開，已經下載過的同一個檔直接沿用、不重寫。新外掛可以接舊版伺服器，舊外掛也可以接新版伺服器。
 - **Camera report 可以直接從檔案產生**：`camera_report.py --from-dir <卡或備份碟>` 不經素材庫，直接讀資料夾裡的影片產出同樣 20 欄的報告（Resolve 的 `File → Import Metadata from CSV` 可用），拷完卡、還沒匯入就能交。抓 metadata 用的是跟匯入完全同一套程式（ffprobe 讀 TC／長度／FPS，ExifTool＋Sony XAVC `M01.XML` 讀機身／鏡頭／曝光）。電腦上沒有 ffprobe 或 ExifTool 時，對應欄位留空並各警告一次，不會逐支重試。`--date` 在這個模式下只是表頭日期，預設今天。
 
 ### 修正（重新匯入）
