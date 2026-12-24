@@ -128,8 +128,8 @@ const peaks = [0.42,0.48,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,
             ))}
           </div>
           <div class="wz-models">
-            {[['whisper-large-v3-turbo', '1.6 GB', 0], ['bge-m3', '1.2 GB', 1], ['qwen2.5vl:7b', '6 GB', 2]].map(([n, size, i]) => (
-              <div class="wz-row" style={`--d:${(1.4 + Number(i) * 0.5).toFixed(2)}s`}>
+            {[['whisper-large-v3-turbo', '1.6 GB', 0], ['bge-m3', '1.2 GB', 1], ['qwen2.5vl:7b', '6 GB', 2], ['qwen2.5:14b', '9 GB', 3]].map(([n, size, i]) => (
+              <div class="wz-row" style={`--d:${(1.4 + Number(i) * 0.33).toFixed(2)}s`}>
                 <span class="wz-name">{n}</span><span class="wz-bar"><i></i></span><span class="wz-ok">已就緒</span><span class="wz-size">{size}</span>
               </div>
             ))}
@@ -151,7 +151,7 @@ const peaks = [0.42,0.48,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,
           </div>
         </div>
         <h3>一鍵進 Resolve，時間碼對得上</h3>
-        <p>搜尋結果帶著 clip color 匯入 Media Pool（GOOD 綠、REV 黃、N·G 橘），依攝影機自動分 bin。匯出 EDL、FCPXML 時用攝影機本身的時間碼加上你標的 IN 點，relink 回原始檔落在同一格。</p>
+        <p>搜尋結果帶著 clip color 匯入 Media Pool（GOOD 綠、REV 黃、N·G 橘），依攝影機自動分 bin。匯出 EDL、FCPXML 時用攝影機本身的時間碼加上你標的 IN 點，relink 回原始檔落在同一格。Resolve 21.1 起，外掛需要付費的 Studio 版。</p>
       </article>
 
     </div>

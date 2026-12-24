@@ -157,10 +157,10 @@ OLLAMA_EMBED_MODEL = os.getenv(
     os.getenv("ARKIV_EMBED_MODEL", "bge-m3"),
 )
 # Default vision model. qwen2.5-vl:7b, NOT qwen3-vl:8b: Qwen3-VL's vision path
-# (DeepStack / interleaved-MRoPE) is ~10x slower than Qwen2.5-VL under Ollama and
+# (DeepStack / interleaved-MRoPE) is 7-8x slower than Qwen2.5-VL under Ollama and
 # frequently offloads the vision encoder to CPU — measured ~60s/frame vs ~8s/frame
 # on an M2 Max for the same frames (Ollama issues #12854 / #12882 / #14548). At
-# ~2000 frames that's the difference between ~30h and ~3.5h, at comparable tag
+# ~2000 frames that's the difference between ~33h and ~4.4h, at comparable tag
 # quality. Override with ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b for the higher
 # ceiling once Ollama fixes the regression.
 OLLAMA_VISION_MODEL = os.getenv(

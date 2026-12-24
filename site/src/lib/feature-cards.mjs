@@ -43,7 +43,7 @@ export const MORE = [
       art: `<rect x="10" y="12" width="64" height="16" rx="3"/>${T(16,24,'內建素材庫')}<rect x="10" y="34" width="64" height="16" rx="3"/>${T(16,46,'眼鏡素材')}<rect x="10" y="56" width="64" height="16" rx="3" class="dash"/>${T(16,68,'＋ 新增')}<rect x="10" y="12" width="64" height="16" rx="3" class="a m-h1"/><rect x="10" y="34" width="64" height="16" rx="3" class="a m-h2"/>${T(88,16,'內建素材庫','a m-h1')}${T(88,16,'眼鏡素材','a m-h2')}<rect x="88" y="24" width="28" height="22" rx="2"/><rect x="120" y="24" width="28" height="22" rx="2"/><rect x="88" y="50" width="28" height="22" rx="2"/><rect x="120" y="50" width="28" height="22" rx="2"/>` },
     { t: '拖進剪輯軟體', d: '搜尋結果直接拖進 Resolve、Premiere 或 Finder，拖的是原始檔本身；標了 IN／OUT 就拖那一段，剛好從 IN 開始。', w: '卡片・Inspector・桌面 App',
       art: `<rect x="10" y="12" width="58" height="36" rx="3"/>${T(10,60,'A7520260818','sm')}<path d="M10 74h58"/><path d="M24 70v8M50 70v8" class="a"/><rect x="92" y="12" width="58" height="68" rx="3"/>${T(96,24,'Media Pool','sm')}<rect x="98" y="32" width="22" height="14" rx="2"/><rect x="124" y="32" width="22" height="14" rx="2" class="a fill-soft m-move" ${D(.3,'--dx:-100px;--dy:37px')}/><rect x="98" y="52" width="22" height="14" rx="2"/>` },
-    { t: '360 素材', d: '雙魚眼 .insv／.360 攤平成全景，在 Inspector 裡拖曳環視。', w: 'Inspector',
+    { t: '360 素材', d: 'Insta360 的雙魚眼 .insv 攤平成全景，在 Inspector 裡拖曳環視。', w: 'Inspector',
       art: `<circle cx="26" cy="30" r="14"/><circle cx="26" cy="62" r="14"/><path d="M48 46h14" /><path d="M58 42l4 4-4 4"/><rect x="70" y="24" width="78" height="44" rx="3"/><path d="M70 46h78M90 24v44M110 24v44M130 24v44"/><g class="m-pan"><circle cx="110" cy="46" r="5" class="a"/><path d="M98 46h-6M122 46h6" class="a"/></g>` },
   ]},
   { group: '格式與進階', items: [
@@ -63,6 +63,6 @@ export const MORE = [
 export const NEXT = [
   { t: '多語轉錄改進', d: '同一句中英夾雜的訪談（評估中），以及日文特有的幻覺句與重複清理。',
     art: `<path d="M12 45h4M20 36v18M24 30v30M28 38v14M32 32v26M36 40v10M40 34v22"/><path d="M50 45h14" class="a m-draw" pathLength="1" ${D(.2)}/><path d="M60 41l4 4-4 4" class="a m-in" ${D(.4)}/>${T(74,36,'這個 shot','m-in',D(.6))}${T(74,56,'要 re-take','m-in',D(.9))}${T(74,76,'もう一度','a m-in',D(1.2))}` },
-  { t: '跨案分析', d: '統計產品在畫面裡出現的頻率與時長、比對多支影片的拍攝風格。',
+  { t: '跨案分析', d: '單一素材庫已經能統計產品出現在幾支素材、共幾秒（指令列、API、MCP）；接下來是跨專案加總，和比對多支影片的拍攝風格。',
     art: `${T(12,24,'產品 A')}<rect x="52" y="16" width="60" height="10" rx="2" class="a fill-soft m-fillx" ${D(.2)}/>${T(116,24,'31s','m-in',D(.8))}${T(12,48,'產品 B')}<rect x="52" y="40" width="34" height="10" rx="2" class="a fill-soft m-fillx" ${D(.4)}/>${T(90,48,'12s','m-in',D(1))}${T(12,72,'產品 C')}<rect x="52" y="64" width="78" height="10" rx="2" class="a fill-soft m-fillx" ${D(.6)}/>${T(134,72,'48s','m-in',D(1.2))}` },
 ];

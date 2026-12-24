@@ -46,7 +46,7 @@ winget install OliverBetz.ExifTool
 ollama pull bge-m3
 ollama pull qwen2.5vl:7b
 ollama pull qwen2.5:14b</code></pre>
-    <p>三個模型合計約 15 GB，只需要下載一次。ExifTool 是選裝的，用來讀機型、鏡頭、拍攝時間；沒裝也能用，只是少了這些資訊。</p>
+    <p>三個模型合計約 16 GB，加上第一次轉錄時下載的 Whisper 約 1.6 GB，都只需要下載一次。ExifTool 是選裝的，用來讀機型、鏡頭、拍攝時間；沒裝也能用，只是少了這些資訊。</p>
   </Row>
   <Row level={3} id="unsigned" q="安裝檔有數位簽章嗎？" mark="no">
     <p>還沒有。macOS 第一次開啟要用「右鍵 → 打開」，Windows 會跳一次 SmartScreen 提示，按「仍要執行」。之後開啟不會再出現。</p>
@@ -54,8 +54,8 @@ ollama pull qwen2.5:14b</code></pre>
 
   <h2 class="lg-group">速度</h2>
   <Row level={3} id="speed" q="看畫面要多久？" mark="cond"
-    ev={`M2 Max 實測：qwen2.5vl:7b 約 8 秒／格，qwen3-vl:8b 約 60 秒／格。<a href="${GH}config.py">config.py</a>`}>
-    <p>視覺分析是整條流程最慢的一步。以預設模型在 M2 Max 上算，<b>約 2,000 格要 3.5 小時</b>。一支 60 秒以上的素材通常會抽好幾格，所以大批匯入適合收工後丟著跑一晚。</p>
+    ev={`M2 Max 實測：qwen2.5vl:7b 每格 6–8 秒（2026 年 6 月、10 月各量一次），qwen3-vl:8b 約 60 秒（6 月）。<a href="${GH}docs/bench/2026-10-17-ollama-num-parallel-ab.md">10 月的量測</a>・<a href="${GH}config.py">config.py</a>`}>
+    <p>視覺分析是整條流程最慢的一步。以預設模型在 M2 Max 上算，<b>約 2,000 格要 3.5–4.5 小時</b>。一支 60 秒以上的素材通常會抽好幾格，所以大批匯入適合收工後丟著跑一晚。</p>
   </Row>
   <Row level={3} id="no-nvidia" q="Windows 沒有 NVIDIA|顯示卡呢？" mark="cond">
     <p>轉錄預設走 CUDA，沒有 NVIDIA 會直接失敗。把環境變數 <code>ARKIV_WHISPER_DEVICE</code> 設成 <code>cpu</code> 就能跑，但處理時間以倍數計。Apple Silicon 走 MLX，不受影響。</p>
