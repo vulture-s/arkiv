@@ -201,6 +201,17 @@ export default {
   "登記一個已經存在的 arkiv 素材庫資料夾（裡面要有 ": "Register an existing arkiv library folder (it must contain ",
   "）。一般的素材資料夾請用 ＋ INGEST 匯入。": "). Ingest ordinary footage folders with ＋ INGEST.",
   "重新執行設定精靈": "Run setup wizard again",
+  // lib/updateCheck.js + the Update check row
+  "檢查新版本": "Update check",
+  "不檢查": "Off",
+  "每天檢查": "Daily",
+  "正在查詢…": "Checking…",
+  "到下載頁": "Go to download page",
+  "有新版 {v}": "New: {v}",
+  "現在是 {current}，到下載頁": "This is {current}. Go to download page",
+  "已是最新版（{when} 查過）": "Up to date (checked {when})",
+  "這次查不到版號，晚一點會再試": "Could not check this time; will try again later",
+  "預設不檢查。選「每天檢查」後，arkiv 開著時每天最多一次向 GitHub 查最新版號；只查版號，不會自動下載，也不會送出素材或使用紀錄。": "Off by default. With Daily, arkiv asks GitHub for the latest version number at most once a day while it is open. It only reads the number: nothing is downloaded, and nothing about your clips or usage is sent.",
   "從備份還原逐字稿？": "Restore transcripts from a backup?",
   "會用備份「{name}」覆寫裡面記錄到的每一支逐字稿，之後做的修改（含手動修正）會被蓋掉。": "This overwrites every transcript recorded in backup “{name}”. Changes made since then, including manual fixes, will be lost.",
 }

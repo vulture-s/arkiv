@@ -24,6 +24,7 @@
   import { VERSION } from '../lib/version.js'
   import { describeTier, readLicenceFile, rejectReason } from '../lib/licenceView.js'
   import { fetchSidecar } from '../lib/sidecar.js'
+  import { updateState, loadUpdateState, setUpdateCheck, describeUpdate, RELEASES_PAGE } from '../lib/updateCheck.js'
   // G5 step ①: nav expanded to the design's tab set. Real-backed tabs are
   // interactive; tabs without backend (vision/export) show honest pending rows.
   let section = 'general'
@@ -169,6 +170,15 @@
   async function loadSystem() {
     sys = 'loading'
     try { stats = await api.getStats(); sys = 'ok' } catch { sys = 'error' }
+  }
+
+  // Update check — off until the user turns it on; turning it on asks GitHub at once.
+  let updBusy = false
+  let updMsg = ''
+  $: updText = $t && describeUpdate($updateState) // $t: re-word on a language change
+  async function switchUpdateCheck(on) {
+    updBusy = true; updMsg = ''
+    try { await setUpdateCheck(on) } catch (e) { updMsg = $t('失敗: {msg}', { msg: e.message }) } finally { updBusy = false }
   }
 
   // Editing proxies — status + background build (no completion signal, so we
@@ -382,7 +392,7 @@
   }
   onDestroy(() => { if (retrTimer) clearTimeout(retrTimer) })
 
-  onMount(() => { loadEntitlement(); loadSystem(); loadProxy(); loadAnalytics(); loadCache(); loadVocab(); loadEngines(); loadProjects(); loadSettings(); loadSampleStatus() })
+  onMount(() => { loadEntitlement(); loadSystem(); loadProxy(); loadAnalytics(); loadCache(); loadVocab(); loadEngines(); loadProjects(); loadSettings(); loadSampleStatus(); loadUpdateState() })
 
   const shortDate = (s) => (s ? String(s).slice(0, 10) : '—')
 
@@ -820,7 +830,23 @@
                   {#if disk}<Mono style="font-size:12px;color:var(--ink);">{gb(disk.used_gb)} / {gb(disk.total_gb)} · {disk.pct}%</Mono>{:else}<Mono dim style="font-size:12px;">—</Mono>{/if}
                 </div>
               {/if}
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Privacy</Mono><Mono dim style="font-size:11.5px;">Everything runs locally. Nothing leaves this machine.</Mono></div>
+              {#if $updateState}
+                <div class="frow" style="align-items:start;"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;padding-top:6px;">{$t('檢查新版本')}</Mono>
+                  <div>
+                    <div class="setctl">
+                      <div class="seg" role="group" aria-label={$t('檢查新版本')}>
+                        <button class="segbtn" class:on={!$updateState.enabled} aria-pressed={!$updateState.enabled} disabled={updBusy} on:click={() => switchUpdateCheck(false)}>{$t('不檢查')}</button>
+                        <div class="segsep"></div>
+                        <button class="segbtn" class:on={$updateState.enabled} aria-pressed={$updateState.enabled} disabled={updBusy} on:click={() => switchUpdateCheck(true)}>{$t('每天檢查')}</button>
+                      </div>
+                      <Mono style="font-size:11.5px;color:var(--ink);">{updBusy ? $t('正在查詢…') : updMsg || updText}</Mono>
+                      {#if $updateState.newer}<a class="ak-btn" href={RELEASES_PAGE} target="_blank" rel="noreferrer">{$t('到下載頁')}</a>{/if}
+                    </div>
+                    <div class="paddnote">{$t('預設不檢查。選「每天檢查」後，arkiv 開著時每天最多一次向 GitHub 查最新版號；只查版號，不會自動下載，也不會送出素材或使用紀錄。')}</div>
+                  </div>
+                </div>
+              {/if}
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Privacy</Mono><Mono dim style="font-size:11.5px;">Everything runs locally. {$updateState?.enabled ? 'The update check reads a version number from GitHub and sends nothing about your library.' : 'Nothing leaves this machine.'}</Mono></div>
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Setup</Mono>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <button class="ak-btn" on:click={() => api.setupReset().then(() => (window.location.hash = '#/setup')).catch((e) => (diagMsg = e.message))}>{$t('重新執行設定精靈')}</button>
