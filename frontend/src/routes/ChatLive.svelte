@@ -216,7 +216,7 @@
   // first half only, so on an idle chat the key silently did nothing while the
   // same key closed every other screen.
   //
-  // "Leave" here means this view's own exit — the "← 返回素材庫" link, i.e.
+  // "Leave" here means this view's own exit — the "← 回到素材庫" link, i.e.
   // /main-live — not home, the way the dialogs' Esc matches their own
   // ESC · CANCEL button rather than a hardcoded destination.
   //
@@ -245,9 +245,9 @@
   <PageBar title={$t('對話')} back={false}>
     <!-- Same affordance the ingest and offload dialogs use, so Esc looks the same
          everywhere it works. The label is dynamic because Esc genuinely does two
-         different things here: a static "返回素材庫" would be a lie mid-answer,
+         different things here: a static "回到素材庫" would be a lie mid-answer,
          when the key aborts instead of navigating. -->
-    <button class="esc" on:click={() => (busy ? abort() : push('/main-live'))}>ESC · {busy ? $t('中斷回覆') : $t('返回素材庫')}</button>
+    <button class="esc" on:click={() => (busy ? abort() : push('/main-live'))}>ESC · {busy ? $t('中斷回覆') : $t('回到素材庫')}</button>
   </PageBar>
 
   <div class="body">
@@ -291,7 +291,7 @@
       {#each messages as m}
         <div class="msg {m.role}" class:error={m.error}>
           <Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">
-            {m.role === 'user' ? $t('你') : 'arkiv'}{#if m.intent} · {intentLabel[m.intent] || m.intent}{/if}
+            {m.role === 'user' ? $t('你') : 'arkiv'}{#if m.intent}{' · '}{intentLabel[m.intent] || m.intent}{/if}
           </Mono>
           <div class="text">{m.text}</div>
           {#if m.scenes && m.scenes.length}

@@ -150,7 +150,7 @@ def transcribe_device(hw: Dict[str, Any]) -> Dict[str, str]:
     so that combination is reported as a problem here, before it happens.
     """
     if hw.get("apple_silicon"):
-        return {"device": "mlx", "label": "Apple Silicon（Metal）", "ok": "true", "note": ""}
+        return {"device": "mlx", "label": "Apple Silicon (Metal)", "ok": "true", "note": ""}
     dev = os.getenv("ARKIV_WHISPER_DEVICE", "cuda").strip().lower()
     if dev == "cuda" and not (hw.get("gpu") or {}).get("name"):
         return {"device": "cuda", "label": "NVIDIA CUDA", "ok": "false",

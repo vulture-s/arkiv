@@ -395,7 +395,7 @@
   const hms = (s) => {
     s = Math.round(s || 0)
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60)
-    return h ? `${h}h ${m}m` : `${m}m`
+    return h ? $t('{h} 小時 {m} 分', { h, m }) : $t('{m} 分', { m })
   }
   $: disk = stats?.disk ?? null
   // What 「清全部」 frees. The API's total_mb also counts the playback proxies and this computer's
@@ -484,7 +484,7 @@
                 <div class="settbl-h"><span>{$t('項目')}</span><span>{$t('值')}</span><span>{$t('來源')}</span><span></span></div>
                 {#each settingsList as s}
                   <div class="settbl-r">
-                    <span class="setk" title={s.label}>{s.key}</span>
+                    <span class="setk" title={$t && apiText(s, 'label')}>{s.key}</span>
                     <span class="setv">{s.value === '' ? '—' : s.value}</span>
                     <span class="srctag" class:srcset={s.source !== 'default'}>{sourceLabel[s.source] || s.source}</span>
                     <span>{#if s.source !== 'default'}<button class="vx" title={$t('重設為預設')} aria-label={$t('重設為預設')} on:click={() => resetSettingKey(s.key)} disabled={settingsBusy}>↺</button>{/if}</span>

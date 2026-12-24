@@ -17,7 +17,7 @@
   import { pushToast } from '../lib/toast.js'
   import { resolvedTheme } from '../lib/prefs.js'
   import { resultHref, fmtMatchTime } from '../lib/matchTime.js'
-  import { cleanExcerpt } from '../lib/excerpt.js'
+  import { cleanExcerpt, splitHit } from '../lib/excerpt.js'
   import { t } from '../lib/i18n.js'
 
   $: theme = $resolvedTheme
@@ -105,13 +105,6 @@
     const m = Math.floor(s / 60), ss = s % 60
     const p = (n) => String(n).padStart(2, '0')
     return `${p(m)}:${p(ss)}`
-  }
-  // highlight first occurrence of the query inside an excerpt
-  const hl = (text, q) => {
-    if (!text) return { b: '', m: '', a: '' }
-    if (!q) return { b: text, m: '', a: '' }
-    const i = text.indexOf(q)
-    return i === -1 ? { b: text, m: '', a: '' } : { b: text.slice(0, i), m: q, a: text.slice(i + q.length) }
   }
 
   // Update the hash so a query+facet+mode is shareable/reloadable (?q= seed plus
@@ -332,7 +325,7 @@
             title={crossProject ? $t('跨專案搜尋不支援媒體類型過濾') : ''}
             on:click={() => setType(f.key)}
           >
-            {f.label}{#if counts[f.key] != null} · {counts[f.key]}{/if}
+            {f.label}{#if counts[f.key] != null}{' · '}{counts[f.key]}{/if}
           </button>
         {/each}
         <div class="fvrule"></div>
@@ -345,7 +338,7 @@
           class="facet" class:active={crossProject}
           title={$t('一次搜尋所有登記過的專案（在設定新增）')}
           on:click={() => setCrossProject(true)}
-        >{$t('全部專案')}{#if projectCount} · {projectCount}{/if}</button>
+        >{$t('全部專案')}{#if projectCount}{' · '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">
@@ -401,7 +394,7 @@
             <div class="ghead">
               <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('所屬專案')}</Mono>
               <div class="ak-display gproj">{g.name}</div>
-              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live} / {g.count}{/if}</Mono>
+              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live}{' / '}{g.count}{/if}</Mono>
               <div class="grow"></div>
               {#if g.live}
                 <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● {$t('目前專案')}</Mono>
@@ -412,7 +405,7 @@
 
             <div class="rows">
               {#each g.items as r, i (g.name + ':' + r.id)}
-                {@const p = hl(r.excerpt, query.trim())}
+                {@const p = splitHit(r.excerpt, query)}
                 <svelte:element
                   this={g.openable ? 'a' : 'div'}
                   class="rrow" class:first={i === 0} class:readonly={!g.openable}
@@ -441,7 +434,7 @@
                         {#if !g.openable && r.lang}<span class="rtag">{r.lang}</span>{/if}
                       </div>
                     </div>
-                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}<span class="mark">{p.m}</span>{p.a}</div>{/if}
+                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}{#if p.m}<span class="mark">{p.m}</span>{/if}{p.a}</div>{/if}
                   </div>
                    <div class="rscore">
                     {#if r.matchType}

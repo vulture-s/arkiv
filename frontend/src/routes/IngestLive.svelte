@@ -96,7 +96,7 @@
   $: stageText = { done: $t('完成'), running: $t('進行中'), queued: '·', skipped: $t('略過') }
   // What the log says about a file and a stage; an unknown word is shown as it comes.
   $: fileWord = { transcribing: $t('處理中'), done: $t('完成'), skipped: $t('略過') }
-  $: stageWord = { probe: $t('讀取'), transcribe: $t('轉錄'), thumbnail: $t('縮圖'), frames: $t('抽格'), vision: $t('畫面描述') }
+  $: stageWord = { probe: $t('讀取'), transcribe: $t('轉錄'), thumbnail: $t('縮圖'), frames: $t('抽格'), 'camera motion': $t('運鏡'), vision: $t('畫面描述') }
 
   const wsUrl = () => {
     // /ws/ingest requires ingest_write; a WebSocket can't send an Authorization
@@ -128,7 +128,7 @@
   }
 
   function pushLog(text, stage = '') {
-    const t = new Date().toLocaleTimeString()
+    const t = new Date().toTimeString().slice(0, 8) // 24 h in every language; toLocaleTimeString follows the computer's
     log = [{ t, stage, text }, ...log].slice(0, 60)
   }
 
@@ -393,7 +393,6 @@
         {:else}
           <!-- empty state: trigger here for standalone use (op-01 is the main path) -->
           <div class="herobig">
-            <div class="ak-display bignum quiet">—</div>
             <div class="trigger">
               <input class="ak-input pathinput" placeholder={$t('要匯入的資料夾路徑（例 ~/Desktop/Test）')} bind:value={path} disabled={busy} />
               <div class="triggerrow">

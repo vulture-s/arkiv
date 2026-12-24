@@ -7,10 +7,12 @@ list is extracted from the code rather than maintained by hand:
   * api_msg("<template>", ...)                     — formatted, sent with message_key
   * HTTPException(status, "<fixed text>")          — the detail text itself is the key
   * {"message"/"error": "<fixed text>"} in a JSON body
+  * {"label": "<fixed text>"} in settings.py — the notes on the Advanced page
   * module-level *_KEY / *_MESSAGE constants, and the second argument of
     _user_dir_or_400 (templates passed through a variable)
   * Collection(title="<name>")                     — built-in sidebar groups
   * EXTRA below — fixed sentences returned from a helper (no structural marker)
+  * every Chinese string in WHOLE_FILES — modules whose texts all go to a page
 
 `remaining` counts text the frontend cannot translate yet:
   * CJK details built by f-string / .format / + inside a plain HTTPException;
@@ -36,6 +38,11 @@ SOURCES = ["reqopts.py", "webguard.py", "health.py", "settings.py", "projects.py
     str(p.relative_to(ROOT)) for p in (ROOT / "routers").glob("*.py"))
 CJK = re.compile(r"[㐀-鿿]")
 MSG_FIELDS = ("message", "error")
+
+# Every text in these modules is shown as it is, so any new one is a key:
+# setup_check.py = names, notes and size hints on the first-run page;
+# color_profiles.py = notes on the camera profiles, reasons a .cube is refused.
+WHOLE_FILES = ["setup_check.py", "color_profiles.py"]
 
 # Fixed sentences a helper returns into a message field (routers/setup.py
 # _friendly → item["message"]; health._file_manager_name / the action verbs →
@@ -83,8 +90,33 @@ def _path_access_ok(tree):
     return ok
 
 
+def _docstrings(tree):
+    return {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.body and isinstance(n.body[0], ast.Expr)}
+
+
+def _scan_whole(tree, rel, keys, remaining):
+    skip = _docstrings(tree)
+    for n in ast.walk(tree):
+        if isinstance(n, ast.JoinedStr) and _has_cjk(n):
+            _bump(remaining, rel)
+            skip.update(id(x) for x in ast.walk(n))
+        elif (isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "format"
+                and _has_cjk(n.func)):
+            _bump(remaining, rel)
+            skip.update(id(x) for x in ast.walk(n.func))
+        elif isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "compile":
+            skip.update(id(x) for x in ast.walk(n))  # a regex, not a text
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip:
+            if CJK.search(n.value):
+                keys.add(n.value)
+
+
 def scan():
     keys, remaining = set(EXTRA), {}
+    for rel in WHOLE_FILES:
+        _scan_whole(ast.parse((ROOT / rel).read_text(encoding="utf-8")), rel, keys, remaining)
     for rel in SOURCES:
         tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
         pa_ok = _path_access_ok(tree)
@@ -133,7 +165,8 @@ def scan():
                 del args
             if isinstance(n, ast.Dict):
                 for k, v in zip(n.keys, n.values):
-                    if isinstance(k, ast.Constant) and k.value in MSG_FIELDS and v is not None:
+                    if (isinstance(k, ast.Constant) and v is not None
+                            and (k.value in MSG_FIELDS or (rel == "settings.py" and k.value == "label"))):
                         c = _const(v)
                         if c and CJK.search(c):
                             keys.add(c)

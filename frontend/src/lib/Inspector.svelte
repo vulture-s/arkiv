@@ -983,7 +983,7 @@
             {#each vendors as v}
               <optgroup label={v}>
                 {#each colorProfiles.filter((p) => p.source === 'builtin' && p.vendor === v) as p}
-                  <option value={p.id} title={p.note || ''}>{p.label}</option>
+                  <option value={p.id} title={$t && p.note ? apiText(p, 'note') : ''}>{p.label}</option>
                 {/each}
               </optgroup>
             {/each}
@@ -1110,7 +1110,7 @@
     </div>
     {#if useVideo || useAudio}
       <div class="keyhints" aria-label={$t('快捷鍵')}>
-        {#each KEY_HINTS as [k, what]}<span class="kh"><kbd>{k}</kbd>{$t(what)}</span>{/each}
+        {#each KEY_HINTS as [k, what]}<span class="kh"><kbd>{$t(k)}</kbd>{$t(what)}</span>{/each}
       </div>
     {/if}
     <Waveform {peaks} progress={playProgress} {inFrac} {outFrac} on:seek={(e) => seekFraction(e.detail)} on:trim={onTrim} />

@@ -180,7 +180,7 @@ export default {
   '已複製 ✓': 'Copied ✓',
   '已下載 ✓': 'Downloaded ✓',
   '任何位置：出現就改。單獨出現：前後沒有接別的字才改。行首：在一句的開頭才改。': 'anywhere: every occurrence. standalone: only when no other character touches it. line start: only at the beginning of a line.',
-  '外觀與語言': 'Theme · interface',
+  '外觀與語言': 'Appearance · language',
   '主題會套用到整個 App，也會記住。選「跟隨系統」就照這台電腦的設定。': 'Theme applies across the whole app and persists. System follows your OS.',
   '主題': 'Theme',
   '介面縮放': 'UI scale',
@@ -199,7 +199,7 @@ export default {
   '轉錄時先提醒模型有這個詞': 'Tell the model about this word before it transcribes',
   '把已存的逐字稿裡的錯字換掉': 'Replace the wrong word in saved transcripts',
   '批次套用': 'Batch recorrect',
-  '把勾了「轉錄後」的規則套到整個素材庫已存的逐字稿，全文和時間軸一起改。': 'Applies the Post rules to every saved transcript in the library, full text and timeline together.',
+  '把勾了「轉錄後」的規則套到整個素材庫已存的逐字稿，全文和時間軸一起改。': 'Applies the Post rules to every saved transcript in the library, full text and timeline together. ',
   '沒有找到：規則沒有勾「轉錄後」，或逐字稿裡沒有這些詞。先按「儲存字典」再預覽。': 'No matches: no rule has Post ticked, or no transcript contains these words. Save the dictionary first, then preview.',
   '把整個素材庫重新轉錄一次，讓勾了「轉錄前」的新詞生效——': 'Transcribes the whole library again so new Pre words take effect: ',
   '，只在某個詞被聽成完全不同的東西、批次套用救不回來時才用。重新轉錄前會自動備份，可還原。': '. Use it only when a word is misheard as something entirely different and batch recorrect cannot fix it. A backup is made first, so it can be reverted.',
@@ -251,5 +251,5 @@ export default {
   '回報問題': 'Report a problem',
 
   // ── settings page: labels that were English in both languages ──
-  '標籤（用逗號分隔，可以不填）': 'tags (comma-separated, optional)',
+  '標籤（用逗號分隔，可以不填）': 'Tags (comma-separated)',
 }

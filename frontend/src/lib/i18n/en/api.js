@@ -134,4 +134,42 @@ export default {
   '沒有轉錄出任何文字，沒有蓋掉原本的逐字稿（可能是聲音沒有取出來）': 'Transcription returned nothing; the existing transcript was not overwritten (audio extraction may have failed)',
   '重新轉錄失敗：{error}': 'Re-transcription failed: {error}',
   '清除搜尋索引失敗：{error}': 'Failed to clear the search index: {error}',
+
+  // ── First-run page (setup_check.py) ──
+  'Apple GPU（與 CPU 共用記憶體）': 'Apple GPU (shares memory with the CPU)',
+  '沒偵測到 NVIDIA 顯示卡：請把 ARKIV_WHISPER_DEVICE 設成 cpu（會慢很多）': 'No NVIDIA graphics card found: set ARKIV_WHISPER_DEVICE to cpu (much slower)',
+  '轉錄會比 GPU 慢數倍': 'transcription will be several times slower than on a GPU',
+  '語意搜尋': 'Semantic search',
+  '約 1.6 GB': 'about 1.6 GB',
+  '約 1.2 GB': 'about 1.2 GB',
+  '約 6 GB': 'about 6 GB',
+  '約 9 GB': 'about 9 GB',
+
+  // ── Settings → Advanced: what each key means (settings.py), in the words of the settings pages ──
+  '預設的轉錄品質（0–4，0 最快，4 最準）': 'Default transcription quality (0–4: 0 fastest, 4 most accurate)',
+  '預設的轉錄語言（空白＝中文；不會自動偵測）': 'Default transcription language (blank = Chinese; never auto-detected)',
+  '畫面描述的伺服器網址，OpenAI 相容（空白＝用 Ollama）': 'Vision server URL, OpenAI-compatible (blank = Ollama)',
+  '畫面描述的模型一次能讀的長度（num_ctx）': 'Vision context window (num_ctx)',
+  '字幕行寬，每行最多幾個中文字': 'Subtitle line width (CJK units per line)',
+  '畫面描述用的 Ollama 模型': 'Ollama vision model',
+  '預設匯出資料夾（只有用 API 匯出素材資料表、又沒有指定位置時會用到）': 'Default export folder (used only when the metadata CSV is exported through the API without a location)',
+  '匯入來源的捷徑，寫成「標籤|路徑」，用分號分隔，例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos': 'Ingest source shortcuts as label|path, separated by semicolons, e.g. CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos',
+  '匯入時預設連子資料夾一起': 'Include subfolders by default',
+  '額外允許匯入的資料夾，一行一個或用分號分隔，例：\\\\nas\\home\\Photos; D:\\Footage': 'Extra folders ingest may read, one per line or separated by semicolons, e.g. \\\\nas\\home\\Photos; D:\\Footage',
+  '自動監看的資料夾和記憶卡，一行一個或用分號分隔，最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*': 'Folders and cards to watch, one per line or separated by semicolons; the last part may use *, e.g. ~/Movies/inbox; /Volumes/SDCARD*',
+  '播放用 proxy：auto＝瀏覽器播不了的檔案自動轉；never＝不轉，只用能直接播原檔的播放器': 'Playback proxies: auto = made for files the browser cannot play; never = none, for players that open the original',
+
+  // ── Camera profiles and .cube import (color_profiles.py) ──
+  '不是 D-Log M：DJI 沒有公開 D-Log M 的算式，請改匯入 DJI 的 .cube': 'Not D-Log M: DJI has not published its math, so import DJI’s own .cube for it',
+  '照 2025 年 7 月修訂的曲線；較舊韌體拍的 I-Log 可能不同': 'Curve as revised in July 2025; I-Log from older firmware may differ',
+  '不含 Apple Log 2（iPhone 17 Pro）：它的色域沒有公開': 'Apple Log 2 (iPhone 17 Pro) is not covered: its gamut is not published',
+  '缺少 LUT_3D_SIZE': 'LUT_3D_SIZE is missing',
+  'LUT_3D_SIZE 格式錯誤': 'LUT_3D_SIZE is malformed',
+  'LUT_3D_SIZE 超出範圍（2–129）': 'LUT_3D_SIZE is out of range (2–129)',
+  '只支援 3D LUT（這是 1D LUT）': 'Only 3D LUTs are supported (this is a 1D LUT)',
+  '資料列格式錯誤：{line}': 'Malformed data row: {line}',
+  '資料列不是數字：{line}': 'Data row is not numeric: {line}',
+  '資料列數 {rows} ≠ {size}³': '{rows} data rows, but {size}³ expected',
+  '檔案太大（上限 16 MB）': 'File too large (16 MB at most)',
+  '不是文字格式的 .cube': 'Not a text .cube file',
 }

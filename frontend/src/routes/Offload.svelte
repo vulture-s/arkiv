@@ -478,7 +478,7 @@
       {#if phase === 'running'}
         <button class="ak-btn stopbtn" on:click={stopRun}>{$t('停止')}</button>
       {:else}
-        <button class="ak-btn" on:click={() => push('/')}>{phase === 'done' ? $t('完成') : $t('取消')}</button>
+        <button class="ak-btn" on:click={() => push('/')}>{phase !== 'done' ? $t('取消') : anyFailed || stopped ? $t('回到素材庫') : $t('完成')}</button>
       {/if}
       <!-- Disabled only while a copy is actually in flight. Every other refusal
            is a toast naming what is missing, so the button is never mutely dead. -->

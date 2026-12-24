@@ -29,6 +29,7 @@ export default {
   '建立 proxy 後可播放': 'Generate a proxy to enable playback',
 
   // lib/transport.js KEY_HINTS (translated where rendered, Inspector)
+  "空白鍵": "Space",
   '播放': 'Play',
   '倒轉／停／快轉': 'Reverse / stop / forward',
   '逐格': 'Frame step',
@@ -158,7 +159,7 @@ export default {
   "已設為全庫預設 ✓": "Set as library default ✓",
   "按 ＋ 把常用路徑存成捷徑": "Press ＋ to save a frequent path as a shortcut",
   "只處理前 N 個（0 = 全部）": "Only process the first N (0 = all)",
-  "系統預設（中文 zh）": "System default (Chinese, zh)",
+  "系統預設（中文 zh）": "System default (zh)",
   "掃描中…": "Scanning…",
   "約需": "Estimated",
   "上限": "Limit",
@@ -205,7 +206,6 @@ export default {
   "找不到這個對話": "Conversation not found",
   "（已中斷）": "(interrupted)",
   "中斷回覆": "Stop reply",
-  "返回素材庫": "Back to library",
   "對話紀錄": "History",
   "新對話": "New chat",
   "未命名對話": "Untitled chat",
@@ -396,4 +396,7 @@ export default {
   // ── texts that mixed English into Chinese ──
   '逐字稿純文字（完整標點）。設了 ✂ 範圍時，輸出的是範圍內每一段的原文，沒有潤稿': 'Plain-text transcript (full punctuation). With a ✂ range set, exports the raw segment text within the ✂ range, without cleanup',
   'FCPXML，用逐字稿當標記：每段話一個標記（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落': 'FCPXML with markers from the transcript: one marker per segment (name = first 60 characters, notes = full text). With a ✂ range set, only segments within the range',
+
+  // ── import progress: the camera-motion step (off unless ARKIV_CAMERA_MOTION) ──
+  '運鏡': 'Camera motion',
 }
