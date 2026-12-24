@@ -10,6 +10,8 @@
 >
 > 📦 **Looking for the application?** → **[https://vulture-s.github.io/arkiv/](https://vulture-s.github.io/arkiv/)** — downloads, capabilities, and licence terms on a single page.
 > Free for any purpose, commercial use included.
+>
+> ⚠️ **On v1.10.0 or earlier? Please update before your next card offload.** [Why](https://github.com/vulture-s/arkiv/releases/tag/v1.11.0)
 
 arkiv sits between your media drive and DaVinci Resolve: it ingests your footage, attaches AI-generated metadata (transcript, vision tags, atmosphere, energy, edit position), and surfaces clips via semantic search in any language — Chinese, Japanese, or English. The Resolve plugin lets you search, import with clip color, and drop frame markers without leaving the NLE.
 
