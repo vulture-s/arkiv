@@ -135,6 +135,8 @@ def list_collections(
                 # 未評分 predicate — it just never reached the client, and the
                 # frontend filled the gap with a hardcoded 'none'.
                 "rating": rec.get("rating"),
+                # In the player's address (api.js streamUrl), and the list's import date.
+                "processed_at": rec.get("processed_at"),
                 "score": hit["score"],
             })
 

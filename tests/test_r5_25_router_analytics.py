@@ -91,6 +91,18 @@ def test_collections_surfaces_manual_tag_collection(fastapi_client):
     assert any(it["id"] == 1 for it in cols["a_roll"]["items"])
 
 
+def test_collection_items_say_when_they_were_processed(fastapi_client):
+    """The grid builds the player's address from these items. Without this field the
+    address is the number alone, and Chrome replays another library's clip for it."""
+    import importlib
+    db = importlib.import_module("db")
+    _seed_clip(db, "a.mp4")
+    db.add_tag(1, "a-roll", "manual")
+    cols = fastapi_client.get("/api/collections").json()["collections"]
+    items = [it for c in cols for it in c["items"]]
+    assert items and all(it["processed_at"] == "2026-05-01T09:00:00" for it in items)
+
+
 def test_collections_ignore_auto_source_editorial_tag(fastapi_client):
     # An auto (vision) tag that happens to be named 'a-roll' must NOT enter an
     # editorial collection without the user's hand — list_collections filters
