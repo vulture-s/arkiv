@@ -93,9 +93,9 @@
   bind:this={container}
   on:pointerdown={down}
   role="img"
-  aria-label="360 panorama — drag to look around"
+  aria-label={$t('360 全景，拖曳可以環視')}
 >
-  {#if !ready}<div class="loading">360 · loading…</div>{/if}
+  {#if !ready}<div class="loading">360 · {$t('載入中…')}</div>{/if}
   <div class="hint">{$t('360 · 拖曳環視')}</div>
 </div>
 

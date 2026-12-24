@@ -132,7 +132,7 @@ def list_collections(
                 # The grid builds its cards straight from these items (no
                 # /api/media re-fetch), so a rating omitted here is a rating the
                 # user sees as absent. It was already in the narrow SELECT for the
-                # 待審查 predicate — it just never reached the client, and the
+                # 未評分 predicate — it just never reached the client, and the
                 # frontend filled the gap with a hardcoded 'none'.
                 "rating": rec.get("rating"),
                 "score": hit["score"],

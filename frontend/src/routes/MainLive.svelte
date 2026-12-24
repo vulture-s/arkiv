@@ -134,6 +134,13 @@
     const p = (n) => String(n).padStart(2, '0')
     return `00:${p(m)}:${p(ss)}`
   }
+  // Library total for the toolbar: 482931 s says nothing, 134 h 8 min does.
+  $: totalDur = (sec) => {
+    const s = Math.round(sec || 0)
+    if (s < 60) return $t('{n} 秒', { n: s })
+    const m = Math.round(s / 60)
+    return m < 60 ? $t('{m} 分', { m }) : $t('{h} 小時 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
+  }
   const fmtSize = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`)
   // date columns for list view (拍攝日 shot_date／匯入日 processed_at) — YYYY-MM-DD slice
   const fmtDate = (iso) => (iso ? String(iso).slice(0, 10) : '—')
@@ -378,11 +385,11 @@
       let s = null
       try { s = await api.getSeedStatus() } catch { /* transient */ }
       if (s && !s.running) {
-        if (s.ok) { pushToast($t('sample library ready — 試搜 "llama"')); await load() }
-        else { pushToast($t('載入失敗 — 見 Settings → System'), 'error') }
+        if (s.ok) { pushToast($t('範例素材庫好了，試著搜尋「llama」')); await load() }
+        else { pushToast($t('載入失敗，請看 設定 → 系統 · 關於'), 'error') }
         return
       }
-      if (Date.now() - t0 > 20 * 60 * 1000) { pushToast($t('sample 載入逾時'), 'error'); return }
+      if (Date.now() - t0 > 20 * 60 * 1000) { pushToast($t('範例素材載入逾時'), 'error'); return }
     }
   }
 
@@ -531,12 +538,12 @@
     activeShotDate = activeShotDate === date ? null : date
     reloadForShotFilter()
   }
-  // Smart Pools → the rating dimension (shared with the toolbar FilterRow).
-  // 'Unrated' maps to rating 'none' (ratingToUi(null)), which the visible
-  // filter already handles. Clicking the active pool toggles back to all.
-  function onPoolClick(label) {
+  // Pool rows → the rating dimension (shared with the toolbar FilterRow). The row
+  // reports its id: 'all', or a rating the visible filter already handles ('none'
+  // = unrated, ratingToUi(null)). Clicking the active pool toggles back to all.
+  function onPoolClick(id) {
     activeCamera = null
-    if (label === 'All media') {
+    if (id === 'all') {
       activeRating = null
       activeFilter = 'all'
       // "All media" has to actually leave a collection. Clearing only the rating
@@ -550,19 +557,11 @@
       if (activeCollection || query || hadShotFilter) { query = ''; load() }
       return
     }
-    const map = { 'Needs review': 'rev', 'Rated good': 'good', 'N·G': 'ng', 'Unrated': 'none' }
-    const target = map[label]
-    if (target === undefined) return
-    activeRating = activeRating === target ? null : target
+    activeRating = activeRating === id ? null : id
   }
   // Derived pool highlight — kept in sync with activeRating so the sidebar and
   // the toolbar rating buttons never disagree.
-  $: activePool =
-    activeRating === 'good' ? 'Rated good'
-    : activeRating === 'rev' ? 'Needs review'
-    : activeRating === 'ng' ? 'N·G'
-    : activeRating === 'none' ? 'Unrated'
-    : 'All media'
+  $: activePool = activeRating || 'all'
   function onCollectionClick(col) {
     // Clicking the active collection toggles back to the full library, matching
     // onCameraClick / onPoolClick. Without this there is no way out of a
@@ -614,11 +613,11 @@
   // D — live sidebar derived data.
   $: livePools = stats
     ? [
-        ['All media', stats.total],
-        ['Needs review', stats.rating?.review ?? 0],
-        ['Rated good', stats.rating?.good ?? 0],
-        ['N·G', stats.rating?.ng ?? 0],
-        ['Unrated', stats.rating?.unrated ?? 0],
+        [$t('全部素材'), stats.total, 'all'],
+        [$t('可用'), stats.rating?.good ?? 0, 'good'],
+        [$t('待確認'), stats.rating?.review ?? 0, 'rev'],
+        ['N·G', stats.rating?.ng ?? 0, 'ng'],
+        [$t('未評分'), stats.rating?.unrated ?? 0, 'none'],
       ]
     : null
   $: projectName = (stats && stats.project) || $t('素材庫')
@@ -1301,7 +1300,7 @@
     } catch (e) {
       // revert on failure
       items = items.map((m) => (m.id === id ? { ...m, rating: prev } : m))
-      pushToast($t('rating 寫入失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
+      pushToast($t('評分寫入失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
     }
   }
 
@@ -1320,16 +1319,15 @@
       if (failed.length) {
         const bad = new Set(failed.map((f) => f.id))
         items = items.map((m) => (bad.has(m.id) && prev.has(m.id) ? { ...m, rating: prev.get(m.id) } : m))
-        pushToast($t('rating 寫入失敗 {failed}/{n} 支: {error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
+        pushToast($t('評分寫入失敗 {failed}/{n} 支: {error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
       } else {
-        pushToast($t('已將 {n} 支設為 {label}', { n: ids.length, label: rateLabel(uiRating) }))
+        pushToast($t('已將 {n} 支設為 {label}', { n: ids.length, label: RATE_LABELS[uiRating] }))
       }
     } finally {
       bulkRateBusy = false
     }
   }
-  const RATE_LABELS = { good: 'GOOD', rev: 'REVIEW', ng: 'N·G' }
-  const rateLabel = (r) => (r === 'none' ? $t('未評分') : RATE_LABELS[r])
+  $: RATE_LABELS = { good: $t('可用'), rev: $t('待確認'), ng: 'N·G', none: $t('未評分') }
 
   // Persist the inspector's IN/OUT marks (debounced upstream in the inspector).
   // Optimistically fold into the local detail so re-opening the clip restores the
@@ -1357,7 +1355,7 @@
          (a project, pool, tag…) closes the drawer so the result is visible. -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="poolslot" on:click={(e) => e.target.closest('.proj.switchable, .poolrow, .tag') && closePoolOverlay()}>
-    <PoolSidebar live {liveProjects} {entitlement} onProject={canSwitchLibrary() ? onProjectClick : null} onAddLibrary={canSwitchLibrary() ? onAddLibrary : null} onRemoveLibrary={(p) => (removeLib = p)} {switching} {livePools} {liveTags} {liveCollections} {liveStorage} {liveCameras} {liveShotYears} onTag={onTagClick} {activeTag} onCollection={onCollectionClick} {activeCollection} onCamera={onCameraClick} {activeCamera} onShotYear={onShotYearClick} {activeShotYear} onShotDate={onShotDateClick} {activeShotDate} onPool={onPoolClick} {activePool} liveBins={binList} onBin={() => (window.location.hash = '#/bins')} />
+    <PoolSidebar live {liveProjects} {entitlement} onProject={canSwitchLibrary() ? onProjectClick : null} onAddLibrary={canSwitchLibrary() ? onAddLibrary : null} onRemoveLibrary={(p) => (removeLib = p)} {switching} {livePools} {liveTags} {liveCollections} allLoaded={!!stats && stats.total <= PAGE} {liveStorage} {liveCameras} {liveShotYears} onTag={onTagClick} {activeTag} onCollection={onCollectionClick} {activeCollection} onCamera={onCameraClick} {activeCamera} onShotYear={onShotYearClick} {activeShotYear} onShotDate={onShotDateClick} {activeShotDate} onPool={onPoolClick} {activePool} liveBins={binList} onBin={() => (window.location.hash = '#/bins')} />
     </div>
     {/if}
 
@@ -1369,7 +1367,7 @@
           <div class="proj" title={projectName}>
             <span class="projname">{projectName}</span>
             <Mono dim style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">
-              · {#if stats && subsetTotal !== null}{subsetTotal} / {stats.total} items · {$t('篩選中')}{:else if stats}{stats.total} items · {Math.round(stats.total_duration_s || 0)}s · {Math.round(stats.total_size_mb || 0)} MB{:else}loading…{/if}
+              · {#if stats && subsetTotal !== null}{$t('{n} / {total} 支', { n: subsetTotal, total: stats.total })} · {$t('篩選中')}{:else if stats}{$t('{n} 支', { n: stats.total })} · {totalDur(stats.total_duration_s)} · {fmtSize(stats.total_size_mb || 0)}{:else}{$t('載入中…')}{/if}
             </Mono>
           </div>
           <FilterRow bind:activeFilter bind:activeRating />
@@ -1380,7 +1378,7 @@
           <a
             class="ak-btn tbtn"
             href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
-            title={$t('排名檢視（score + 摘要）')}
+            title={$t('排名檢視（分數＋摘要）')}
           >{$t('排名 →')}</a>
           <div class="tr-end">
           <!-- List view sorts from its column headers; the grid has none, so it keeps the menu. -->
@@ -1409,7 +1407,7 @@
             <span class="barlabel">{$t('評分')}</span>
             {#each ['good', 'rev', 'ng', 'none'] as r}
               <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
-                      title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: rateLabel(r) })}
+                      title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: RATE_LABELS[r] })}
               >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
             {/each}
             <div class="barvrule"></div>
@@ -1451,16 +1449,16 @@
           </div>
         {/if}
         {#if state === 'loading'}
-          <div class="msg"><Mono dim>loading…</Mono></div>
+          <div class="msg"><Mono dim>{$t('載入中…')}</Mono></div>
         {:else if readyState === 'unreachable'}
           <div class="msg readypanel">
-            <Eyebrow>◇ BACKEND UNREACHABLE</Eyebrow>
-            <Mono dim>{$t('後端沒有回應 — 伺服器還在啟動、或還沒開。')}</Mono>
-            <div class="readyactions"><button class="ak-btn" on:click={load}>Retry</button></div>
+            <Eyebrow>◇ {$t('後端沒有回應')}</Eyebrow>
+            <Mono dim>{$t('伺服器可能還在啟動，或還沒開。')}</Mono>
+            <div class="readyactions"><button class="ak-btn" on:click={load}>{$t('重試')}</button></div>
           </div>
         {:else if readyState === 'notready' && !stats?.total}
           <div class="msg readypanel">
-            <Eyebrow>◇ SETUP INCOMPLETE</Eyebrow>
+            <Eyebrow>◇ {$t('設定還沒完成')}</Eyebrow>
             <Mono dim>{$t('arkiv 需要這些才能索引 / 搜尋：')}</Mono>
             <ul class="checklist">
               {#each Object.entries(health?.checks || {}) as [name, c]}
@@ -1470,30 +1468,30 @@
               {/each}
             </ul>
             <div class="readyactions">
-              <button class="ak-btn" on:click={load}>Recheck</button>
-              <a class="ak-btn" href="#/settings">Settings</a>
+              <button class="ak-btn" on:click={load}>{$t('重新檢查')}</button>
+              <a class="ak-btn" href="#/settings">{$t('設定')}</a>
             </div>
           </div>
         {:else if state === 'error'}
-          <div class="msg"><Mono style="color:var(--cyan);">ERROR: {err}</Mono></div>
+          <div class="msg"><Mono style="color:var(--cyan);">{$t('錯誤：{error}', { error: err })}</Mono></div>
         {:else if readyState === 'ready' && stats?.total === 0}
           <div class="msg readypanel">
-            <Eyebrow>Library is empty</Eyebrow>
+            <Eyebrow>{$t('素材庫是空的')}</Eyebrow>
             <Mono dim>{$t('打一句中文或英文，五年素材唰跳出 — 先載個範例庫試搜。')}</Mono>
             <div class="readyactions">
-              <button class="ak-btn" on:click={onSeed} disabled={seeding}>{seeding ? 'Loading…' : 'Load sample library'}</button>
-              <a class="ak-btn" href="#/ingest-setup">or ingest your footage</a>
+              <button class="ak-btn" on:click={onSeed} disabled={seeding}>{seeding ? $t('載入中…') : $t('載入範例素材庫')}</button>
+              <a class="ak-btn" href="#/ingest-setup">{$t('或匯入你的素材')}</a>
             </div>
           </div>
         {:else if visible.length === 0}
-          <div class="msg"><Eyebrow>No media</Eyebrow><Mono dim>{$t('清搜尋或篩選。')}</Mono></div>
+          <div class="msg"><Eyebrow>{$t('沒有素材')}</Eyebrow><Mono dim>{$t('清搜尋或篩選。')}</Mono></div>
         {:else if view === 'list'}
           <table class="medialist" class:picking={picked.length > 0}>
             <thead>
               <tr>
                 <th class="c-thumb"></th>
                 <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（Good → Review → N·G → 未評）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
                 <th>{$t('解析度')}</th>
                 <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依時長排序（再按一次反向）')}>{$t('時長')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
                 <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依容量排序（再按一次反向）')}>{$t('容量')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>

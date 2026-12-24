@@ -1,9 +1,10 @@
 <!-- kind filter (all/video/audio) + rating filter (good/rev/ng, toggle). Bindable. -->
 <script>
+  import { t } from './i18n.js'
   export let activeFilter = 'all'
   export let activeRating = null
-  const filters = [['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['image', 'Image']]
-  const ratings = [['good', 'Good'], ['rev', 'Review'], ['ng', 'N·G']]
+  $: filters = [['all', $t('全部')], ['video', $t('影片')], ['audio', $t('聲音')], ['image', $t('圖片')]]
+  $: ratings = [['good', $t('可用')], ['rev', $t('待確認')], ['ng', 'N·G']]
 </script>
 
 <div class="filters">

@@ -125,4 +125,10 @@ export default {
   '磁碟空間不足': 'Not enough disk space',
   '目前沒有進行中的匯入': 'No import is running',
   '已停止匯入': 'Import stopped',
+
+  // ── built-in sidebar groups (smart_collections.py) ──
+  '最近匯入': 'Recently ingested',
+  '廢鏡 · 待汰': 'Rejects',
+  'A-roll · 主軸': 'A-roll',
+  'B-roll · 輔助': 'B-roll',
 }

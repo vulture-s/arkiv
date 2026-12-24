@@ -120,14 +120,14 @@
       class="modal"
       role="dialog"
       aria-modal="true"
-      aria-label={$t('回收桶 · Trash')}
+      aria-label={$t('回收桶')}
       tabindex="-1"
       use:autofocus
       on:click|stopPropagation
       on:keydown={onModalKey}
     >
       <div class="head">
-        <Eyebrow>{$t('回收桶 · Trash')}</Eyebrow>
+        <Eyebrow>{$t('回收桶')}</Eyebrow>
         <div class="head-actions">
           <button class="ak-btn" on:click={askPurgeExpired} disabled={busyId === 'purge' || !items.length} title={$t('清空過期項（依 TTL）')}>{$t('清空過期')}</button>
           <button class="ak-btn danger" on:click={() => (confirmPurgeAll = true)} disabled={busyId === 'purge' || !items.length} title={$t('立即清空全部')}>{$t('清空全部')}</button>

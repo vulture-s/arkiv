@@ -9,6 +9,7 @@ list is extracted from the code rather than maintained by hand:
   * {"message"/"error": "<fixed text>"} in a JSON body
   * module-level *_KEY / *_MESSAGE constants, and the second argument of
     _user_dir_or_400 (templates passed through a variable)
+  * Collection(title="<name>")                     — built-in sidebar groups
   * EXTRA below — fixed sentences returned from a helper (no structural marker)
 
 `remaining` counts text the frontend cannot translate yet:
@@ -30,7 +31,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "frontend" / "src" / "lib" / "i18n" / "backend-keys.json"
-SOURCES = ["reqopts.py", "webguard.py", "health.py", "settings.py", "projects.py"] + sorted(
+SOURCES = ["reqopts.py", "webguard.py", "health.py", "settings.py", "projects.py",
+           "smart_collections.py"] + sorted(
     str(p.relative_to(ROOT)) for p in (ROOT / "routers").glob("*.py"))
 CJK = re.compile(r"[㐀-鿿]")
 MSG_FIELDS = ("message", "error")
@@ -109,6 +111,10 @@ def scan():
                         keys.add(v)
                 elif fn == "api_msg" and n.args:
                     v = _const(n.args[0])
+                    if v:
+                        keys.add(v)
+                elif fn == "Collection":
+                    v = next((_const(k.value) for k in n.keywords if k.arg == "title"), None)
                     if v:
                         keys.add(v)
                 elif fn == "_user_dir_or_400" and len(n.args) >= 2:

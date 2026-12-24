@@ -65,7 +65,7 @@ class Collection:
     # Optional STRUCTURAL membership: a predicate on the raw media row (rating,
     # processed_at, has_audio…) instead of tag overlap. When set, membership is
     # purely predicate(row) and tags are ignored — this is how domain-agnostic
-    # collections (待審查 / 最近匯入) work for ANY project, not a hardcoded vocab.
+    # collections (未評分 / 最近匯入) work for ANY project, not a hardcoded vocab.
     predicate: Optional[Callable[[Dict[str, Any]], bool]] = None
 
 
@@ -311,7 +311,7 @@ DEFAULT_COLLECTIONS: List[Collection] = [
     ),
     Collection(
         key="needs_review",
-        title="待審查",
+        title="未評分",
         category="status",
         tags=(),
         predicate=_is_unrated,
