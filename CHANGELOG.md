@@ -27,6 +27,7 @@
 - **拷卡可以把照片留給別的工具**（#690）：`offload.py --skip-photos` 只跳過 `DCIM/` 底下的相片（RAW／JPG／HEIF／TIFF），影片、聲音、XML 與縮圖照拷。範圍刻意是「相片副檔名＋在 DCIM 裡」兩個條件都成立：Sony 把影片縮圖存成 `PRIVATE/M4ROOT/THMNL/*.JPG`，GoPro／DJI／Canon 的 MP4 放在 `DCIM/` 裡，只看其中一個條件都會漏拷影片。結束訊息多一個 `skipped_photos` 告訴你卡上還留幾張沒拷。
 - **Camera report 可以直接從檔案產生**（#687）：`camera_report.py --from-dir <卡或備份碟>` 不經素材庫，直接讀資料夾裡的影片產出同樣 20 欄的報告（Resolve 的 `File → Import Metadata from CSV` 可用），拷完卡、還沒匯入就能交。抓 metadata 用的是跟匯入完全同一套程式（ffprobe 讀 TC／長度／FPS，ExifTool＋Sony XAVC `M01.XML` 讀機身／鏡頭／曝光）。電腦上沒有 ffprobe 或 ExifTool 時，對應欄位留空並各警告一次，不會逐支重試。`--date` 在這個模式下只是表頭日期，預設今天。
 - **只回原檔的端點 `GET /api/media/{id}/original`**（#702）：原檔讀不到就回 404，不會拿代理檔代替。`/api/stream` 行為不變，多了 `X-Arkiv-Source` 標頭說明送出的是原檔還是代理檔。
+- **設定可以打開「檢查新版本」**（#703）：在設定的 System 頁，預設「不檢查」，沒打開就不會連 GitHub。選「每天檢查」後，arkiv 開著時每天最多查一次最新版號，有新版就在頂列顯示版號和下載頁連結；不會自動下載或安裝，也不會送出你裝的版本、素材或授權資料。
 
 ### 安全性
 - **桌面 App 的框架更新到 Tauri 2.11.6**（#699）：修掉公開通報 GHSA-7gmj-67g7-phm9（Tauri 2.11.0（含）以前的版本在 Windows 和 Android 上，可能把外部網頁誤認成 App 自己的畫面）。
