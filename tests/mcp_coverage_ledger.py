@@ -176,6 +176,7 @@ NOT_EXPOSED = {
     "GET /api/settings": ("admin", "settings"),
     "PUT /api/settings": ("admin", "settings"),
     "DELETE /api/settings/{key}": ("admin", "settings"),
+    "PUT /api/ui-prefs": ("ui", "the desktop app's own interface preferences"),
     "GET /api/corrections": ("admin", "correction rules (the writes are under write)"),
     "GET /api/recorrect/backups": ("admin", "recorrect backups"),
     "GET /api/projects": ("admin", "project registry; an MCP server serves one project root"),
