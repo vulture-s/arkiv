@@ -92,7 +92,7 @@ def _user_src_exists(raw: str):
         src = Path(raw).expanduser().resolve()
         return src, src.exists()
     except OSError as exc:
-        raise path_access_error(400, exc, "轉存")
+        raise path_access_error(400, exc, "收卡")
 
 
 def _assert_dst_not_on_source(src: Path, dst: str) -> None:
@@ -102,7 +102,7 @@ def _assert_dst_not_on_source(src: Path, dst: str) -> None:
     try:
         on_source = _offload.destination_on_source(src, dst)
     except OSError as exc:
-        raise path_access_error(400, exc, "轉存")
+        raise path_access_error(400, exc, "收卡")
     if on_source:
         raise ApiError(400, "目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}", path=dst)
 
@@ -178,7 +178,7 @@ def offload_run(
     # so the collision surfaces as a real 409; released in the generator's finally.
     slot_key = str(src)
     if not _acquire_offload_slot(slot_key):
-        raise HTTPException(409, "此來源的轉存正在進行中，請稍候")
+        raise HTTPException(409, "這個來源正在收卡，請稍候")
 
     def _stream():
         # Stream the offload's --progress json events line-by-line (ndjson) so the UI
@@ -265,10 +265,10 @@ def offload_resolve(
     except OSError as exc:
         raise ApiError(400, "無法讀取來源：{error}", error=exc)
     if not state_path.exists():
-        raise HTTPException(400, "找不到這張卡的轉存紀錄 — 請先跑一次 offload")
+        raise HTTPException(400, "找不到這張卡的收卡紀錄 — 請先收一次卡")
     slot_key = str(src)
     if not _acquire_offload_slot(slot_key):
-        raise HTTPException(409, "此來源的轉存正在進行中，請稍候")
+        raise HTTPException(409, "這個來源正在收卡，請稍候")
     try:
         return _offload.resolve_conflict(
             state_path, body.dst, body.rel, body.action,

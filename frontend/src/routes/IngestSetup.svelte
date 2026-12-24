@@ -151,7 +151,7 @@
     if (bad) { presetNote = $t('路徑含有「{ch}」，捷徑格式存不了這個字元', { ch: bad[0] }); return }
     if (presets.some((p) => PRESET_UNSAFE.test(p.path) || PRESET_UNSAFE.test(p.label))) {
       // Writing now would persist the damage to the existing entries too.
-      presetNote = $t('既有捷徑裡有「;」或「|」，請先到設定裡修好再新增')
+      presetNote = $t('有捷徑含「;」或「|」，現在加不進去。到「設定 → 進階」把 ingest.source_presets 重設（所有捷徑都會清掉），再重新加入')
       return
     }
     const label = (val.replace(/\/+$/, '').split('/').pop() || val).slice(0, 24)

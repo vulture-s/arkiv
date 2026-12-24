@@ -74,12 +74,12 @@ export const runFailed = ({ summary, code, card }) =>
 
 export function statusLine(status, pending = 0, left = 0) {
   switch (status) {
-    case 'done': return tr('✓ 轉存完成 · 全部校驗通過')
+    case 'done': return tr('✓ 收卡完成 · 全部校驗通過')
     case 'needs_rename': return tr('⚠ {n} 支同名衝突待改名 — 卡片尚未完整備份，請勿格式化', { n: pending })
     case 'incomplete': return left > 0
       ? tr('✗ 卡上還有 {n} 個檔案沒有備份 — 請勿格式化', { n: left })
       : tr('✗ 有檔案未備份（已跳過）— 卡片尚未完整備份，請勿格式化')
-    default: return tr('✗ 轉存有失敗 — 請勿格式化')
+    default: return tr('✗ 收卡有失敗 — 請勿格式化')
   }
 }
 
@@ -93,7 +93,7 @@ export function checkNewName(name) {
   if (BAD.test(n)) return tr('只能是檔名，不能含 / \\ : * ? " < > | 等字元')
   if (n.startsWith('.')) return tr('檔名不能以 . 開頭')
   const low = n.toLowerCase()
-  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('這個副檔名保留給轉存流程')
+  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('這個副檔名保留給收卡流程用')
   if (new TextEncoder().encode(n).length > 255) return tr('檔名太長')
   return ''
 }

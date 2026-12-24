@@ -18,6 +18,11 @@
   import Thumb from '../lib/Thumb.svelte'
 
   $: theme = $resolvedTheme
+  // what the question was read as (chat.py KNOWN_INTENTS)
+  $: intentLabel = {
+    compilation: $t('找片段'), refinement: $t('縮小範圍'), similarity: $t('找相似'),
+    analytics: $t('統計'), general: $t('一般問題'),
+  }
   let messages = [] // {role:'user'|'assistant', text, intent?, scenes?:[{id,name,thumb}]}
   let input = ''
   let busy = false
@@ -184,7 +189,7 @@
       if (e.name === 'AbortError') {
         messages = [...messages, { role: 'assistant', text: $t('（已中斷）'), error: true }]
       } else {
-        err = e.status === 401 ? $t('需要 chat_write token（tailnet）— 本機 loopback 可直接用') : e.message
+        err = e.status === 401 ? $t('從別台電腦用對話，需要有 chat_write 權限的 token；在這台電腦上不用') : e.message
         messages = [...messages, { role: 'assistant', text: `⚠ ${err}`, error: true }]
       }
     } finally {
@@ -270,7 +275,7 @@
     <div class="thread" bind:this={scroller} aria-live="polite">
       {#if messages.length === 0}
         <div class="empty">
-          <Eyebrow>arkiv chat</Eyebrow>
+          <Eyebrow>{$t('對話')}</Eyebrow>
           <div class="ak-display emptytitle">{$t('問你的素材庫。')}</div>
           <Mono dim style="font-size:12px;line-height:1.6;max-width:440px;">
             {$t('直接用一句話問，例如「找有人在講話的片段」→ 判斷意圖、語意搜尋、回答，並列出符合的片段。')}
@@ -285,16 +290,16 @@
 
       {#each messages as m}
         <div class="msg {m.role}" class:error={m.error}>
-          <Mono dim style="font-size:9.5px;letter-spacing:0.1em;">
-            {m.role === 'user' ? 'YOU' : 'ARKIV'}{#if m.intent} · {m.intent}{/if}
+          <Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">
+            {m.role === 'user' ? $t('你') : 'arkiv'}{#if m.intent} · {intentLabel[m.intent] || m.intent}{/if}
           </Mono>
           <div class="text">{m.text}</div>
           {#if m.scenes && m.scenes.length}
-            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可導出 EDL/FCPXML/SRT 到 Resolve 剪', { n: m.scenes.length })}</Mono>
+            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可匯出 EDL／FCPXML／SRT 到 Resolve 剪', { n: m.scenes.length })}</Mono>
             <div class="scenes">
               {#each m.scenes as sc (sc.id)}
                 <div class="scene">
-                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（grid 過濾成這批相關素材）')}>
+                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（只列出這批素材）')}>
                     <div class="scenethumb">
                       {#if sc.thumb}<img src={sc.thumb} alt={sc.name} loading="lazy" />{:else}<Thumb seed={sc.id} kind="video" {theme} />{/if}
                     </div>

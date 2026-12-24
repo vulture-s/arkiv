@@ -69,7 +69,6 @@ export default {
   '等匯入時再下載': 'Download during ingest',
   '模型都已就緒。': 'All models are ready.',
   '下一步：加入素材': 'Next: add footage',
-  '想換模型：設定 → 系統。下載可以關掉這頁繼續在背景跑。': 'To change models, go to Settings → System. Downloads continue in the background if you close this page.',
   '指給 arkiv': 'Show arkiv',
   '看你的素材。': 'your footage.',
   'arkiv 不會搬動或複製你的檔案，只在原地建索引。NAS 上的資料夾請先在 Finder／檔案總管連上，再到匯入畫面選它。': 'arkiv never moves or copies your files; it indexes them in place. For NAS folders, connect in Finder / File Explorer first, then select them on the ingest screen.',
@@ -203,4 +202,9 @@ export default {
   "重新執行設定精靈": "Run setup wizard again",
   "從備份還原逐字稿？": "Restore transcripts from a backup?",
   "會用備份「{name}」覆寫裡面記錄到的每一支逐字稿，之後做的修改（含手動修正）會被蓋掉。": "This overwrites every transcript recorded in backup “{name}”. Changes made since then, including manual fixes, will be lost.",
+
+  // ── first-run setup ──
+  '首次設定 · {n}/3': 'Setup · {n} of 3',
+  '步驟 {n}/3': 'Step {n} / 3',
+  '想換畫面描述的模型：設定 → 畫面描述。關掉這頁，下載會繼續在背景跑。': 'To change the vision model, go to Settings → Vision. Downloads continue in the background if you close this page.',
 }

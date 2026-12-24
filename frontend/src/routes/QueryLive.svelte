@@ -17,24 +17,32 @@
 
   // Field catalogue — mirrors query_builder._FIELDS on the backend. `kind` drives
   // which input renders; `ops` are the operators the backend accepts per field.
-  // labels are i18n keys, translated where rendered ($t(f.label) in the field <select>)
   const FIELDS = [
-    { key: 'semantic', label: 'Semantic（語意）', ops: ['contains'], kind: 'text' }, // i18n-ignore label key, translated at render
-    { key: 'transcript', label: 'Transcript（逐字稿）', ops: ['contains'], kind: 'text' }, // i18n-ignore label key, translated at render
-    { key: 'tag', label: 'Tag（標籤）', ops: ['contains', 'eq'], kind: 'text' }, // i18n-ignore label key, translated at render
-    { key: 'filename', label: 'Filename（檔名）', ops: ['contains', 'eq'], kind: 'text' }, // i18n-ignore label key, translated at render
-    { key: 'camera', label: 'Camera（機型）', ops: ['contains', 'eq'], kind: 'text' }, // i18n-ignore label key, translated at render
-    { key: 'content_type', label: 'Content type', ops: ['contains', 'eq'], kind: 'text' },
-    { key: 'lang', label: 'Language', ops: ['eq'], kind: 'text' },
-    { key: 'rating', label: 'Rating（評分）', ops: ['eq'], kind: 'enum', options: ['good', 'ng', 'review', 'unrated'] }, // i18n-ignore label key, translated at render
-    { key: 'media_type', label: 'Media type', ops: ['eq'], kind: 'enum', options: ['video', 'audio', 'image'] },
-    { key: 'duration', label: 'Duration（秒）', ops: ['range'], kind: 'range' }, // i18n-ignore label key, translated at render
-    { key: 'iso', label: 'ISO', ops: ['range'], kind: 'range' },
-    { key: 'date', label: 'Processed date', ops: ['range'], kind: 'daterange' },
+    { key: 'semantic', ops: ['contains'], kind: 'text' },
+    { key: 'transcript', ops: ['contains'], kind: 'text' },
+    { key: 'tag', ops: ['contains', 'eq'], kind: 'text' },
+    { key: 'filename', ops: ['contains', 'eq'], kind: 'text' },
+    { key: 'camera', ops: ['contains', 'eq'], kind: 'text' },
+    { key: 'content_type', ops: ['contains', 'eq'], kind: 'text' },
+    { key: 'lang', ops: ['eq'], kind: 'text' },
+    { key: 'rating', ops: ['eq'], kind: 'enum', options: ['good', 'ng', 'review', 'unrated'] },
+    { key: 'media_type', ops: ['eq'], kind: 'enum', options: ['video', 'audio', 'image'] },
+    { key: 'duration', ops: ['range'], kind: 'range' },
+    { key: 'iso', ops: ['range'], kind: 'range' },
+    { key: 'date', ops: ['range'], kind: 'daterange' },
   ]
   const fieldMeta = (k) => FIELDS.find((f) => f.key === k) || FIELDS[0]
 
-  const OP_LABEL = { contains: 'contains', eq: 'equals', range: 'between' }
+  $: fieldLabel = {
+    semantic: $t('語意相近'), transcript: $t('逐字稿'), tag: $t('標籤'), filename: $t('檔案名稱'),
+    camera: $t('攝影機型號'), content_type: $t('內容類型'), lang: $t('語言'), rating: $t('評分'),
+    media_type: $t('媒體類型'), duration: $t('時長（秒）'), iso: 'ISO', date: $t('匯入日期'),
+  }
+  $: opLabel = { contains: $t('包含'), eq: $t('等於'), range: $t('介於') }
+  $: optLabel = {
+    good: $t('可用'), ng: 'N·G', review: $t('待確認'), unrated: $t('未評分'),
+    video: $t('影片'), audio: $t('聲音'), image: $t('圖片'),
+  }
 
   let match = 'all' // all | any
   // each condition: {field, op, value, vmin, vmax}
@@ -95,7 +103,7 @@
       const r = await api.structuredQuery({ match, conditions: spec, limit: 60 })
       elapsedMs = Math.round(performance.now() - t0)
       total = r.total ?? (r.items || []).length
-      if (r.search_degraded) degraded = r.warning || 'semantic search degraded'
+      if (r.search_degraded) degraded = $t('語意搜尋現在不能用，這次的結果不完整')
       results = (r.items || []).map((it) => ({
         id: it.id,
         name: it.filename || `#${it.id}`,
@@ -120,15 +128,15 @@
   <div class="main">
     <div class="builder">
       <div class="bhead">
-        <Eyebrow style="margin-bottom:6px;">Query builder · compound{$t('（結構化查詢）')}</Eyebrow>
+        <Eyebrow style="margin-bottom:6px;">{$t('組合條件')}</Eyebrow>
         <div class="matchrow">
-          <Mono dim style="font-size:11px;">Find media matching</Mono>
+          <Mono dim style="font-size:11px;">{$t('找出符合')}</Mono>
           <div class="seg">
-            <button class="segbtn" class:on={match === 'all'} on:click={() => (match = 'all')}>All（AND）</button>
+            <button class="segbtn" class:on={match === 'all'} on:click={() => (match = 'all')}>{$t('全部')}</button>
             <div class="segsep"></div>
-            <button class="segbtn" class:on={match === 'any'} on:click={() => (match = 'any')}>Any（OR）</button>
+            <button class="segbtn" class:on={match === 'any'} on:click={() => (match = 'any')}>{$t('任一')}</button>
           </div>
-          <Mono dim style="font-size:11px;">of the conditions:</Mono>
+          <Mono dim style="font-size:11px;">{$t('條件的素材')}</Mono>
         </div>
       </div>
 
@@ -137,22 +145,22 @@
           {@const meta = fieldMeta(c.field)}
           <div class="clause">
             <select class="ak-input sel cfield" bind:value={c.field} on:change={() => onFieldChange(i)}>
-              {#each FIELDS as f}<option value={f.key}>{$t(f.label)}</option>{/each}
+              {#each FIELDS as f}<option value={f.key}>{fieldLabel[f.key]}</option>{/each}
             </select>
 
             {#if meta.ops.length > 1}
               <select class="ak-input sel cop" bind:value={c.op}>
-                {#each meta.ops as op}<option value={op}>{OP_LABEL[op]}</option>{/each}
+                {#each meta.ops as op}<option value={op}>{opLabel[op]}</option>{/each}
               </select>
             {:else}
-              <span class="cop static">{OP_LABEL[meta.ops[0]]}</span>
+              <span class="cop static">{opLabel[meta.ops[0]]}</span>
             {/if}
 
             {#if meta.kind === 'range'}
               <span class="rangewrap">
-                <input class="ak-input num" type="number" placeholder="min" bind:value={c.vmin} />
+                <input class="ak-input num" type="number" placeholder={$t('最小')} bind:value={c.vmin} />
                 <Mono dim style="font-size:11px;">—</Mono>
-                <input class="ak-input num" type="number" placeholder="max" bind:value={c.vmax} />
+                <input class="ak-input num" type="number" placeholder={$t('最大')} bind:value={c.vmax} />
               </span>
             {:else if meta.kind === 'daterange'}
               <span class="rangewrap">
@@ -163,7 +171,7 @@
             {:else if meta.kind === 'enum'}
               <select class="ak-input sel cvalue" bind:value={c.value}>
                 <option value="" disabled selected>{$t('選擇…')}</option>
-                {#each meta.options as o}<option value={o}>{o}</option>{/each}
+                {#each meta.options as o}<option value={o}>{optLabel[o]}</option>{/each}
               </select>
             {:else}
               <input class="ak-input cvalue" placeholder={$t('值…')} bind:value={c.value}
@@ -183,7 +191,7 @@
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">{$t('{n} 筆符合', { n: total })} · {elapsedMs}ms</Mono>
         {:else if state === 'error'}
-          <Mono style="font-size:10.5px;color:var(--ink);">⚠ ERROR: {err}</Mono>
+          <Mono style="font-size:10.5px;color:var(--ink);">⚠ {$t('查詢失敗：{msg}', { msg: err })}</Mono>
         {:else if err}
           <Mono dim style="font-size:10.5px;">{err}</Mono>
         {/if}
@@ -197,10 +205,8 @@
       {:else if results.length}
         <section class="rgroup">
           <div class="ghead">
-            <Mono dim style="font-size:10px;letter-spacing:0.1em;">RESULTS</Mono>
-            <Mono dim style="font-size:10.5px;">{results.length} of {total}</Mono>
-            <div class="grow"></div>
-            <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● LIVE</Mono>
+            <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('結果')}</Mono>
+            <Mono dim style="font-size:10.5px;">{$t('{n} / {total} 支', { n: results.length, total })}</Mono>
           </div>
           <div class="rows">
             {#each results as r, i (r.id)}
@@ -219,7 +225,7 @@
                     <div class="rtags">{#each r.tags as t}<span class="rtag">{t}</span>{/each}</div>
                   </div>
                 </div>
-                {#if r.rating}<div class="rrating"><Mono dim style="font-size:9px;letter-spacing:0.08em;text-transform:uppercase;">{r.rating}</Mono></div>{/if}
+                {#if r.rating}<div class="rrating"><Mono dim style="font-size:9px;letter-spacing:0.08em;text-transform:uppercase;">{optLabel[r.rating] || r.rating}</Mono></div>{/if}
                 <div class="raction"><span class="ak-btn openbtn">{$t('開啟 →')}</span></div>
               </a>
             {/each}
@@ -232,7 +238,6 @@
 
 <style>
   .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
-  .grow { flex: 1; }
   .main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .builder { padding: 22px clamp(16px, 4vw, 64px) 16px; border-bottom: 1px solid var(--rule); }
   .matchrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

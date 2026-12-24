@@ -28,7 +28,6 @@ export default {
   '檔案總管': 'File Explorer',
   '檔案管理員': 'the file manager',
   '匯出': 'Export',
-  '轉存': 'Offload',
   '加入': 'Add',
 
   // ingest
@@ -85,8 +84,6 @@ export default {
   '來源路徑不存在（卡片要插著才能補拷）': 'The source path does not exist (the card must be inserted to re-copy)',
   '目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}': 'The destination cannot be the source or a folder inside it (that would not make a second copy): {path}',
   '至少需要一個目的地 (dst)': 'At least one destination (dst) is required',
-  '此來源的轉存正在進行中，請稍候': 'An offload from this source is already in progress. Please wait',
-  '找不到這張卡的轉存紀錄 — 請先跑一次 offload': 'No offload record for this card — run an offload first',
   '無法讀取來源：{error}': 'Cannot read the source: {error}',
 
   // bins / projects / sample
@@ -131,4 +128,8 @@ export default {
   '廢鏡 · 待汰': 'Rejects',
   'A-roll · 主軸': 'A-roll',
   'B-roll · 輔助': 'B-roll',
+
+  // ── offload refusals ──
+  '這個來源正在收卡，請稍候': 'An offload from this source is already in progress. Please wait',
+  '找不到這張卡的收卡紀錄 — 請先收一次卡': 'No offload record for this card — run an offload first',
 }

@@ -44,10 +44,10 @@ test('health codes read as words, unknown codes pass through', () => {
   assert.equal(healthLabel('weird_new_code'), 'weird_new_code')
 })
 
-test('registering a plain folder says it is not a library and points at INGEST', () => {
+test('registering a plain folder says it is not a library and points at the import button', () => {
   const m = addedMessage('nas', 'db_missing')
   assert.match(m, /\.arkiv\//)
-  assert.match(m, /INGEST/)
+  assert.match(m, /「＋ 匯入」/)
   assert.equal(addedMessage('nas', 'ok'), '已登記 nas')
 })
 
