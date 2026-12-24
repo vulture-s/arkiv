@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 import { get } from 'svelte/store'
 
 import { presetName } from '../src/lib/whisperPresets.js'
-import { translate } from '../src/lib/i18n.js'
+import { translate, loadLocale } from '../src/lib/i18n.js'
+
+await loadLocale('en')
 
 const config = readFileSync(new URL('../../config.py', import.meta.url), 'utf8')
 const block = config.slice(config.indexOf('WHISPER_GUARD_LAYERS = {'))
