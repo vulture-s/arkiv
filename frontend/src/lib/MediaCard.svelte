@@ -5,6 +5,8 @@
   import Rating from './Rating.svelte'
   import Mono from './Mono.svelte'
   import CornerTick from './CornerTick.svelte'
+  import { markWords } from './excerpt.js'
+  import { fmtMatchTime } from './matchTime.js'
   import { prepare, startDragOut } from './dragOut.js'
   import { pushToast } from './toast.js'
   import { t } from './i18n.js'
@@ -20,10 +22,12 @@
   // True while anything in the grid is picked: every box shows, so adding the
   // next clip stays one click away. Otherwise a box appears only on hover.
   export let picking = false
-  // Small-card density: drop the shoot date so name + rating + size still fit.
+  // Small-card density: no sentence, no shoot date, so name + rating + size still fit.
   export let compact = false
   // 12.6: desktop-only native drag of the original file into Resolve / Finder.
   export let dragOut = false
+  // Action that fetches the matching sentence of a search result (matchLines.js).
+  export let watch = () => {}
   const dispatch = createEventDispatcher()
   let imgFailed = false
   let imgEl
@@ -43,7 +47,8 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="card" class:selected class:hover class:picking draggable={dragOut ? "true" : undefined} title={dragOut ? $t('可拖到剪輯軟體或 Finder') : undefined}
-  on:click on:mouseenter on:mouseenter={onEnter} on:mouseleave on:dragstart={onDragStart}>
+  on:click on:mouseenter on:mouseenter={onEnter} on:mouseleave on:dragstart={onDragStart}
+  use:watch={m.pending ? m.id : null}>
   <div class="thumbarea">
     {#if thumbUrl && !imgFailed}
       <img class="thumbimg" bind:this={imgEl} src={thumbUrl} alt={m.name} loading="lazy" draggable="false" on:error={() => (imgFailed = true)} />
@@ -66,6 +71,11 @@
   {/if}
   <div class="meta">
     <div class="name" class:ng={m.rating === 'ng'}>{m.name}</div>
+    <!-- What the clip shows, or for a search result the sentence that matched. A clip
+         that has not been analysed has no line: nothing stands in for it. -->
+    {#if m.line && !compact}
+      <div class="line" title={m.line}>{#if m.at != null}<span class="at">▶ {fmtMatchTime(m.at)}</span>{/if}{#each markWords(m.line, m.words) as p}{#if p.hit}<b>{p.text}</b>{:else}{p.text}{/if}{/each}</div>
+    {/if}
     <div class="row">
       <!-- Unrated is the default state (most of a fresh library): a "—" chip on
            every card was noise, so only a real rating draws a mark. -->
@@ -81,7 +91,8 @@
 </div>
 
 <style>
-  .card { background: var(--bg); position: relative; cursor: pointer; }
+  /* Cards of one row are equally high; the last line sits at the bottom of each. */
+  .card { background: var(--bg); position: relative; cursor: pointer; display: flex; flex-direction: column; }
   /* The frame is an overlay sitting ON the 1px grid gutter (inset -1px), not an inset
      shadow: the thumbnail paints over an inset shadow, so it only showed round the meta
      row, and there it ran beside the gutter rule as two parallel lines. The corner ticks
@@ -93,7 +104,7 @@
     border: 1px solid var(--invert);
   }
   .card.hover:not(.selected) { outline: 1px solid var(--rule-hi); outline-offset: -1px; }
-  .thumbarea { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
+  .thumbarea { position: relative; width: 100%; aspect-ratio: 16 / 9; flex-shrink: 0; background: var(--surface-2); overflow: hidden; }
   .thumbimg { width: 100%; height: 100%; object-fit: cover; display: block; }
   .dur {
     position: absolute; bottom: 6px; right: 6px;
@@ -110,12 +121,18 @@
   .pick { opacity: 0; transition: opacity 80ms linear; }
   .card:hover .pick, .card.picking .pick, .pick.on { opacity: 1; }
   .pick.on { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); font-weight: 700; }
-  .meta { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .meta { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .name {
     font-family: var(--ak-mono); font-size: 11.5px; color: var(--ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .name.ng { text-decoration: line-through; opacity: 0.5; }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .line {
+    font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  }
+  .line b { color: var(--ink); font-weight: 600; }
+  .at { font-family: var(--ak-mono); font-size: 10.5px; color: var(--ink); margin-right: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
   .tail { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 </style>

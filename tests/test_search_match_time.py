@@ -125,6 +125,7 @@ def test_search_results_carry_match_start(fastapi_client, monkeypatch):
     for hit in (a, b, c):
         assert by_id[hit]["match_start_s"] == 9.5
         assert "循軌力的調整" in by_id[hit]["excerpt"]
+        assert by_id[hit]["match_words"] == ["循軌力"]
     assert by_id[c]["match_type"] == "text"
     assert "match_start_s" not in by_id[d]            # no segments: unknown, not 0
     assert by_id[d]["excerpt"] == "循軌力 only text"
@@ -142,6 +143,7 @@ def test_a_passage_found_by_meaning_starts_where_it_starts(fastapi_client, monke
         return fastapi_client.get("/api/media", params={"q": q}).json()["items"][0]
     by_meaning = first("怎麼校正唱臂")
     assert by_meaning["match_start_s"] == 4.0 and by_meaning["excerpt"].startswith("首先是唱頭的挑選")
+    assert "match_words" not in by_meaning              # nobody says the query there
     # said inside that passage, later than its first words: go to the words
     assert first("防滑力")["match_start_s"] == 15.0
     # said only before it: still what was asked for

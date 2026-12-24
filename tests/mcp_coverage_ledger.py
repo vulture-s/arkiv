@@ -91,6 +91,7 @@ NOT_EXPOSED = {
     "GET /api/bins": ("gap", "user bins"),
     "GET /api/bins/{bin_id}": ("gap", "one bin's items"),
     "GET /api/media/facets/shoot-date": ("gap", "browse by shoot day"),
+    "GET /api/media/match-lines": ("gap", "which sentence of a clip a search matched, and when; get_scenes lists them all"),
     "GET /api/media/{media_id}/chapters": ("gap", "chapter markers from scene frames"),
     "GET /api/identities/names": ("gap", "annotated person names + clip counts (autocomplete); `who:` in search_media covers lookup by name"),
     "GET /api/media/{media_id}/transcripts": ("gap", "archived transcript languages; get_transcript returns only the active one"),

@@ -1,4 +1,5 @@
-<!-- Right inspector panel: header · preview · metadata · waveform · transcript · rate. -->
+<!-- Right inspector panel: header · preview · what the AI saw · rate and export ·
+     tabs (info, transcript, scenes). -->
 <script>
   import Eyebrow from './Eyebrow.svelte'
   import Mono from './Mono.svelte'
@@ -7,7 +8,8 @@
   import { diagnosePlaybackFailure, playbackFailureMessage, proxyButtonLabel } from './streamDiag.js'
   import { onDestroy } from 'svelte'
   import { createInOutWriter } from './inoutWriter.js'
-  import { pendingSeek } from './matchTime.js'
+  import { pendingSeek, untouched, fmtMatchTime } from './matchTime.js'
+  import { linesNear, lineAt } from './seen.js'
   import { parseCube, webgl2Available, createLutRenderer } from './lutGL.js'
   import { selectionToFrom, validateCorrection } from './transcriptCorrect.js'
   import { identityRange, suggestNames, formatIdentityRange, nameKeyStep } from './identities.js'
@@ -369,20 +371,28 @@
   function onLoadedMeta() {
     if (playerEl && playerEl.duration) mediaDuration = playerEl.duration
     if (frameExact) { curFrame = 0; trackFrame() }
+    loadedId = media && media.id
+    placedAt = 0
     applyStartAt()
   }
-  // Deep-link from a search hit: {id, t} — open the clip at the matched second.
-  // Seeks only (no autoplay), once per link, and only for that clip.
+  // Open the clip at the second a search found: {id, t}. Seeks only (no autoplay),
+  // once per match, and only for that clip. `soft` = the match of a row in the grid,
+  // which can change while the clip is on screen (another search, or the sentence
+  // arriving late): then only a player nobody has touched is moved.
   export let startAt = null
   let startApplied = null
+  let loadedId = null // the clip in the player; `media` is ahead of it while one loads
+  let placedAt = 0 // where this code last put the player
   function applyStartAt() {
-    const s = pendingSeek(startAt, media && media.id, startApplied)
+    const s = pendingSeek(startAt, loadedId, startApplied)
     if (!s || !playerEl || !playerEl.duration) return
-    playerEl.currentTime = Math.min(s.t, playerEl.duration)
     startApplied = s.key
+    if (startAt.soft && !untouched(playerEl, placedAt)) return
+    placedAt = Math.min(s.t, playerEl.duration)
+    playerEl.currentTime = placedAt
   }
-  // the clip may already be loaded when the link arrives (same clip re-opened)
-  $: if (startAt && media) applyStartAt()
+  // the clip may already be loaded when the match arrives
+  $: if (startAt && loadedId != null) applyStartAt()
   const _tc = (s) => {
     if (s == null) return '—'
     s = Math.max(0, Math.round(s))
@@ -406,11 +416,24 @@
   // anything but noise, and the count is shown alone. A count is honest at any
   // length; a percentage needs a denominator.
   export let particleStat = null
-  export let frameDescriptions = null // string[]; when set, render a Vision block
-  // Richer per-frame vision metadata for the scene timeline. When set, supersedes
-  // frameDescriptions. [{tc?, description, content_type, atmosphere, energy,
-  // edit_position, edit_reason, focus_score}]. null → mock screens unchanged.
+  // What the vision model saw, one entry per sampled frame (seen.js sceneRows):
+  // [{t, description, content_type, atmosphere, energy, edit_position, edit_reason,
+  // focus_score}]. null → not loaded yet, and mock screens unchanged.
   export let frameScenes = null
+  // Its sentences also stand right under the player: the first few, or the ones around
+  // the second a search found, and all of them on request.
+  const SEEN_SHORT = 3
+  let seenAll = false
+  $: seenLines = (frameScenes || []).filter((s) => s.description)
+  $: seenAtMatch = startAt && media && startAt.id === media.id ? startAt.t : null
+  $: seenShown = seenAll ? seenLines : linesNear(seenLines, seenAtMatch, SEEN_SHORT)
+  $: canSeek = useVideo || useAudio
+  $: seenNow = canSeek ? seenLines[lineAt(seenLines, playProgress * mediaDuration)] : null
+  // The next clip's sentences arrive a moment after the clip. Until then the block keeps
+  // its height, so the rating buttons below it do not jump up and down on every click.
+  let seenHeight = 0
+  let seenKept = 0
+  $: if (seenLines.length && seenHeight && !seenAll) seenKept = seenHeight
   export let onRate = null // (uiRating) => void; when set, rate buttons are live
   // Persisted IN/OUT trim points (seconds) for THIS clip, from the backend detail.
   // The inspector hydrates its marks from these on clip-open so a range survives a
@@ -617,7 +640,11 @@
     inSec = null
     outSec = null
     mediaDuration = 0
+    playProgress = 0
     curFrame = 0
+    loadedId = null
+    startApplied = null
+    seenAll = false
     // The <video> element is reused across clips (same bind), so a live rVFC
     // callback from the previous clip must be cancelled; onLoadedMeta re-arms it.
     if (playerEl && playerEl.cancelVideoFrameCallback && rvfcId) {
@@ -812,6 +839,16 @@
   let _corrMid = null
   $: if ((media && media.id) !== _corrMid) { _corrMid = media && media.id; corr = null }
   $: if (!onCorrect) corr = null
+  // Shoot data nobody read (the file has none, or the tool that reads it is missing) is
+  // named in one sentence instead of a row of dashes each. Sound has no camera, and a
+  // still has no timecode.
+  $: exposure = media ? [media.iso && `ISO ${media.iso}`, media.ap, media.fl].filter(Boolean).join(' · ') : ''
+  $: unread = !media ? [] : [
+    [media.kind !== 'audio' && !media.cam, $t('機身')],
+    [media.kind !== 'audio' && !media.lens, $t('鏡頭')],
+    [media.kind !== 'audio' && !exposure, $t('曝光')],
+    [media.kind !== 'image' && !media.tc, $t('時間碼')],
+  ].filter(([missing]) => missing).map(([, name]) => name.toLowerCase())
   // Inspector tabs (below Rate). Kept across selections on purpose: someone
   // reviewing transcripts clip after clip shouldn't be bounced back to 資訊.
   const INSP_TABS = [['info', '資訊'], ['av', '逐字稿'], ['scenes', '場景']] // i18n-ignore: labels go through $t() where rendered
@@ -823,7 +860,7 @@
 <aside class="inspector" on:scroll={() => { if (corr && corr.stage !== 'form') corr = null }}>
   <div class="header">
     <Eyebrow style="margin-bottom:8px;">
-      {$t('檢視')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : `${media.fps}p · ${media.res}`}
+      {$t('檢視')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : [media.fps && `${media.fps}p`, media.res].filter(Boolean).join(' · ') || $t('影片')}
     </Eyebrow>
     <div class="fname">{media.name}</div>
     <Mono dim style="font-size:10.5px;margin-top:4px;letter-spacing:0.04em;">
@@ -905,8 +942,30 @@
     {/if}
   </div>
 
-  <!-- Rate + export sit right under the preview: rating is the call made while
-       watching, export the next step — neither belongs past transcript/vision. -->
+  {#if seenLines.length || (!frameScenes && media.seen)}
+    <div class="block seen" bind:offsetHeight={seenHeight} style:min-height={frameScenes ? null : `${seenKept}px`}>
+      <div class="blockhead">
+        <Eyebrow>{$t('AI 看到的')}</Eyebrow>
+        <span class="caveat">{$t('機器判讀，可能有誤')}</span>
+      </div>
+      <div class="lines">
+        {#each seenShown as s}
+          <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+          <div class="line" class:seekable={canSeek && s.t != null} class:now={s === seenNow}
+            on:click={() => canSeek && s.t != null && !hasSelection() && seekTo(s.t)}>
+            {#if s.t != null && media.kind !== 'image'}<span class="linetime">{fmtMatchTime(s.t)}</span>{/if}
+            <span class="ttext">{s.description}</span>
+          </div>
+        {/each}
+      </div>
+      {#if seenLines.length > SEEN_SHORT}
+        <button class="moreexp" aria-expanded={seenAll} on:click={() => (seenAll = !seenAll)}>{seenAll ? $t('收起 ▴') : $t('全部 {n} 句 ▾', { n: seenLines.length })}</button>
+      {/if}
+    </div>
+  {/if}
+
+  <!-- Rate + export come next: rating is the call made while watching, export the
+       next step — neither belongs past the tabs below. -->
   <div class="block rate">
     <Eyebrow>{$t('評分')}</Eyebrow>
     <div class="ratebtns">
@@ -920,6 +979,7 @@
         >{label}</button>
       {/each}
     </div>
+    <Eyebrow style="margin-top:16px;">{$t('匯出')}</Eyebrow>
     <!-- primary exports = footage→edit handoff (Resolve). Per the scope spec,
          finished-product-adjacent formats (Remotion / YouTube chapters) are NOT
          here — they're demoted to the ancillary "更多" group below. -->
@@ -940,18 +1000,19 @@
         {/each}
       {/if}
     </div>
-    {#if onChapters || onRemotion}
-      <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-      <span class="moreexp" on:click={() => (showMore = !showMore)}>{showMore ? $t('更多匯出 ▴') : $t('更多匯出 ▾')}</span>
-      {#if showMore}
-        <div class="exports sub">
-          {#if onChapters}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'chapters'} on:click={() => onChapters('youtube')} title={$t('YouTube 章節（貼在影片說明欄的時間碼文字）')}>{$t('YT 章節')}</button>{/if}
-          {#if onRemotion}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'remotion'} on:click={() => onRemotion(trimArgs)} title={$t('Remotion 字幕資料（給用 Remotion 做影片的人）')}>Remotion{trimArgs ? ' ✂' : ''}{exportBusy === 'remotion' ? ' …' : ''}</button>{/if}
-        </div>
+    <div class="exprow">
+      {#if onChapters || onRemotion}
+        <button class="moreexp" aria-expanded={showMore} on:click={() => (showMore = !showMore)}>{showMore ? $t('更多匯出 ▴') : $t('更多匯出 ▾')}</button>
       {/if}
-    {/if}
-    {#if onReveal}
-      <button class="ak-btn reveal" on:click={onReveal} title={$t('在 Finder / 檔案總管中顯示原始檔')}>{$t('⊙ 在 Finder 顯示')}</button>
+      {#if onReveal}
+        <button class="ak-btn reveal" on:click={onReveal} title={$t('在 Finder / 檔案總管中顯示原始檔')}>{$t('⊙ 在 Finder 顯示')}</button>
+      {/if}
+    </div>
+    {#if (onChapters || onRemotion) && showMore}
+      <div class="exports sub">
+        {#if onChapters}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'chapters'} on:click={() => onChapters('youtube')} title={$t('YouTube 章節（貼在影片說明欄的時間碼文字）')}>{$t('YT 章節')}</button>{/if}
+        {#if onRemotion}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'remotion'} on:click={() => onRemotion(trimArgs)} title={$t('Remotion 字幕資料（給用 Remotion 做影片的人）')}>Remotion{trimArgs ? ' ✂' : ''}{exportBusy === 'remotion' ? ' …' : ''}</button>{/if}
+      </div>
     {/if}
   </div>
 
@@ -969,10 +1030,10 @@
   <div class="block">
     <Eyebrow style="margin-bottom:8px;">{$t('檔案資訊')}</Eyebrow>
     <div class="metagrid">
-      <Mono dim>{$t('機身')}</Mono><Mono>{media.cam}</Mono>
-      <Mono dim>{$t('鏡頭')}</Mono><Mono>{media.lens}</Mono>
-      <Mono dim>ISO</Mono><Mono>{media.iso} · {media.ap} · {media.fl}</Mono>
-      <Mono dim>TC</Mono><Mono>{media.tc}</Mono>
+      {#if media.cam}<Mono dim>{$t('機身')}</Mono><Mono>{media.cam}</Mono>{/if}
+      {#if media.lens}<Mono dim>{$t('鏡頭')}</Mono><Mono>{media.lens}</Mono>{/if}
+      {#if exposure}<Mono dim>{$t('曝光')}</Mono><Mono>{exposure}</Mono>{/if}
+      {#if media.tc}<Mono dim>TC</Mono><Mono>{media.tc}</Mono>{/if}
       <Mono dim>{$t('大小')}</Mono><Mono>{media.size} · {media.dur}</Mono>
       {#if onSetColorProfile && media.kind !== 'audio'}
         <Mono dim>{$t('色彩')}</Mono>
@@ -999,6 +1060,7 @@
         {#if cpMsg || lutErr}<span></span><Mono style="font-size:10px;color:var(--danger);">{cpMsg || lutErr}</Mono>{/if}
       {/if}
     </div>
+    {#if unread.length}<div class="unread">{$t('檔案裡沒有讀到{list}。', { list: unread.join($t('、')) })}</div>{/if}
   </div>
 
   {#if tags || hasCanon}
@@ -1184,7 +1246,7 @@
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
           <div class="line" class:seekable={typeof t === 'number' && (useVideo || useAudio)}
             on:click={() => (typeof t === 'number') && !hasSelection() && seekTo(t)}>
-            <Mono dim style="font-size:10.5px;flex:0 0 36px;">{tc}</Mono>
+            <span class="linetime">{tc}</span>
             <span class="ttext" class:hl data-seg={i}>{text}</span>
           </div>
         {/each}
@@ -1232,9 +1294,11 @@
       </div>
       <div class="scenes">
         {#each frameScenes as sc, i}
-          <div class="scene">
+          <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+          <div class="scene" class:seekable={canSeek && sc.t != null}
+            on:click={() => canSeek && sc.t != null && !hasSelection() && seekTo(sc.t)}>
             <div class="scenetime">
-              <Mono dim style="font-size:10px;">{sc.tc || `f${i + 1}`}</Mono>
+              <Mono dim style="font-size:10px;">{sc.t != null ? fmtMatchTime(sc.t) : `f${i + 1}`}</Mono>
               <span class="dot" class:hi={(sc.focus_score ?? 0) >= 4} class:lo={(sc.focus_score ?? 3) <= 2} title={$t('清晰度 {score}', { score: sc.focus_score ?? '—' })}></span>
             </div>
             <div class="scenebody">
@@ -1247,21 +1311,6 @@
               {#if sc.description}<div class="scenedesc">{sc.description}</div>{/if}
               {#if sc.edit_reason}<div class="scenereason">▸ {sc.edit_reason}</div>{/if}
             </div>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {:else if frameDescriptions}
-    <div class="block">
-      <div class="blockhead">
-        <Eyebrow>{$t('畫面描述')}</Eyebrow>
-        <Mono dim style="font-size:9.5px;">{$t('{n} 格', { n: frameDescriptions.length })}</Mono>
-      </div>
-      <div class="lines">
-        {#each frameDescriptions as desc, i}
-          <div class="line">
-            <Mono dim style="font-size:10.5px;flex:0 0 36px;">f{i + 1}</Mono>
-            <span class="ttext">{desc}</span>
           </div>
         {/each}
       </div>
@@ -1359,11 +1408,12 @@
     overflow: hidden; flex-shrink: 0; background: var(--surface-2);
     border-bottom: 1px solid var(--rule);
   }
-  .reveal { font-size: 11px; padding: 4px 10px; margin-top: 8px; width: 100%; }
+  .exprow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  .reveal { font-size: 11px; padding: 4px 10px; margin-left: auto; }
   .del { font-size: 11px; padding: 4px 10px; width: 100%; color: var(--danger); border-color: var(--danger); }
   .del:hover { background: var(--danger); color: var(--danger-ink); }
   /* ancillary export disclosure (成品輔助) — visually secondary to the primary row */
-  .moreexp { display: inline-block; margin-top: 8px; font-size: 10.5px; color: var(--quiet); cursor: pointer; }
+  .moreexp { appearance: none; background: none; border: none; padding: 4px 0; font: inherit; font-size: 10.5px; color: var(--quiet); cursor: pointer; }
   .moreexp:hover { color: var(--ink); }
   .exports.sub { margin-top: 6px; }
   .exp.ghost { font-size: 10.5px; color: var(--quiet); border-style: dashed; }
@@ -1436,6 +1486,12 @@
   .langset:hover { color: var(--ink); }
   .lines { display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 1.5; padding-right: 4px; }
   .line { display: flex; gap: 10px; }
+  .linetime { flex: 0 0 auto; min-width: 36px; font-family: var(--ak-mono); font-size: 10.5px; line-height: 18px; color: var(--quiet); }
+  /* the sentence for the picture on screen */
+  .line.now .linetime { color: var(--ink); }
+  .seen { box-sizing: border-box; } /* its kept height is an offsetHeight */
+  .caveat { font-size: 10.5px; color: var(--quiet); }
+  .unread { margin-top: 8px; font-size: 11.5px; line-height: 1.5; color: var(--quiet); }
   .line.seekable { cursor: pointer; }
   .line.seekable:hover .ttext { color: var(--invert); }
   .ttext { color: var(--ink); }
@@ -1532,6 +1588,7 @@
   /* scene timeline */
   .scenes { display: flex; flex-direction: column; }
   .scene { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
+  .scene.seekable { cursor: pointer; }
   .scene:first-child { border-top: none; }
   .scenetime { flex: 0 0 40px; display: flex; align-items: center; gap: 5px; padding-top: 1px; }
   .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); flex: 0 0 auto; }

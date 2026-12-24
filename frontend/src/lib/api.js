@@ -332,6 +332,9 @@ export const offloadResolve = (body, opts) =>
 
 // /api/media?limit&offset&projects&tag&rating  → {items, total, search}
 export const getMedia = (params = {}, opts) => req(`/api/media${qs(params)}`, opts)
+// For results marked `match_pending`: which sentence of the clip is nearest to the
+// query → {items:[{id, excerpt, match_words?, match_start_s?, match_thumbnail_path?}]}
+export const matchLines = (q, ids, opts) => req(`/api/media/match-lines${qs({ q, ids })}`, opts)
 // /api/media/facets/shoot-date → {years:[{year,count}], unknown, total}
 // Grouped on the EXIF/sidecar shoot date, not the ingest date — see #291.
 export const getShootDateFacets = (opts) => req('/api/media/facets/shoot-date', opts)

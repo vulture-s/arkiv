@@ -12,14 +12,24 @@ export function cleanExcerpt(excerpt, filename) {
   return rest === name ? '' : rest
 }
 
-// The text split around the first place the query occurs, for the highlight:
-// { b: before, m: the match, a: after }. Upper and lower case count as the same
-// ("robot" also marks "ROBOT"), and m keeps the spelling of the text. A clip that
-// was found by meaning has no match: m is empty and nothing gets marked.
-export function splitHit(text, query) {
+// The text cut into pieces for the highlight, [{ text, hit }]: `hit` wherever one of
+// the words occurs. Upper and lower case count as the same ("robot" also marks
+// "ROBOT") and the pieces keep the spelling of the text. The server compares Chinese
+// by pairs of characters, so words overlap: 「寫東」 and 「東西」 give one piece 「寫東西」.
+export function markWords(text, words) {
   const s = String(text || '')
-  const q = String(query || '').trim()
-  const hit = q ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').exec(s) : null
-  if (!hit) return { b: s, m: '', a: '' }
-  return { b: s.slice(0, hit.index), m: hit[0], a: s.slice(hit.index + hit[0].length) }
+  const on = new Array(s.length).fill(false)
+  for (const word of words || []) {
+    const w = String(word || '').trim()
+    if (!w) continue
+    const every = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+    for (const m of s.matchAll(every)) on.fill(true, m.index, m.index + m[0].length)
+  }
+  const pieces = []
+  for (let from = 0, i = 1; i <= s.length; i++) {
+    if (i < s.length && on[i] === on[from]) continue
+    pieces.push({ text: s.slice(from, i), hit: on[from] })
+    from = i
+  }
+  return pieces
 }

@@ -17,7 +17,8 @@
   import { pushToast } from '../lib/toast.js'
   import { resolvedTheme } from '../lib/prefs.js'
   import { resultHref, fmtMatchTime } from '../lib/matchTime.js'
-  import { cleanExcerpt, splitHit } from '../lib/excerpt.js'
+  import { markWords } from '../lib/excerpt.js'
+  import { createLineAsker, withMatch } from '../lib/matchLines.js'
   import { t } from '../lib/i18n.js'
 
   $: theme = $resolvedTheme
@@ -140,25 +141,31 @@
   // rows. Each run captures its seq and bails on assignment if superseded.
   let _searchSeq = 0
 
+  // Rows found by meaning get their sentence and second when they come near the view.
+  const asker = createLineAsker(api.matchLines, (found) => {
+    const byId = new Map(found.map((it) => [it.id, it]))
+    groups = groups.map((g) => (g.openable
+      ? { ...g, items: g.items.map((r) => (byId.has(r.id) ? withMatch(r, byId.get(r.id)) : r)) }
+      : g))
+  }, '.results')
+
   async function runCurrent(q, mySeq, append = false) {
     const params = { q, limit: PAGE, offset: append ? offset : 0 }
     if (mediaType !== 'all') params.media_type = mediaType
     const r = await api.getMedia(params)
     if (mySeq !== _searchSeq) return  // superseded by a newer search
     const page = r.items || []
-    const items = page.map((it) => ({
+    const items = page.map((it) => withMatch({
       id: it.id,
       name: it.filename || `#${it.id}`,
       dur: fmtDur(it.duration_s),
       score: typeof it.score === 'number' ? it.score : null,
       matchType: it.match_type || null, // 'semantic' | 'text' — Direction 2 visibility
-      // where in the clip the hit is (transcript hits only); null → open at 0 as before
-      matchStart: typeof it.match_start_s === 'number' ? it.match_start_s : null,
-      excerpt: cleanExcerpt(it.excerpt || it.transcript, it.filename),
       lang: it.lang || '',
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
       tags: (it.tags || []).map((t) => t.name).slice(0, 4),
-    }))
+    }, it))
+    if (!append) asker.reset(q) // the old rows stay on screen, with the old query, until here
     total = r.total ?? (offset + items.length)
     if (append) offset += items.length
     else offset = items.length
@@ -188,18 +195,18 @@
     // The "no matching projects" preflight error means an empty registry — surface
     // it as guidance, not as a per-project failure row.
     fedErrors = (r.errors || []).filter((e) => e.stage !== 'preflight' || e.project_name)
-    const incoming = (r.items || []).map((it) => ({
+    // Another project's database does not say which words matched: mark the query itself.
+    const incoming = (r.items || []).map((it) => withMatch({
       id: it.media_id,
       name: it.filename || `#${it.media_id}`,
       dur: fmtDur(it.duration_s),
       score: typeof it.score === 'number' ? it.score : null,
       matchType: it.match_type || null,
       project_name: it.project_name || $t('（未命名專案）'),
-      excerpt: cleanExcerpt(it.excerpt, it.filename),
       lang: it.lang || '',
       thumb: null, // cross-project: this server can't serve another project's thumbs
       tags: [],
-    }))
+    }, { ...it, match_words: [q] }))
     let byProject
     if (append && groups.length) {
       byProject = new Map(groups.map((g) => [g.name, g]))
@@ -305,7 +312,7 @@
   <div class="main">
     <div class="hero">
       <Eyebrow style="margin-bottom:10px;">
-        {$t('搜尋')} · {$t('語意 + 關鍵字（{scope}）', { scope: crossProject ? $t('全部專案') : $t('目前專案') })}
+        {$t('搜尋')} · {$t('畫面、對白、標籤')}
       </Eyebrow>
       <div class="queryrow">
         <Mono dim style="font-size:26px;font-weight:400;">⌕</Mono>
@@ -325,7 +332,7 @@
             title={crossProject ? $t('跨專案搜尋不支援媒體類型過濾') : ''}
             on:click={() => setType(f.key)}
           >
-            {f.label}{#if counts[f.key] != null}{' · '}{counts[f.key]}{/if}
+            {f.label}{#if counts[f.key] != null}{' '}{counts[f.key]}{/if}
           </button>
         {/each}
         <div class="fvrule"></div>
@@ -333,16 +340,16 @@
           class="facet" class:active={!crossProject}
           title={$t('只搜尋目前開啟的專案')}
           on:click={() => setCrossProject(false)}
-        >{$t('只搜目前專案')}</button>
+        >{$t('此庫')}</button>
         <button
           class="facet" class:active={crossProject}
           title={$t('一次搜尋所有登記過的專案（在設定新增）')}
           on:click={() => setCrossProject(true)}
-        >{$t('全部專案')}{#if projectCount}{' · '}{projectCount}{/if}</button>
+        >{$t('全部專案')}{#if projectCount}{' '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">
-            {$t('{n} 筆符合', { n: total })} · {elapsedMs}ms
+            {$t('{n} 筆符合', { n: total })} · {$t('{n} 秒', { n: Math.max(0.1, elapsedMs / 1000).toFixed(1) })}
             {#if crossProject}{$t('· {ok}/{n} 專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{/if}
           </Mono>
         {:else if state === 'loading'}
@@ -394,22 +401,20 @@
             <div class="ghead">
               <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('所屬專案')}</Mono>
               <div class="ak-display gproj">{g.name}</div>
-              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live}{' / '}{g.count}{/if}</Mono>
+              <Mono dim style="font-size:10.5px;">{$t('{n} 支', { n: g.count })}</Mono>
               <div class="grow"></div>
-              {#if g.live}
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● {$t('目前專案')}</Mono>
-              {:else}
+              {#if !g.live}
                 <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('結果在其他專案的資料庫 · 唯讀，無法在此開啟/播放')}>{$t('唯讀 · 跨庫')}</Mono>
               {/if}
             </div>
 
             <div class="rows">
               {#each g.items as r, i (g.name + ':' + r.id)}
-                {@const p = splitHit(r.excerpt, query)}
                 <svelte:element
                   this={g.openable ? 'a' : 'div'}
                   class="rrow" class:first={i === 0} class:readonly={!g.openable}
-                  href={g.openable ? resultHref(r.id, r.matchStart) : undefined}
+                  href={g.openable ? resultHref(r.id, r.at) : undefined}
+                  use:asker.watch={r.pending ? r.id : null}
                 >
                   <div class="rthumb">
                     {#if r.thumb}
@@ -428,21 +433,21 @@
                   </div>
                   <div class="rcontent">
                     <div class="rtop">
-                      <Mono style="font-size:11.5px;font-weight:500;color:var(--ink);">{r.name}</Mono>
+                      <span class="rname" title={r.name}>{r.name}</span>
                       <div class="rtags">
                         {#each r.tags as t}<span class="rtag">{t}</span>{/each}
                         {#if !g.openable && r.lang}<span class="rtag">{r.lang}</span>{/if}
                       </div>
                     </div>
-                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}{#if p.m}<span class="mark">{p.m}</span>{/if}{p.a}</div>{/if}
+                    {#if r.line}<div class="snippet" title={r.line}>{#if r.at != null}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.at)}</span>{/if}{#each markWords(r.line, r.words) as p}{#if p.hit}<span class="mark">{p.text}</span>{:else}{p.text}{/if}{/each}</div>{/if}
                   </div>
-                   <div class="rscore">
-                    {#if r.matchType}
-                      <Mono dim style="font-size:9px;display:block;letter-spacing:0.06em;{r.matchType === 'semantic' ? 'color:var(--ink-2);' : 'color:var(--cyan);'}">{r.matchType === 'semantic' ? $t('語意') : $t('關鍵字')}</Mono>
-                    {/if}
-                    {#if r.score != null}
-                      <Mono style="font-size:13px;font-weight:600;color:var(--ink);">{r.score.toFixed(2)}</Mono>
-                      <Mono dim style="font-size:9px;display:block;margin-top:1px;letter-spacing:0.08em;text-transform:uppercase;">{$t('分數')}</Mono>
+                  <!-- A clip that contains the words has no score: it is not "0.00 alike". -->
+                  <div class="rscore">
+                    {#if r.matchType === 'text'}
+                      <Mono dim style="font-size:9.5px;">{$t('關鍵字')}</Mono>
+                    {:else if r.score != null}
+                      <Mono style="font-size:13px;font-weight:600;color:var(--ink);display:block;">{r.score.toFixed(2)}</Mono>
+                      <Mono dim style="font-size:9.5px;">{$t('相近')}</Mono>
                     {/if}
                   </div>
                   <div class="raction">
@@ -497,12 +502,14 @@
   .rthumb { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
   .rthumbimg { width: 100%; height: 100%; object-fit: cover; display: block; }
   .rcontent { min-width: 0; }
-  .rtop { display: flex; align-items: baseline; gap: 8px; }
-  .rtags { display: flex; gap: 4px; }
-  .rtag { font-family: var(--ak-mono); font-size: 9px; padding: 1px 4px; border: 1px solid var(--rule); color: var(--quiet); line-height: 1.2; }
-  .mtime { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; color: var(--cyan); margin-right: 6px; }
+  .rtop { display: flex; align-items: center; gap: 8px; }
+  .rname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ak-mono); font-size: 11.5px; font-weight: 500; color: var(--ink); }
+  /* One line of whole tags: what does not fit wraps below the edge and is cut there. */
+  .rtags { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 4px; height: 15px; overflow: hidden; }
+  .rtag { font-family: var(--ak-mono); font-size: 9px; padding: 1px 4px; border: 1px solid var(--rule); color: var(--quiet); line-height: 11px; white-space: nowrap; }
+  .mtime { font-family: var(--ak-mono); font-size: 11px; color: var(--ink); margin-right: 8px; }
   .snippet { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mark { background: var(--invert); color: var(--invert-ink); padding: 0 2px; }
+  .mark { color: var(--ink); font-weight: 600; }
   .rscore { text-align: right; }
   .loadmorewrap { display: flex; justify-content: center; padding: 18px 0 8px; }
   .loadmorewrap .ak-btn { padding: 8px 18px; font-size: 12px; }

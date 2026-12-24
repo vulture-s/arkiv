@@ -183,7 +183,6 @@ export default {
   // routes/SearchLive.svelte
   "目前專案": "Current project",
   "（未命名專案）": "(untitled project)",
-  "語意 + 關鍵字（{scope}）": "semantic + keyword ({scope})",
   "用一句話描述你要的鏡頭… 試 生肉特寫 / 吧檯空景 / 切割": "Describe the shot you need… e.g. raw meat close-up / empty bar / cutting",
   "搜尋": "Search",
   "跨專案搜尋不支援媒體類型過濾": "Cross-project search does not support media type filters",
@@ -253,7 +252,6 @@ export default {
   '重新分析畫面': 'Retry vision',
 
   // ── search page ──
-  '只搜目前專案': 'Current only',
   '一次搜尋所有登記過的專案（在設定新增）': 'Search every registered project at once (add them in Settings)',
   '搜尋中…': 'Searching…',
   '所屬專案': 'Project',
@@ -399,4 +397,15 @@ export default {
 
   // ── import progress: the camera-motion step (off unless ARKIV_CAMERA_MOTION) ──
   '運鏡': 'Camera motion',
+
+  // ── what a clip shows: card, inspector, search page ──
+  'AI 看到的': 'What the AI saw',
+  '機器判讀，可能有誤': 'Machine reading, may be wrong',
+  '全部 {n} 句 ▾': 'All {n} sentences ▾',
+  '收起 ▴': 'Show less ▴',
+  '曝光': 'EXPOSURE',
+  '時間碼': 'timecode',
+  '畫面、對白、標籤': 'picture, speech, tags',
+  '相近': 'similarity',
+  '檔案裡沒有讀到{list}。': 'Not found in the file: {list}.',
 }

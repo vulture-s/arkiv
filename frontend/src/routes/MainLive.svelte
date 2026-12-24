@@ -31,7 +31,9 @@
   import { canDragOut } from '../lib/dragOut.js'
   import { createViewGen } from '../lib/viewGen.js'
   import { shotYearRows, mediaParams } from '../lib/shotYear.js'
-  import { parseStartParam } from '../lib/matchTime.js'
+  import { parseStartParam, fmtMatchTime } from '../lib/matchTime.js'
+  import { createLineAsker, withMatch } from '../lib/matchLines.js'
+  import { sceneRows } from '../lib/seen.js'
   import { createIdentityNamesLoader } from '../lib/identityNames.js'
   import { rateMany } from '../lib/bulkRating.js'
   import { t, apiText } from '../lib/i18n.js'
@@ -48,6 +50,12 @@
   // in flight left the sidebar highlighting the collection and the grid showing the
   // search. Each of them now carries a generation token across its awaits.
   const viewGen = createViewGen()
+  // Clips a search found by meaning get their matching sentence when they come near
+  // the view (see matchLines.js).
+  const asker = createLineAsker(api.matchLines, (found) => {
+    const byId = new Map(found.map((it) => [it.id, it]))
+    items = items.map((m) => (byId.has(m.id) ? withMatch(m, byId.get(m.id)) : m))
+  }, '.gridwrap')
   // Every path that REPLACES the grid (search, pool, collection, year, deep link,
   // reload) claims a new generation here — and drops the multi-selection with it
   // (in-browser filters are handled by the `visible` intersection further down).
@@ -57,6 +65,7 @@
   // does not come through here, so it keeps the selection.
   function beginView() {
     picked = []
+    asker.reset(query)
     return viewGen.begin()
   }
   // R5-20 (#37): the grid used to cap at 500 with no indicator — clips 501+ were
@@ -154,7 +163,7 @@
     const kind = IMG_EXTS.has(ext)
       ? 'image'
       : (it.has_audio && (it.width === 0 || !it.width) ? 'audio' : 'video');
-    return {
+    const card = {
       id: it.id,
       name: it.filename || `#${it.id}`,
       kind,
@@ -165,8 +174,10 @@
       // 一個沒人驗證過的日期。/api/media 一直有回這個欄位，只是沒人用。
       shot: it.shot_date || null,
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
+      line: it.description || '',
       _raw: it,
     };
+    return it.excerpt ? withMatch(card, it) : card; // a search result names what matched
   };
 
   let liveTags = null
@@ -597,6 +608,7 @@
       dur: fmtDurS(it.duration_s),
       size: '—',
       thumb: it.thumb || null, // already a root-relative /thumbnails/<name> path
+      line: it.description || '',
       _raw: it,
     }))
     // Collections arrive fully classified server-side (no cap) → nothing more to page.
@@ -819,22 +831,29 @@
       })
     }
   }
-  // #/main-live?sel=<id>&t=<sec>: a search hit's matched second. Handed to the
-  // Inspector, which seeks once the player has metadata.
-  let startAt = null
+  // Where the Inspector opens the selected clip (it seeks once the player has metadata):
+  // at the matched second of a row this page's own search found, else at the one a link
+  // from the search page carries (#/main-live?sel=<id>&t=<sec>), while that clip stays
+  // selected.
+  let linkStart = null
+  $: if (linkStart && selected && selected.id !== linkStart.id) linkStart = null
+  $: startAt = selected && selected.at != null ? { id: selected.id, t: selected.at, soft: true } : linkStart
   async function selectFromParam() {
     const sel = readSelParam()
     if (sel == null) return
     const startT = parseStartParam(readHashParam('t'))
-    startAt = startT == null ? null : { id: sel, t: startT }
-    if (items.find((m) => m.id === sel)) { selectedId = sel; return }
+    const open = () => {
+      selectedId = sel
+      linkStart = startT == null ? null : { id: sel, t: startT }
+    }
+    if (items.find((m) => m.id === sel)) { open(); return }
     // Prepending into whatever view is current: if the user moved on while the detail
     // fetch was in flight, this would splice an unrelated clip into the new grid.
     const gen = viewGen.current
     try {
       const d = await api.getMediaDetail(sel)
       if (d && d.id != null) {
-        viewGen.apply(gen, () => { items = [toCard(d), ...items]; selectedId = sel })
+        viewGen.apply(gen, () => { items = [toCard(d), ...items]; open() })
       }
     } catch (e) { /* unknown id → keep default selection */ }
   }
@@ -910,22 +929,27 @@
   })()
   $: selected = items.find((m) => m.id === selectedId) || items[0] || null
 
+  // 0 is what a camera writes when it does not know, e.g. for a lens without contacts.
+  const reading = (v, show) => (Number(v) > 0 ? show(+Number(v).toFixed(1)) : null)
   // Inspector base (from grid item; always available so panel renders instantly).
   $: inspectorMedia = selected
     ? {
         id: selected.id, name: selected.name, kind: selected.kind,
         dur: selected.dur, size: selected.size,
-        fps: selected._raw.fps ? Math.round(selected._raw.fps) : 24,
+        fps: selected._raw.fps ? Math.round(selected._raw.fps) : null,
         // Precise, unrounded fps for frame-exact IN/OUT. Rounding 23.976→24
         // would drift frame boundaries over a long clip, so keep the raw value
         // separate from the display `fps` above. null → frame features off.
         fpsExact: selected._raw.fps || null,
-        res: selected._raw.width ? `${selected._raw.width}×${selected._raw.height}` : '—',
-        cam: [selected._raw.camera_make, selected._raw.camera_model].filter(Boolean).join(' ') || '—',
-        lens: selected._raw.lens_model || '—',
-        tc: selected._raw.start_tc || '—',
-        iso: selected._raw.iso ?? '—', ap: selected._raw.aperture || '—', fl: selected._raw.focal_length || '—',
+        res: selected._raw.width ? `${selected._raw.width}×${selected._raw.height}` : null,
+        cam: [selected._raw.camera_make, selected._raw.camera_model].filter(Boolean).join(' ') || null,
+        lens: selected._raw.lens_model || null,
+        tc: selected._raw.start_tc || null,
+        iso: reading(selected._raw.iso, (n) => n),
+        ap: reading(selected._raw.aperture, (n) => `f/${n}`),
+        fl: reading(selected._raw.focal_length, (n) => `${n} mm`),
         rating: selected.rating,
+        seen: !!selected._raw.description, // analysed: its sentences come with the detail
       }
     : null
 
@@ -1004,10 +1028,6 @@
   $: if (selected && selected.id !== waveId) fetchWaveform(selected.id)
   $: inspPeaks = waveId === (selected && selected.id) ? wavePeaks : null
 
-  const secToTc = (s) => {
-    s = Math.round(s || 0)
-    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-  }
   const parseJson = (v) => {
     if (!v) return null
     if (typeof v !== 'string') return v
@@ -1033,32 +1053,10 @@
     ? { count: _viewedRow.particle_count, density: _viewedRow.particle_density }
     : null
   $: inspTranscript = _displaySegs
-    ? _displaySegs.map((sg) => [secToTc(sg.start), sg.text, false, sg.start])
+    ? _displaySegs.map((sg) => [fmtMatchTime(sg.start || 0), sg.text, false, sg.start])
     : null
-  // vision: frame_tags_parsed = [{description, tags, ...}, ...]
-  $: inspFrames = detailLive
-    ? ((detailLive.frame_tags_parsed || []).map((f) => f.description).filter(Boolean) || null)
-    : null
-  // scene timeline: richer per-frame vision metadata. Frames are sampled evenly
-  // across the clip, so approximate each frame's timecode from the clip duration.
-  $: inspScenes = detailLive
-    ? (() => {
-        const frames = detailLive.frame_tags_parsed || []
-        if (!frames.length) return null
-        const dur = (selected && selected._raw && selected._raw.duration_s) || 0
-        const denom = frames.length > 1 ? frames.length - 1 : 1
-        return frames.map((f, i) => ({
-          tc: dur ? secToTc((i / denom) * dur) : `f${i + 1}`,
-          description: f.description || '',
-          content_type: f.content_type || null,
-          atmosphere: f.atmosphere || null,
-          energy: f.energy || null,
-          edit_position: f.edit_position || null,
-          edit_reason: f.edit_reason || null,
-          focus_score: f.focus_score ?? null,
-        }))
-      })()
-    : null
+  // What the vision model saw, frame by frame, at the second each frame was taken.
+  $: inspScenes = detailLive ? sceneRows(detailLive) : null
   $: inspThumb = selected
     ? (selected.thumb && thumbBust[selected.id]
         ? `${selected.thumb}${selected.thumb.includes('?') ? '&' : '?'}v=${thumbBust[selected.id]}`
@@ -1504,6 +1502,7 @@
                 <tr
                   class:sel={m.id === selectedId}
                   class:ng={m.rating === 'ng'}
+                  use:asker.watch={m.pending ? m.id : null}
                   on:click={() => (selectedId = m.id)}
                 >
                   <td class="c-thumb">
@@ -1541,6 +1540,7 @@
                 checked={pickedSet.has(m.id)}
                 picking={picked.length > 0}
                 compact={$gridDensity === 's'}
+                watch={asker.watch}
                 on:toggle={(e) => togglePick(e.detail)}
                 on:click={() => (selectedId = m.id)}
                 on:mouseenter={() => (hoverId = m.id)}
@@ -1579,7 +1579,6 @@
         {onViewLang}
         {onActivateLang}
         onCorrect={canCorrect ? correctTranscript : null}
-        frameDescriptions={inspFrames}
         frameScenes={inspScenes}
         tags={inspTags}
         canonicalTags={inspCanonTags}

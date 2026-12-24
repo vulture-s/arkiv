@@ -170,6 +170,9 @@ def test_every_list_carries_the_card_sentence(fastapi_client, library):
     collected = [it for c in fastapi_client.get("/api/collections").json()["collections"] for it in c["items"]]
     for items in (plain, picked, collected):
         assert {it["id"]: it.get("description") for it in items if it["id"] in wanted} == wanted
+    # the clip by itself says the same, for a link that opens one outside the list
+    alone = {mid: fastapi_client.get("/api/media/{0}".format(mid)).json() for mid in wanted}
+    assert {mid: rec.get("description") for mid, rec in alone.items()} == wanted
     # never analysed: no field at all, not an empty one
     assert "description" not in next(it for it in plain if it["id"] == ids["bare"])
 

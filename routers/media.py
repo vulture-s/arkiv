@@ -334,6 +334,8 @@ def _spoken_matches(items, semantic, q) -> dict:
         if at is None:
             continue
         found = {"excerpt": transcript_time.passage(text, at)}
+        if said:
+            found["match_words"] = [q]
         t = transcript_time.locate(text, row["segments_json"], at)
         if t is not None:
             found["match_start_s"] = round(t, 2)
@@ -674,6 +676,7 @@ def get_media_detail(
     if not rec:
         raise HTTPException(404, "找不到")
     _resolve_record(rec)
+    _attach_descriptions([rec])
     # Structured frame analysis data
     rec["frames"] = [_resolve_frame(frame) for frame in db.get_frames(media_id)]
     if rec.get("editability_score") is None:
