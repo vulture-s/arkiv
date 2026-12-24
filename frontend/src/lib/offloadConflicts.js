@@ -64,6 +64,14 @@ export const drivesComplete = (summary) => {
 
 export const canFormat = (status) => status === 'done'
 
+/** Did a run that is over fail? No summary means the server's `done` event never
+ *  came (backend gone, connection dropped, request refused): that is a failure.
+ *  The page used to read it as "nothing failed" and headed a half-copied card
+ *  "Offload — complete" over a full bar. */
+export const runFailed = ({ summary, code, card }) =>
+  !summary || code !== 0 || !canFormat(card)
+  || Object.values(summary).some((s) => s.failed_files > 0 || s.error)
+
 export function statusLine(status, pending = 0, left = 0) {
   switch (status) {
     case 'done': return tr('✓ 轉存完成 · 全部校驗通過')
