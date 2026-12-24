@@ -117,6 +117,7 @@ export default {
   '{n} 檔與既有備份同名不同內容（未覆蓋）': '{n} files conflict with existing backup files of the same name (not overwritten)',
   'MHL 失敗：{error}': 'MHL failed: {error}',
   '■ 已停止 · 已校驗檔案保留，可續傳': '■ Stopped · verified files kept, resumable',
+  '連線中斷，沒有收到這次轉存的結果，請重新預覽再拷一次': 'the connection dropped before this offload reported a result — preview it and run it again',
   '✗ 轉存有失敗 (exit {code})': '✗ Offload had failures (exit {code})',
   '✓ 轉存完成 (exit {code})': '✓ Offload complete (exit {code})',
   '處理同名衝突（{n}）': 'Resolve name conflicts ({n})',

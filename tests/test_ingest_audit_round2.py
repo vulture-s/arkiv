@@ -232,7 +232,10 @@ def test_offload_ui_clears_stage_on_next_destination():
 def test_offload_ui_counts_a_manifest_failure_as_failed():
     src = _svelte("Offload.svelte")
     i = src.index("$: anyFailed")
-    assert "s.error" in src[i:i + 200], \
+    assert "runFailed(" in src[i:i + 200], "成敗要由 lib/offloadConflicts.js 的 runFailed 判斷"
+    helper = io.open("frontend/src/lib/offloadConflicts.js", encoding="utf-8").read()
+    j = helper.index("export const runFailed")
+    assert "s.error" in helper[j:j + 300], \
         "manifest 失敗時 failed_files 是 0，只看它會把沒有 manifest 的碟當成功"
     assert "s.error ?" in src, "summary 那列要看得到失敗原因"
 

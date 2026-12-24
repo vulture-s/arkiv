@@ -30,8 +30,8 @@
   import { t, apiErrorText } from '../lib/i18n.js'
   import OffloadRenameDialog from '../lib/OffloadRenameDialog.svelte'
   import {
-    conflictsFromDone, shouldOpenRenameDialog, cardStatus, canFormat, statusLine, applyResolveResult,
-    notCopiedRows, drivesComplete,
+    conflictsFromDone, shouldOpenRenameDialog, cardStatus, statusLine, applyResolveResult,
+    notCopiedRows, drivesComplete, runFailed,
   } from '../lib/offloadConflicts.js'
 
   let src = ''
@@ -90,9 +90,8 @@
   // every refusal names its reason.
   $: previewed = phase === 'preview' || (phase === 'done' && stopped)
   $: pct = pTotal ? Math.min(100, Math.round((pDone / pTotal) * 100)) : 0
-  $: anyFailed = summary
-    ? Object.values(summary).some((s) => s.failed_files > 0 || s.error) || doneCode !== 0 || !canFormat(card)
-    : false
+  // A stopped run without a summary is "stopped", not "failed".
+  $: anyFailed = phase === 'done' && (!stopped || !!summary) && runFailed({ summary, code: doneCode, card })
   const base = (p) => String(p).split(/[\\/]/).pop()
 
   function addDst() { dsts = [...dsts, ''] }
@@ -223,18 +222,25 @@
           }
         }
       }
-      if (phase !== 'done') { phase = 'done'; doneCode = doneCode ?? 1; card = card || 'failed' }
+      if (phase !== 'done') {
+        // The stream ended without a `done` event — say so, or "failed" has no reason.
+        phase = 'done'; doneCode = doneCode ?? 1; card = card || 'failed'
+        err = $t('連線中斷，沒有收到這次轉存的結果，請重新預覽再拷一次')
+      }
     } catch (e) {
       if (stopped || e.name === 'AbortError') {
         // User stopped it (or navigated away): the copy is resumable, so this is
         // not a failure — verified files are kept and re-Run continues from here.
         phase = 'done'; doneCode = doneCode ?? 130; err = ''
-      } else {
-        err = apiErrorText(e)
-        phase = 'done'; doneCode = doneCode ?? 1
+      } else if (!summary) { // with the `done` event in hand the result is known; a broken tail changes nothing
+        // a refusal carries the server's own words; anything else is the connection
+        err = e?.status ? apiErrorText(e)
+          : `${$t('連線中斷，沒有收到這次轉存的結果，請重新預覽再拷一次')} (${e?.message || e})`
+        phase = 'done'; doneCode = doneCode ?? 1; card = 'failed'
       }
     } finally {
       abortCtl = null
+      stage = '' // no manifest pass is running any more, however the run ended
     }
   }
 
@@ -404,7 +410,7 @@
           <!-- running / done -->
           <Eyebrow>{phase === 'running' ? 'Copying · verify + MHL' : (stopped ? 'Offload — stopped' : (card === 'incomplete' ? 'Offload — incomplete' : anyFailed ? 'Offload — failed' : 'Offload — complete'))}</Eyebrow>
           {#if curDst}<Mono dim style="font-size:10px;">→ {curDst}</Mono>{/if}
-          <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' ? 100 : pct}%;"></div></div>
+          <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' && summary ? 100 : pct}%;"></div></div>
           <Mono dim style="font-size:10.5px;">{pDone}{pTotal ? `/${pTotal}` : ''} files{pFailed ? ` · ${pFailed} failed` : ''}</Mono>
           {#if stage}
             <div class="stagerow">
@@ -459,7 +465,7 @@
     </div>
 
     <div class="footer">
-      {#if err}<Mono style="font-size:11px;" class="errtext">{err}</Mono>
+      {#if err}<Mono style="font-size:11px;" class="errtext">{phase === 'done' ? `${statusLine('failed')} · ${err}` : err}</Mono>
       {:else if phase === 'done' && stopped}<Mono style="font-size:11px;">{$t('■ 已停止 · 已校驗檔案保留，可續傳')}</Mono>
       {:else if phase === 'done' && card && card !== 'done'}<Mono style="font-size:11px;" class="errtext">{statusLine(card, renamePending, leftOnCard)}</Mono>
       {:else if phase === 'done'}<Mono style="font-size:11px;" class={anyFailed ? 'errtext' : ''}>{anyFailed ? $t('✗ 轉存有失敗 (exit {code})', { code: doneCode }) : $t('✓ 轉存完成 (exit {code})', { code: doneCode })}</Mono>{/if}
@@ -467,7 +473,7 @@
       {#if phase === 'done' && renamePending}
         <button class="ak-btn" on:click={() => (renameOpen = true)}>{$t('處理同名衝突（{n}）', { n: renamePending })}</button>
       {/if}
-      {#if phase === 'done' && (!anyFailed || (card === 'incomplete' && drivesComplete(summary)))}
+      {#if phase === 'done' && !stopped && (!anyFailed || (card === 'incomplete' && drivesComplete(summary)))}
         <button class="ak-btn" on:click={ingestNext}>{$t('接著 ingest →')}</button>
       {/if}
       {#if phase === 'running'}
