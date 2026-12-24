@@ -14,7 +14,6 @@ export default {
   '已加入下次轉錄的熱詞': 'added as a hotword for the next transcription',
   '（未回報改寫結果）': '(rewrite result not reported)',
   '本專案逐字稿沒有命中，未改寫': 'no matches in this project’s transcripts, nothing rewritten',
-  '已改寫 {n} 支素材、{hits} 處（可在 設定 → 批次套用 還原）': 'rewrote {hits} occurrences in {n} clips (revert in Settings → Batch recorrect)',
   '未改寫既有逐字稿': 'existing transcripts not rewritten',
   '；': '; ',
 
@@ -52,9 +51,7 @@ export default {
   "LUT 載入失敗：{err}": "Failed to load LUT: {err}",
   "失敗: {err}": "Failed: {err}",
   "中文": "Chinese",
-  "逐字稿純文字（完整標點）。設了 ✂ 範圍時輸出的是該範圍內的 segment 原文，未經潤稿": "Plain-text transcript (full punctuation). With a ✂ range set, exports the raw segment text within the range, without cleanup",
   "EDL 規格（CMX3600）不支援 {fps}p，Resolve conform 時 TC 可能對不上，建議改用 FCPXML": "The EDL spec (CMX3600) does not support {fps}p; timecode may not match when conforming in Resolve. FCPXML is recommended",
-  "FCPXML，marker 來源改成逐字稿：每段話一個 marker（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落": "FCPXML with markers from the transcript: one marker per segment (name = first 60 characters, notes = full text). With a ✂ range set, only segments within the range",
   " · 語氣 {n}": " · fillers {n}",
   "語氣詞密度：每 100 字裡的語氣詞（啦齁嘛蛤欸咧吼唷呴）。": "Filler density: sentence-final particles per 100 characters. ",
   "高＝保留了口說語氣，低＝被整理成書面語。": "High = conversational tone retained; low = edited toward written style. ",
@@ -387,4 +384,16 @@ export default {
   '候選素材 · {n} 段 · 可匯出 EDL／FCPXML／SRT 到 Resolve 剪': 'Candidate clips · {n} segments · export EDL/FCPXML/SRT to edit in Resolve',
   '在素材庫開啟（只列出這批素材）': 'Open in library (only these clips)',
   '有捷徑含「;」或「|」，現在加不進去。到「設定 → 進階」把 ingest.source_presets 重設（所有捷徑都會清掉），再重新加入': 'An existing shortcut contains “;” or “|”, so nothing can be added. Reset ingest.source_presets in Settings → Advanced (this clears every shortcut), then add them again',
+
+  // ── transcription presets (config.py WHISPER_GUARD_LAYERS names) ──
+  '0 基本（medium 模型）': '0 baseline',
+  '1 ＋large-v3-turbo 模型': '1 +large-v3-turbo',
+  '2 ＋中文提示': '2 +zh hint',
+  '3 ＋防幻覺': '3 +anti-hallucination',
+  '4 ＋LLM 潤稿': '4 +LLM polish',
+  '已改寫 {n} 支素材、{hits} 處（可在 設定 → 進階 → 批次套用 還原）': 'rewrote {hits} occurrences in {n} clips (revert in Settings → Advanced → Batch recorrect)',
+
+  // ── texts that mixed English into Chinese ──
+  '逐字稿純文字（完整標點）。設了 ✂ 範圍時，輸出的是範圍內每一段的原文，沒有潤稿': 'Plain-text transcript (full punctuation). With a ✂ range set, exports the raw segment text within the ✂ range, without cleanup',
+  'FCPXML，用逐字稿當標記：每段話一個標記（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落': 'FCPXML with markers from the transcript: one marker per segment (name = first 60 characters, notes = full text). With a ✂ range set, only segments within the range',
 }

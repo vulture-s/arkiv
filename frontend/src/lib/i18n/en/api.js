@@ -36,7 +36,6 @@ export default {
   '已有匯入任務進行中，請稍候': 'Another ingest is already running. Please wait',
   '已有匯入進行中，請等待完成後再試': 'An ingest is already running. Try again after it finishes',
   '已有匯入或轉錄任務進行中，請稍候': 'An ingest or transcription job is already running. Please wait',
-  '已有匯入任務進行中，已複製檔案但略過索引；請稍後手動 ingest': 'Another ingest is running: files were copied but indexing was skipped. Run ingest manually later',
   '已開始匯入 — 連線 /ws/ingest 取得進度': 'Ingest started — connect to /ws/ingest for progress',
   '匯入逾時': 'Ingest timed out',
   '匯入停滯：已 {idle} 分鐘沒有任何進度輸出（門檻 {limit} 分鐘），研判卡住，已停止整個處理程序。已完成的素材都已寫進素材庫，重跑會從中斷處接續。':
@@ -56,8 +55,6 @@ export default {
   // transcription / vision / waveform
   '這支素材的轉錄正在進行中': 'Transcription for this clip is already in progress',
   '這支素材的視覺重試正在進行中': 'A vision retry for this clip is already in progress',
-  'transcribe 回空，拒絕覆寫既有逐字稿（可能是音訊擷取失敗）': 'Transcription returned nothing; the existing transcript was not overwritten (audio extraction may have failed)',
-  'retranscribe 失敗：{error}': 'Re-transcription failed: {error}',
   '該語言尚無轉錄': 'No transcript in this language yet',
   '所有幀都已有描述': 'All frames already have descriptions',
   '波形計算失敗': 'Waveform computation failed',
@@ -89,7 +86,6 @@ export default {
   // bins / projects / sample
   '目的地已是既有專案（含 .arkiv/project.db）；請改選現有專案或換新路徑': 'The destination is already a project (contains .arkiv/project.db). Choose it as an existing project, or use a different path',
   '找不到目的專案：{dest}': 'Destination project not found: {dest}',
-  'sample 載入已在進行中': 'Sample loading is already in progress',
   '專案已有內容，請改用重新索引的範例載入': 'The project already has content. Use the re-indexing sample load instead',
   '找不到預建範例（尚未打包）': 'Prebuilt sample not found (not packaged yet)',
 
@@ -111,7 +107,6 @@ export default {
   '向量索引重建已在進行中，請稍候': 'Vector index rebuild is already running. Please wait',
   '開始重建向量索引（{n} 筆素材，背景執行）': 'Rebuilding vector index ({n} clips, in background)',
   '語意索引重建進行中，請待完成後再清除': 'Semantic index rebuild in progress. Clear it after the rebuild finishes',
-  '清除 chromadb 失敗：{error}': 'Failed to clear chromadb: {error}',
 
   // model setup
   '模型下載已在進行中': 'A model download is already in progress',
@@ -132,4 +127,11 @@ export default {
   // ── offload refusals ──
   '這個來源正在收卡，請稍候': 'An offload from this source is already in progress. Please wait',
   '找不到這張卡的收卡紀錄 — 請先收一次卡': 'No offload record for this card — run an offload first',
+
+  // ── texts that mixed English into Chinese ──
+  '已有匯入任務進行中，已複製檔案但略過索引；請稍後再匯入一次': 'Another ingest is running: files were copied but indexing was skipped. Run ingest again later',
+  '範例片已經在載入了': 'The sample clips are already loading',
+  '沒有轉錄出任何文字，沒有蓋掉原本的逐字稿（可能是聲音沒有取出來）': 'Transcription returned nothing; the existing transcript was not overwritten (audio extraction may have failed)',
+  '重新轉錄失敗：{error}': 'Re-transcription failed: {error}',
+  '清除搜尋索引失敗：{error}': 'Failed to clear the search index: {error}',
 }

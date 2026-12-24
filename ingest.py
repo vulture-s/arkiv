@@ -65,8 +65,8 @@ logger = logging.getLogger(__name__)
 # existing human output (and its parsers) is unchanged.
 _STAGE_EVENTS = os.environ.get("ARKIV_STAGE_EVENTS") == "1"
 
-# brick 4: per-run whisper language override (None = auto-detect / guard-layer
-# hint, the default). Set from --language in main(), read at the transcribe call.
+# brick 4: per-run whisper language override (None = the guard layer's
+# hint, else zh; whisper is never asked to detect). Set from --language in main(), read at the transcribe call.
 _LANGUAGE_OVERRIDE = None
 # A7 camera motion (camera_motion.py). Opt-in: it is one extra full read + decode
 # of every video (~20-55 s per minute of 4K long-GOP on an M2 Max, see
@@ -2213,7 +2213,7 @@ def main():
         help="Phase 8.0c: 搬 legacy BASE_DIR/{media.db, thumbnails/, chroma_db/, proxies/} → BASE_DIR/.arkiv/",
     )
     parser.add_argument("--whisper-guard", type=int, default=None, metavar="MODE", help="brick 4: transcription quality preset 0-4 (0 baseline … 4 +LLM polish, the default). Omit = config default / ARKIV_WHISPER_GUARD_LAYERS env.")
-    parser.add_argument("--language", default=None, metavar="LANG", help="brick 4: force whisper language code (zh/en/ja/ko); omit = auto-detect / preset hint.")
+    parser.add_argument("--language", default=None, metavar="LANG", help="brick 4: force whisper language code (zh/en/ja/ko); omit = the preset's hint, else zh (no auto-detection).")
     parser.add_argument("--recursive", "-r", action="store_true", help="Recursively scan subdirectories")
     parser.add_argument("--db", default="", help="Path to SQLite DB (default: media.db next to ingest.py)")
     parser.add_argument("--no-embed", action="store_true", help="Skip building the vector index after ingest (default: auto-embed so search/chat work immediately)")

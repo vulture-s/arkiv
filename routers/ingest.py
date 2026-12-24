@@ -128,7 +128,7 @@ def ingest_engines(
     """brick 4 — real options for the setup dialog's transcription pickers, so the
     UI is driven by backend truth (config.WHISPER_GUARD_LAYERS) instead of a
     hardcoded list that would drift. whisper_modes = quality presets 0-4;
-    languages = the curated forced-language set (None/omit = auto-detect)."""
+    languages = the curated forced-language set (None/omit = the preset hint, else zh)."""
     modes = [
         {"mode": k, "name": config.WHISPER_GUARD_LAYERS[k].get("name", str(k))}
         for k in sorted(config.WHISPER_GUARD_LAYERS)

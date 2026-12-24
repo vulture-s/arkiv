@@ -95,7 +95,7 @@ def sample_seed(
     if _already_seeded(names):
         return {"queued": 0, "message": "sample already loaded"}
     if not _sample_guard.acquire():
-        raise HTTPException(409, "sample 載入已在進行中")
+        raise HTTPException(409, "範例片已經在載入了")
     # The seed spawns whisper — it must hold the H3 ingest slot. If a real ingest
     # holds it, refuse (free our own guard first so a later retry isn't rejected).
     if not _acquire_ingest_slot():

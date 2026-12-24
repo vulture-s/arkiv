@@ -1248,7 +1248,7 @@
     if (action === 'reingest') {
       const r = await api.reingest(id)
       if (detailId === id) await fetchDetail(id)
-      return { ok: r.ok, message: r.ok ? $t('完整重建完成') : $t('重建失敗（見後端 log）') }
+      return { ok: r.ok, message: r.ok ? $t('完整重建完成') : $t('重建失敗，原因寫在後端的執行記錄裡') }
     }
     if (action === 'proxy') {
       // background build — returns immediately, no detail change to refetch
@@ -1278,7 +1278,7 @@
       if (res.status === 'created') return { ok: true, message: $t('已寫入 {path}', { path: res.path }) }
       if (res.status === 'exists') return { ok: true, message: $t('Proxy/ 已有同名檔，未覆蓋：{path}', { path: res.path }) }
       if (res.status === 'skipped') return { ok: false, message: $t('不是影片，略過') }
-      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('見後端 log') }) }
+      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('原因寫在後端的執行記錄裡') }) }
     }
     return { ok: false, message: $t('未知動作: {action}', { action }) }
   }
@@ -1393,7 +1393,7 @@
             on:click={() => exportMetadataCsv(null)}
             disabled={!!exportBusy}
             aria-busy={exportBusy === 'csv:all'}
-            title={$t('匯出整庫 metadata CSV（DaVinci Resolve）')}
+            title={$t('匯出整個素材庫的素材資料表（CSV，給 DaVinci Resolve 用）')}
           >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
           <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、可還原）')}>{$t('回收桶')}</button>
           </div>
@@ -1417,7 +1417,7 @@
                       disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
               >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
             {/each}
-            <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選 metadata CSV')}
+            <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的資料表（CSV，給 DaVinci Resolve 用）')}
                     disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
             >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
             <div class="barvrule"></div>
@@ -1430,7 +1430,7 @@
             <input class="ak-input binnew" placeholder={$t('新精選集…')} bind:value={newBinName} disabled={!projectRegName}
                    on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
             <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
-                    title={projectRegName ? $t('加入跨庫精選集') : $t('本專案未登記（設定→跨庫專案）')}>{$t('加入精選集')}</button>
+                    title={projectRegName ? $t('加入跨庫精選集') : $t('這個素材庫還沒登記，先到 設定 → 專案 登記')}>{$t('加入精選集')}</button>
             <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
             <div class="barvrule"></div>
             <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選（移至回收桶，可還原）')}>{$t('刪除')}</button>

@@ -21,6 +21,7 @@
   import { pickFolder, canPickFolder } from '../lib/pickFolder.js'
   import { pushToast } from '../lib/toast.js'
   import { t } from '../lib/i18n.js'
+  import { presetName } from '../lib/whisperPresets.js'
 
   let path = ''
   let limit = 0
@@ -36,7 +37,7 @@
   let presets = []
   let presetNote = ''
   let whisperGuard = '' // '' = default preset; else mode int as string
-  let language = ''     // '' = auto-detect; else whisper code
+  let language = ''     // '' = library default (zh unless set); else whisper code
   // brick 4b — vision model picker. Unlike the per-run whisper preset above,
   // vision.model is a persisted library default (ingest reads settings.vision_model()
   // fresh each run), so selecting here writes the setting, matching SettingsLive.
@@ -259,9 +260,9 @@
           <Eyebrow>{$t('轉錄')} · Whisper</Eyebrow>
           <div class="optrow">
             <select class="ak-input sel" bind:value={whisperGuard} title={$t('轉錄品質')}>
-              <option value="">{engines ? $t('預設（{name}）', { name: (engines.whisper_modes.find((m) => m.mode === engines.default_mode) || {}).name }) : $t('預設')}</option>
+              <option value="">{engines ? $t('預設（{name}）', { name: $presetName(engines.whisper_modes.find((m) => m.mode === engines.default_mode)) }) : $t('預設')}</option>
               {#each (engines?.whisper_modes ?? []) as m}
-                <option value={String(m.mode)}>{m.name}</option>
+                <option value={String(m.mode)}>{$presetName(m)}</option>
               {/each}
             </select>
             <div class="optlabel"><span>{$t('模型 · 品質')}</span><Mono dim style="font-size:10px;">{$t('0 最快，4 最準')}</Mono></div>

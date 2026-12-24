@@ -668,7 +668,7 @@
   // transcript, with ✂ it is the raw Whisper segment text inside the window —
   // those are not the same document.
   $: EXPORT_TITLES = {
-    txt: $t('逐字稿純文字（完整標點）。設了 ✂ 範圍時輸出的是該範圍內的 segment 原文，未經潤稿'),
+    txt: $t('逐字稿純文字（完整標點）。設了 ✂ 範圍時，輸出的是範圍內每一段的原文，沒有潤稿'),
   }
   // B13: CMX3600 only knows 23.976/24/25/29.97/30. media.fps arrives rounded
   // (MainLive), so 24/25/30 cover the NTSC rates too. Off-spec clips still export
@@ -680,7 +680,7 @@
   // said what, when) instead of the scene frames. Resolve: marker name = the
   // line (≤60 chars), marker notes = the full text. Honours ✂ like the others.
   $: TRANSCRIPT_MARKERS_TITLE =
-    $t('FCPXML，marker 來源改成逐字稿：每段話一個 marker（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落')
+    $t('FCPXML，用逐字稿當標記：每段話一個標記（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落')
 
   const MOCK_TRANSCRIPT = [
     ['00:05', '我們從上海一路騎到拉薩，第十七天。', false], // i18n-ignore design-mock sample transcript (live=false only)

@@ -103,7 +103,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "transcription.default_language": {
             "group": "transcription",
-            "label": "Forced language (blank = auto-detect)",
+            "label": "Forced language (blank = the preset's hint, else zh; never auto-detected)",
             "type": "str",
             "default": lambda: "",
         },
@@ -383,7 +383,7 @@ def transcription_default_mode(project: Optional[str] = None) -> int:
 
 
 def transcription_default_language(project: Optional[str] = None) -> str:
-    """Effective forced language; "" means auto-detect."""
+    """Effective forced language; "" = the preset's hint, else zh (never auto-detected)."""
     return for_project("transcription.default_language", project)
 
 

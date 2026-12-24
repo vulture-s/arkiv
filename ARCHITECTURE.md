@@ -91,7 +91,7 @@ arkiv 是 local-first、source-available 的 media asset manager — ingest 拍�
 **Ingest**：
 ```
 file path → ffprobe → thumbnail (FFmpeg) → DB row (media)
-    → Whisper transcript (MLX / faster-whisper, zh/en/ja auto-detect)
+    → Whisper transcript (MLX / faster-whisper, zh unless a language is chosen; no auto-detect)
     → Vision frames (Ollama VLM → tags → tag_quality 篩)
     → ChromaDB embed (bge-m3, 語意索引)
     → ExifTool metadata (camera / lens / iso / aperture / shutter / WB / start_tc / GPS→geo)

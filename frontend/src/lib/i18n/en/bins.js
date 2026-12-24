@@ -71,9 +71,6 @@ export default {
   '未索引（已有匯入任務進行中，略過索引）': 'Not indexed (another ingest was running, indexing skipped)',
   '✗ 略過索引：{reason}': '✗ Indexing skipped: {reason}',
   '已有匯入任務進行中': 'another ingest is already running',
-  '▸ 索引完成 (code 0)': '▸ Indexing complete (code 0)',
-  '索引失敗（code {code}）': 'Indexing failed (code {code})',
-  '✗ 索引失敗 (code {code})': '✗ Indexing failed (code {code})',
   '註冊專案失敗：{error}': 'Project registration failed: {error}',
   '✗ 註冊: {error}': '✗ Registration: {error}',
   '✓ 已註冊新專案「{name}」': '✓ Registered new project “{name}”',
@@ -106,7 +103,6 @@ export default {
   'MHL 失敗：{error}': 'MHL failed: {error}',
   '■ 已停止 · 已校驗檔案保留，可續傳': '■ Stopped · verified files kept, resumable',
   '處理同名衝突（{n}）': 'Resolve name conflicts ({n})',
-  '接著 ingest →': 'Ingest next →',
   '停止': 'Stop',
   '開始複製到所有目的地': 'Start copying to all destinations',
 
@@ -220,4 +216,9 @@ export default {
   '不重做畫面描述和搜尋索引（舊庫已經分析過，比較快；補跑之前，新專案不能用語意搜尋）': 'Skip vision/embedding re-analysis (already analyzed in the source, faster; no semantic search in the new project until it is re-run)',
   '✗ 還沒建索引：當時另一個匯入正在跑。檔案已經放好，但目的專案還搜不到，請稍後到目的專案再匯入一次': '✗ Not indexed: another ingest was running, so the files are in place but not yet searchable in the destination project — ingest it manually later',
   '已登記 {name}，但這個資料夾裡沒有 arkiv 素材庫（找不到 .arkiv/）。它不會出現在搜尋裡；要把素材匯入 arkiv，請按右上角的「＋ 匯入」，這一筆可以移除。': 'Registered {name}, but this folder contains no arkiv library (no .arkiv/ found), so it will not appear in search. To ingest this footage, use “+ Ingest” at the top right instead; this entry can then be removed.',
+
+  // ── texts that mixed English into Chinese ──
+  '▸ 索引完成': '▸ Indexing complete',
+  '索引失敗（代碼 {code}）': 'Indexing failed (code {code})',
+  '✗ 索引失敗（代碼 {code}）': '✗ Indexing failed (code {code})',
 }
