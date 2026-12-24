@@ -1067,7 +1067,7 @@
     : null
   // Real playback stream for the inspector player (loopback = token-free; remote
   // carries ?token). Inspector turns this into a <video>/<audio> element.
-  $: inspVideoSrc = selected ? api.streamUrl(selected.id) : null
+  $: inspVideoSrc = selected ? api.streamUrl(selected._raw) : null
   $: inspPath = detailLive ? detailLive.path : null
   // tags: detail carries the quality-filtered tag list [{id,name,source}].
   $: inspTags = detailLive ? (detailLive.tags || []) : null
