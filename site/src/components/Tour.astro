@@ -1,0 +1,52 @@
+---
+// The interface tour under the first screen, shared by both home pages.
+interface Props { label: string; steps: [number, number, string][]; pause: string; play: string }
+const { label, steps, pause, play } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<section class="shot-sec">
+  <div class="wrap">
+    <figure class="shot">
+      <!-- 介面導覽短片：真實截圖逐區運鏡＋字卡（site/scripts/make-ui-tour.py 產生）。
+           暫代版 —— 等乾淨示範庫的實機錄影出來再換（2026-10-05 定案）。
+           poster 就是原截圖：影片載入前、或使用者關掉動態效果時，看到的是同一張真實畫面。
+           controls 是給沒有 JavaScript 的人；下面的 script 換成一顆暫停鈕。 -->
+      <div class="tour-frame">
+        <video id="ui-tour" src={`${base}/video/arkiv-ui-tour.mp4`} poster={`${base}/img/arkiv-ui.webp`} width="1600" height="890"
+               autoplay muted loop playsinline controls preload="metadata" aria-label={label}></video>
+        <button class="pause" id="tour-pause" type="button" data-pause={pause} data-play={play} hidden>{pause}</button>
+      </div>
+      <!-- 字卡放在頁面上而不是燒進影片：手機上影片只剩 350px 寬，燒進去的字會小到看不清。
+           時間窗＝make-ui-tour.py 執行時印出的那五段（改了運鏡要一起改）。點一項跳到那一段。 -->
+      <ol class="tour-steps">
+        {steps.map(([t0, t1, text], i) => (
+          <li data-t0={t0} data-t1={t1}><button type="button"><span class="ts-n">{String(i + 1).padStart(2, '0')}</span>{text}</button></li>
+        ))}
+      </ol>
+    </figure>
+  </div>
+</section>
+<script is:inline>
+  (function () {
+    var v = document.getElementById('ui-tour'), b = document.getElementById('tour-pause');
+    // 使用者開了「減少動態效果」就不自動播放，留著影片自己的控制列讓他決定。
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      v.removeAttribute('autoplay'); v.pause();
+    } else {
+      v.controls = false; b.hidden = false;
+      b.addEventListener('click', function () { if (v.paused) v.play(); else v.pause(); });
+      v.addEventListener('play', function () { b.textContent = b.dataset.pause; });
+      v.addEventListener('pause', function () { b.textContent = b.dataset.play; });
+    }
+    var steps = [].slice.call(document.querySelectorAll('.tour-steps li'));
+    v.addEventListener('timeupdate', function () {
+      var t = v.currentTime;
+      steps.forEach(function (li) { li.classList.toggle('on', t >= +li.dataset.t0 - 0.6 && t <= +li.dataset.t1); });
+    });
+    steps.forEach(function (li) {
+      li.querySelector('button').addEventListener('click', function () {
+        v.currentTime = +li.dataset.t0 - 1.0; if (v.paused) v.play();
+      });
+    });
+  })();
+</script>

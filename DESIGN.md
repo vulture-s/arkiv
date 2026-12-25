@@ -10,16 +10,18 @@ colors:
   ink: "#f3f2ee"
   ink-2: "#b6b5b0"
   quiet: "#8a8a8e"
+  edge: "#6f6f74"
   invert: "#f3f2ee"
   invert-ink: "#0a0a0c"
   cyan: "#18b6dc"
   no-red: "#e2686d"
 typography:
   display:
-    fontFamily: "'Archivo Black','Inter',sans-serif"
-    fontSize: "clamp(52px,11vw,92px)"
-    lineHeight: 0.92
-    letterSpacing: "-.03em"
+    fontFamily: "'Inter','Noto Sans TC',system-ui,sans-serif"
+    fontSize: "43px"
+    fontWeight: 700
+    lineHeight: 1.32
+    letterSpacing: "-.01em"
   ledger-title:
     fontFamily: "'Archivo Black','Noto Sans TC',sans-serif"
     fontSize: "clamp(40px,6.4vw,64px)"
@@ -28,10 +30,8 @@ typography:
     letterSpacing: "-.03em"
   lede:
     fontFamily: "'Inter','Noto Sans TC',system-ui,sans-serif"
-    fontSize: "clamp(22px,4vw,34px)"
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "-.02em"
+    fontSize: "17px"
+    lineHeight: 1.85
   ledger-lede:
     fontFamily: "'Inter','Noto Sans TC',system-ui,sans-serif"
     fontSize: "clamp(18px,2.4vw,21px)"
@@ -78,7 +78,7 @@ spacing:
   row-gap: "48px"
   row-pad: "28px 0 32px"
   section: "72px"
-  wrap: "960px"
+  wrap: "1200px"
   doc-wrap: "760px"
 components:
   button-primary:
@@ -91,11 +91,11 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.control}"
     padding: "13px 22px"
-  badge:
-    textColor: "{colors.ink-2}"
-    typography: "{typography.label-mono}"
-    rounded: "{rounded.pill}"
-    padding: "5px 13px"
+  button-pause:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "7px 16px"
   input:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.ink}"
@@ -126,7 +126,7 @@ components:
 
 **Creative North Star: "The Script Supervisor's Notebook"**
 
-arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底、暖白的墨、一支青色筆。首頁用一個巨大的 Archivo Black 字標加一句回答開場；內頁（運作方式、實際畫面、案例、誠實清單、隱私）全部是同一種形狀 —— 左欄是讀者會問的問題，右欄是答案與一行等寬字證據，一列一列用 1px 細線隔開。
+arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底、暖白的墨、一支青色筆。首頁第一屏左邊是四行標題、三句說明和下載鈕，右邊是一次真的搜尋；內頁（運作方式、實際畫面、案例、誠實清單、隱私）全部是同一種形狀 —— 左欄是讀者會問的問題，右欄是答案與一行等寬字證據，一列一列用 1px 細線隔開。
 
 密度偏讀物而非行銷頁：段落 62–68ch、行高 1.7–1.75、區塊之間大量留黑。強調只靠一個青色（`cyan`）與墨色層級完成，沒有漸層、沒有插圖、沒有色塊卡片堆疊。證據（版本、檔名、實測數字）一律等寬字，讓「查過的事實」在視覺上與散文分開。
 
@@ -156,6 +156,7 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 - **Hairline Strong** (`rule-hi`): 群組標題上緣、ghost 按鈕與徽章外框、步驟列表左軸、上下頁頂線。
 - **Paper Ink** (`ink`): 標題、問題、粗體、主要文字。
 - **Pencil** (`ink-2`): 內文、答案段落、導覽連結、「有條件」記號（17.7:1 與 9.6:1 對地面）。
+- **Field Edge** (`edge`): 可以打字的欄位外框、疊在畫面上的按鈕外框（對 `surface-2` 3.6:1）。`rule-hi` 在同樣位置只有 1.6:1，看不出那是一格欄位。2026-12-25 加入。
 - **Graphite** (`quiet`): 全站可讀的小字：證據行、實查日期、圖說、圖例、上下頁小標、頁尾、表頭（5.8:1 on `bg`，5.4:1 on `surface`）。2026-10-04 從 #6a6a6d（3.7:1）調亮，原內頁專用的 `lg-dim` 併入。
 - **Invert / Invert Ink** (`invert`, `invert-ink`): 實心按鈕與圖釘的反白組合，數值同 `ink` 與 `bg`。
 
@@ -170,21 +171,21 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 **Body Font:** Inter（後接 Noto Sans TC、system-ui）
 **Label/Mono Font:** JetBrains Mono
 
-**Character:** 粗黑的展示字只出現在字標與頁標題，像蓋章；內文是安靜的 Inter／思源黑體；等寬字承載所有可以被查證的東西。
+**Character:** 粗黑的展示字只出現在字標與內頁標題，像蓋章；首頁標題是一句話，用內文的字體加粗；內文是安靜的 Inter／思源黑體；等寬字承載所有可以被查證的東西。
 
 ### Hierarchy
-- **Display** (Archivo Black, clamp(52px,11vw,92px), 0.92): 首頁字標 `arkiv.`，僅此一處。
+- **Display** (Inter → Noto Sans TC 700, 43px, 1.32): 首頁標題，全頁唯一的 h1，中文固定四行、斷點由作者放。英文 37px／1.24；手機中文 min(29px,7.2vw)、英文 min(27px,6.3vw)，320px 寬也還是四行。
 - **Ledger Title** (Archivo Black → Noto Sans TC 900, clamp(40px,6.4vw,64px), 1, `text-wrap:balance`): 內頁頁標題，後接青色句點。
-- **Lede** (Inter 600, clamp(22px,4vw,34px), 1.3): 首頁字標下的一句回答。內頁版本為 clamp(18px,2.4vw,21px)／1.6、墨色、52ch。
+- **Lede** (400, 17px, 1.85, `ink-2`): 首頁標題下的一段，一句一行、最多三句（英文 16px，手機 15.5px 並收成兩句）。內頁版本為 clamp(18px,2.4vw,21px)／1.6、墨色、52ch。
 - **Headline** (600, clamp(20px,3.2vw,26px)): 首頁區段標題。
 - **Group** (700, clamp(21px,2.6vw,24px)): 內頁一串列之間的群組標題。
 - **Question** (600, 17px, 1.5): 內頁左欄問題。
 - **Body** (400, 16px, 1.75, 68ch): 內頁答案；首頁段落 15px／1.7、62–72ch。
 - **Evidence** (JetBrains Mono, 12.5px, 1.6, tabular): 每列答案下的證據行。
-- **Label Mono** (JetBrains Mono, 11–12px): 表頭（uppercase, .12em）、徽章、按鈕副標、文件索引小字。
+- **Label Mono** (JetBrains Mono, 11–12px): 表頭（uppercase, .12em）、按鈕副標、文件索引小字。
 
 ### Named Rules
-**The Stamp Rule.** Archivo Black 只用於字標與頁標題。它沒有中文字形，所以中文標題的字體堆疊必須是 `'Archivo Black','Noto Sans TC',sans-serif` 且字重 900，否則會掉到系統字 400。
+**The Stamp Rule.** Archivo Black 只用於字標（導覽列、分享圖）與內頁標題。它沒有中文字形，所以中文標題的字體堆疊必須是 `'Archivo Black','Noto Sans TC',sans-serif` 且字重 900，否則會掉到系統字 400。
 
 **The Evidence-in-Mono Rule.** 版本號、檔名、指令、環境變數、實測數字用等寬字；散文不用。
 
@@ -192,11 +193,11 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 
 ## Layout
 
-單欄容器 960px（文件頁 760px），左右 24px 邊距。首頁是縱向區段堆疊，區段之間 72px 上下留白與 1px `rule` 底線（手機 56px）。
+容器 1200px（文件頁 760px），左右 24px 邊距。首頁第一屏在 1100px 以上分兩欄：文字 510px、欄距 56px、其餘給搜尋畫面，整組在 744px 高裡置中，1440×900 看得到標題、結果和下載鈕，底下露出下一段；1100px 以下照「標題、按鈕、畫面、還要裝什麼」排成一欄。其餘是縱向區段堆疊，區段之間 72px 上下留白與 1px `rule` 底線（手機 56px）。
 
 內頁是對照雙欄：左欄問題 1fr、右欄答案 2fr，欄距 48px，每列上方 1px 細線、內距 28px／32px。左欄問題 `position:sticky; top:76px`，讀答案時問題停在該列頂端。每列有 id，問題本身是自連結，URL hash 可直接分享到某列（`scroll-margin-top:72px`）。頁頭為標題＋右側「對照原始碼實查」日期，下接一句開場回答；頁尾是上一頁／下一頁兩格。
 
-響應式只有一個斷點 760px（首頁另有 600px 調整）：內頁雙欄變成問題在上、答案在下，問題不再 sticky；頂部導覽在手機不 sticky（換行後會遮住太多畫面）；上下頁變單欄。
+響應式：內頁一個斷點 760px，雙欄變成問題在上、答案在下，問題不再 sticky，上下頁變單欄。首頁另有 1100px（第一屏變一欄）與 600px（按鈕滿寬、搜尋畫面換成手機那張並從右緣裁出去）。導覽列一個斷點 700px，見 Navigation。
 
 ### Named Rules
 **The Ledger Rule.** 內頁一律是問題／答案／證據的列，不是「標題＋三張卡片＋CTA」。新增內頁內容時加列，不加卡片。
@@ -215,7 +216,7 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 
 ## Shapes
 
-直角為主的版面，元件小圓角：程式碼 4–5px、截圖裁切 6px、按鈕／輸入框／圖框／文件索引 10px、首頁產品截圖 12px、授權面板 14px、徽章與圖釘全圓。內頁的列與群組沒有框也沒有圓角，只有上緣細線。
+直角為主的版面，元件小圓角：程式碼 4–5px、截圖裁切 6px、按鈕／輸入框／圖框／文件索引 10px、介面導覽影片 12px、授權面板 14px、圖釘全圓。第一屏的搜尋畫面與導覽列的「下載」框是直角，跟 app 本身一樣。內頁的列與群組沒有框也沒有圓角，只有上緣細線。
 
 ## Components
 
@@ -224,20 +225,22 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 - **Primary:** 反白實心（`invert` 底、`invert-ink` 字），600 15px，內距 13px 22px；可疊一行等寬小字副標（11.5px、62% 不透明）。
 - **Hover:** 上移 1px、不透明度 .9，.12s ease。
 - **Ghost:** 透明底、`ink` 字、1px `rule-hi` 框。
-
-### Chips (Badges)
-- **Style:** 等寬 12px、`ink-2` 字、1px `rule-hi` 框、全圓角，關鍵字以 `cyan` 粗體。只在首頁英雄區。
+- **下載：** 依訪客的系統只給一顆（Mac、Windows），認不出來或沒有 JavaScript 就兩顆都給，手機換成「複製下載連結」。副標是晶片與檔案大小，大小跑時向 GitHub 取，取到之前就留好寬度，旁邊的按鈕不會跳；取不到就連到 GitHub 的發佈頁。
+- **Pause:** `surface` 底、1px `edge` 框、14px 字、內距 7px 16px。凡是自己會動的東西（導覽影片、收工之後的動畫）旁邊都要有一顆，字寫按下去會發生的事（「暫停」「播放」），不用圖示。
 
 ### Cards / Containers
 - 首頁專用：授權面板（`surface` 底、1px `rule` 框、14px 圓角、32px 內距）、證明區（`surface-2` 底、左 2px `cyan` 邊線、右側 10px 圓角）。內頁不使用。
 
 ### Inputs / Fields
-- **Style:** `surface-2` 底、1px `rule-hi` 框、10px 圓角、13px 16px、15px 字。
+- **Style:** `surface-2` 底、1px `edge` 框、10px 圓角、13px 16px、15px 字。欄位上方有看得見的標籤，placeholder 只放範例。
 - **Focus:** 2px `cyan` 外框、偏移 1px。
 - **Error:** 狀態文字 `no-red`；成功 `cyan`。不確定時不顯示成功。
 
 ### Navigation
-- 頂部列 56px 高、`bg` 底、底線 `rule`，桌面 sticky。左邊字標（Archivo Black 20px 接青色句點），右邊連結 14px `ink-2`，hover／目前頁轉 `ink`，目前頁加 2px 青色內底線。
+- 頂部列 56px 高、`bg` 底、底線 `rule`，任何寬度都是一行、都 sticky。左邊字標（Archivo Black 20px 接青色句點），右邊連結 14px `ink-2`，hover／目前頁轉 `ink`，目前頁加 2px 青色內底線。最後一項「下載」是 1px `rule-hi` 直角外框。
+- 中文八項、英文七項。案例、常見問答、安裝、更新紀錄、回饋收在「文件」頁與頁尾，人在那些頁時「文件」亮起。
+- 700px 以下留兩個連結加「選單」：`details` 元素，沒有 JavaScript 也打得開；清單蓋在頁面上，`surface` 底、一列一項、`rule` 分隔，點了連結或按 Esc 會收起。
+- 每頁第一個可聚焦的東西是「跳到內容」。
 
 ### Ledger Row（signature）
 - 左欄：可選狀態記號或圖釘編號 ＋ 問題自連結（hover 底線 `rule-hi`，focus 2px 青色外框）。
@@ -261,7 +264,7 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 - **Do** 小字用 `quiet`；證據行用 JetBrains Mono 12.5px。
 - **Do** 中文標題用 `'Archivo Black','Noto Sans TC',sans-serif` 900，並在詞組邊界標 `<wbr>`。
 - **Do** 讓青色保持唯一強調；紅色只表示否定或錯誤。
-- **Do** 動態只用在狀態回饋（按鈕、圖釘、被分享列），並尊重 `prefers-reduced-motion`。
+- **Do** 動態只用在狀態回饋（按鈕、圖釘、被分享列）與示範介面怎麼動（導覽影片、收工之後），後者要給暫停鈕；都尊重 `prefers-reduced-motion`。
 
 ### Don't:
 - **Don't** 在內頁用卡片、色塊框或「標題＋三張卡片＋CTA」。
@@ -269,3 +272,4 @@ arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底�
 - **Don't** 用 ✓✕ 等字元當狀態圖示；用繪製 SVG。
 - **Don't** 在原始碼裡折行中文段落。
 - **Don't** 加入陰影來表現層次；圖釘是唯一例外。
+- **Don't** 在第一屏放畫出來的介面。右邊那張一定是 `site/scripts/make-hero-shots.py` 從大家下載得到的版本拍的，介面改了就重拍。

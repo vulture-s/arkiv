@@ -14,7 +14,13 @@ const peaks = [0.42,0.48,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,
 <section class="feat-sec">
   <div class="wrap">
     <h2>收工之後</h2>
-    <p class="feat-lede">過片、挑毛片、分類場景、轉字幕。下面每一格都是 arkiv 介面裡實際有的東西。</p>
+    <!-- 中文段落寫成單行，理由見 Hero.astro。 -->
+    <p class="sub">arkiv 是一個以本地 AI 模型為架構、提供小型影視團隊、個人創作者的影音素材庫。<br>主要任務是解決<wbr>影像工作者<wbr>在拍攝工作結束之後<wbr>需要人工大量過片、挑選毛片、分類場景、轉錄字幕等大量重複性的工作。<br>核心的架構以影視工業的 <b>DIT 工作流程</b>靠攏，也就是收檔、編號、校驗、建索引。</p>
+    <p class="sub"><b>大型劇組團隊設有 DIT 崗位專門做這些任務，但在小型團隊裡，收工後的過檔才是噩夢的開始。</b><br>arkiv 在技術上利用本地的 AI 模型以及固化的流程，可以批量地索引素材，不依賴雲端服務，安全、無衍生費用。</p>
+    <div class="feat-lede">
+      <p>下面每一格都是 arkiv 介面裡實際有的東西。</p>
+      <button class="pause" id="feat-pause" type="button" hidden>暫停動畫</button>
+    </div>
     <div class="feat-grid">
 
       <article class="feat feat-wide">
@@ -197,5 +203,13 @@ const peaks = [0.42,0.48,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,0.01,
       es.forEach(function (e) { e.target.classList.toggle('on', e.isIntersecting); });
     }, { threshold: 0.35 });
     stages.forEach(function (s) { io.observe(s); });
+  })();
+  // They loop for as long as they are on screen, so there has to be a way to stop them.
+  (function () {
+    var b = document.getElementById('feat-pause');
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      b.textContent = b.closest('.feat-sec').classList.toggle('still') ? '播放動畫' : '暫停動畫';
+    });
   })();
 </script>

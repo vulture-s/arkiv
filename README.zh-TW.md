@@ -4,7 +4,7 @@
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://python.org)
 [![Tauri](https://img.shields.io/badge/Tauri-Desktop_App-FFC131.svg)](https://tauri.app)
 
-**DIT 工作流的 source-available AI 素材標註層 — Resolve 原生、CJK 優先。**
+**收完卡，它先幫你把素材看過一遍；要剪的時候，一句話找到那一顆。**
 
 > 🌐 [English](README.md) | **繁體中文**
 >

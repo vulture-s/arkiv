@@ -10,7 +10,8 @@ name: site
 
 on:
   pull_request:
-    paths: ["site/**", "docs/**", "CHANGELOG.md", ".github/workflows/site.yml"]
+    # release.yml: the download buttons look for the file names it uploads (site/tests/release.test.mjs).
+    paths: ["site/**", "docs/**", "CHANGELOG.md", ".github/workflows/site.yml", ".github/workflows/release.yml"]
   push:
     branches: [main]
     paths: ["site/**", "docs/**", "CHANGELOG.md", ".github/workflows/site.yml"]
@@ -37,12 +38,13 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npx astro build
       # The old site's links (and outside posts) point at these exact files.
       # A route-shape change would 404 them silently, so assert they exist.
       - name: legacy URLs still resolve
         run: |
-          for f in index.html quickstart.html faq.html img/arkiv-ui.webp; do
+          for f in index.html quickstart.html faq.html img/arkiv-ui.webp sitemap.xml; do
             test -f "dist/$f" || { echo "missing dist/$f"; exit 1; }
           done
       - uses: actions/upload-pages-artifact@v5

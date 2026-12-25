@@ -2,7 +2,7 @@
    overshoot (--bounce), the way a marker snaps onto a frame edge. Every
    animation is paused until its stage is on screen (.stage.on). */
 .feat-sec{--bounce:cubic-bezier(.34,1.56,.64,1);--g:#3fb950;--y:#e3b341;--o:#f0883e}
-.feat-lede{margin:-12px 0 32px;max-width:60ch;font-size:15.5px}
+.feat-lede{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin:36px 0 24px;font-size:15.5px}
 .feat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px}
 .feat-wide{grid-column:1 / -1}
 .feat h3{margin-top:16px;font-size:16.5px}
@@ -11,8 +11,10 @@
 
 .stage{position:relative;height:190px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden;padding:18px}
 .feat-wide .stage{height:150px}
-.stage *{animation-play-state:paused}
-.stage.on *{animation-play-state:running}
+.stage *,.stage *::after{animation-play-state:paused}
+.stage.on *,.stage.on *::after{animation-play-state:running}
+/* The animation shorthands below set the play state back to running, hence !important. */
+.still .stage *,.still .stage *::after,.still .mini-art *{animation-play-state:paused!important}
 
 /* 1. IN / OUT — rebuilt from the real Inspector waveform block
    (frontend/src/lib/Waveform.svelte + Inspector.svelte), at 2x its size.
@@ -229,7 +231,8 @@
 
 @media (prefers-reduced-motion:reduce){
   .mini{transition:none}.mini:hover{transform:none}
-  .stage *,.stage.on *,.mini-art *,.mini-art.on *{animation:none!important}
+  .stage *,.stage *::after,.mini-art *{animation:none!important}
+  #feat-pause{display:none}
   .mini-art .m-h2{opacity:0}
   .sn-row,.se-res img,.rv-clip,.rt-stamp,.dt-ok,.dt-mhl,.wz-kv,.wz-ok{opacity:1}
   .dt-bar i,.wz-bar i{transform:none}

@@ -2,36 +2,39 @@
 import '../styles/home.css';
 import '../styles/site.css';
 
-interface Props { title: string; description?: string; current?: string; lang?: 'zh' | 'en' }
-const { title, description = '', current = '', lang = 'zh' } = Astro.props;
+// `share` = the text under a shared link, when the page's own description is too long for it.
+interface Props { title: string; description?: string; share?: string; current?: string; lang?: 'zh' | 'en' }
+const { title, description = '', share = description, current = '', lang = 'zh' } = Astro.props;
 const en = lang === 'en';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-// Information architecture borrowed from impeccable.style's top nav.
-// FAQ and 隱私 live in the footer to keep the bar to one line on a laptop.
-const nav = [
-  { id: 'home', href: `${base}/`, label: '首頁' },
-  { id: 'how-it-works', href: `${base}/how-it-works.html`, label: '運作方式' },
-  { id: 'demo', href: `${base}/demo.html`, label: '實際畫面' },
-  { id: 'cases', href: `${base}/cases.html`, label: '案例' },
-  { id: 'limits', href: `${base}/limits.html`, label: '支援設備' },
-  { id: 'faq', href: `${base}/faq.html`, label: '常見問答' },
-  { id: 'quickstart', href: `${base}/quickstart.html`, label: '安裝' },
-  { id: 'docs', href: `${base}/docs.html`, label: '文件' },
-  { id: 'changelog', href: `${base}/changelog.html`, label: '更新紀錄' },
-  { id: 'feedback', href: `${base}/feedback.html`, label: '回饋' },
-  { id: 'en', href: `${base}/en.html`, label: 'EN', lang: 'en' },
-];
-// The English page is one landing page, not a mirror: its nav points into its
-// own sections and out to the English docs, plus a way back to 中文.
-const navEn = [
-  { id: 'features', href: '#features', label: 'Features' },
-  { id: 'pricing', href: '#pricing', label: 'Pricing' },
+const abs = (path: string) => new URL(`${base}/${path}`, Astro.site).href;
+const home = en || current === 'home';
+const canonical = en ? abs('en.html') : home ? abs('') : new URL(Astro.url.pathname, Astro.site).href;
+
+// One line on a laptop. What is not here (案例, 常見問答, 安裝, 更新紀錄, 回饋) is on the 文件 page
+// and in the footer. `phone` links stay in the bar on a phone; the whole list opens from 選單 there.
+// The English page is one landing page, not a mirror: its nav points into its own sections and out
+// to the English docs, plus a way back to 中文.
+const nav = en ? [
+  { id: 'features', href: '#features', label: 'Features', phone: true },
+  { id: 'pricing', href: '#pricing', label: 'Pricing', phone: true },
   { id: 'requirements', href: '#requirements', label: 'Requirements' },
-  { id: 'quickstart', href: `${base}/quickstart.html`, label: 'Install' },
   { id: 'docs', href: `${base}/docs.html`, label: 'Docs' },
-  { id: 'changelog', href: `${base}/changelog.html`, label: 'Changelog' },
   { id: 'zh', href: `${base}/`, label: '中文', lang: 'zh-Hant' },
+  { id: 'github', href: 'https://github.com/vulture-s/arkiv', label: 'GitHub' },
+  { id: 'download', href: '#download', label: 'Download' },
+] : [
+  { id: 'how-it-works', href: `${base}/how-it-works.html`, label: '運作方式' },
+  { id: 'demo', href: `${base}/demo.html`, label: '實際畫面', phone: true },
+  { id: 'limits', href: `${base}/limits.html`, label: '支援設備' },
+  { id: 'docs', href: `${base}/docs.html`, label: '文件' },
+  { id: 'tiers', href: `${base}/#tiers`, label: '價格', phone: true },
+  { id: 'en', href: `${base}/en.html`, label: 'EN', lang: 'en' },
+  { id: 'github', href: 'https://github.com/vulture-s/arkiv', label: 'GitHub' },
+  { id: 'download', href: `${base}/#download`, label: '下載' },
 ];
+const UNDER_DOCS = ['quickstart', 'changelog', 'faq', 'cases', 'feedback'];
+const mark = (id: string) => (id === current ? 'page' : id === 'docs' && UNDER_DOCS.includes(current) ? 'true' : undefined);
 ---
 <!doctype html>
 <html lang={en ? 'en' : 'zh-Hant'}>
@@ -48,23 +51,63 @@ const navEn = [
 </script>
 <title>{title}</title>
 {description && <meta name="description" content={description}>}
-<slot name="head" />
+<link rel="canonical" href={canonical}>
+{home && (
+  <Fragment>
+    <link rel="alternate" hreflang="zh-Hant" href={abs('')}>
+    <link rel="alternate" hreflang="en" href={abs('en.html')}>
+    <link rel="alternate" hreflang="x-default" href={abs('en.html')}>
+  </Fragment>
+)}
+<link rel="sitemap" href={`${base}/sitemap.xml`}>
+<meta name="theme-color" content="#0a0a0c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="arkiv">
+<meta property="og:locale" content={en ? 'en_US' : 'zh_TW'}>
+<meta property="og:url" content={canonical}>
+<meta property="og:title" content={title}>
+{share && <meta property="og:description" content={share}>}
+<meta property="og:image" content={abs(`img/hero/share-${lang}.jpg`)}>
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content={en
+  ? 'arkiv: a search for “two people on a bridge” finds the shot of two people on a bridge.'
+  : 'arkiv：打「兩個人站在橋上」，找到兩個人站在橋上的那一顆。'}>
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2712%27 fill=%27%230a0a0c%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-family=%27Helvetica,Arial,sans-serif%27 font-size=%2740%27 font-weight=%27900%27 fill=%27%23f3f2ee%27 text-anchor=%27middle%27%3Ea%3C/text%3E%3Ccircle cx=%2750%27 cy=%2744%27 r=%274%27 fill=%27%2318b6dc%27/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 </head>
 <body>
+<a class="skip" href="#main">{en ? 'Skip to content' : '跳到內容'}</a>
 <nav class="topnav" aria-label={en ? 'Main' : '主要導覽'}>
   <div class="wrap topnav-in">
-    <a class="topnav-mark" href={`${base}/`}>arkiv<span class="dot">.</span></a>
+    <a class="topnav-mark" href={en ? `${base}/en.html` : `${base}/`} aria-current={home ? 'page' : undefined}>arkiv<span class="dot">.</span></a>
     <ul>
-      {(en ? navEn : nav).map((n) => <li><a href={n.href} hreflang={n.lang} lang={n.lang} aria-current={n.id === current ? 'page' : undefined}>{n.label}</a></li>)}
-      <li><a href="https://github.com/vulture-s/arkiv">GitHub</a></li>
+      {nav.map((n) => <li class:list={[n.phone && 'phone', n.id === 'download' && 'get']}><a href={n.href} hreflang={n.lang} lang={n.lang} aria-current={mark(n.id)}>{n.label}</a></li>)}
     </ul>
+    <details class="topnav-more">
+      <summary>{en ? 'Menu' : '選單'}</summary>
+      <ul>
+        {nav.map((n) => <li><a href={n.href} hreflang={n.lang} lang={n.lang} aria-current={mark(n.id)}>{n.label}</a></li>)}
+      </ul>
+    </details>
   </div>
 </nav>
+<script is:inline>
+  // A link to a place on this same page would leave the open menu lying over it.
+  (function () {
+    var m = document.querySelector('.topnav-more');
+    m.addEventListener('click', function (e) { if (e.target.closest('a')) m.open = false; });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && m.open) { m.open = false; m.querySelector('summary').focus(); }
+    });
+  })();
+</script>
+<main id="main" tabindex="-1">
 <slot />
+</main>
 {en ? (
 <footer>
   <div class="wrap">
@@ -89,6 +132,7 @@ const navEn = [
       <a href={`${base}/quickstart.html`}>安裝說明</a>
       <a href={`${base}/docs.html`}>文件</a>
       <a href={`${base}/faq.html`}>常見問答</a>
+      <a href={`${base}/cases.html`}>案例</a>
       <a href={`${base}/privacy.html`}>隱私</a>
       <a href={`${base}/feedback.html`}>回饋</a>
       <a href={`${base}/changelog.html`}>更新紀錄</a>
