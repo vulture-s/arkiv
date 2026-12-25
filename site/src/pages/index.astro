@@ -68,7 +68,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <div class="real">
       <div><span class="m">01</span><span>安裝檔<b style="color:var(--ink)">已內含 Python 後端與 ML 套件</b>，但<b style="color:var(--ink)">仍需自行安裝 FFmpeg 與 Ollama</b>，供抽幀、向量運算與視覺分析使用；另外要下載約 18 GB 的 AI 模型，只需要一次。</span></div>
       <div><span class="m">02</span><span>macOS 版<b style="color:var(--ink)">僅支援 Apple Silicon</b>，未提供 Intel 版本。</span></div>
-      <div><span class="m">03</span><span>安裝檔<b style="color:var(--ink)">尚未經數位簽章</b>。macOS 首次開啟請使用「右鍵 → 打開」，Windows 會顯示一次 SmartScreen 提示，後續開啟不再出現。</span></div>
+      <div><span class="m">03</span><span>安裝檔<b style="color:var(--ink)">尚未經數位簽章</b>。macOS 第一次開啟會被擋下，請到「系統設定 → 隱私權與安全性」按「強制打開」（macOS 14 以前用「右鍵 → 打開」）；Windows 會顯示一次 SmartScreen 提示。之後開啟不再出現。</span></div>
       <div><span class="m">04</span><span>視覺分析仰賴 GPU 加速。<b>Windows 無 NVIDIA 顯示卡時，轉錄預設走 CUDA 會直接失敗</b>，需將環境變數 <span class="mono">ARKIV_WHISPER_DEVICE</span> 設為 <span class="mono">cpu</span>；設定後可運作，但處理時間以數倍計。Apple Silicon 走 MLX，不受此限。</span></div>
     </div>
     <Download lang="zh" />
