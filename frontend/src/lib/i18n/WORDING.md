@@ -57,7 +57,7 @@ App 的中文是正式、好讀的書面語，用臺灣習慣的說法。中文�
 | 參照原始檔 | 新專案不複製檔案，只記錄位置 | reference the originals |
 | 重新轉錄 | 以原始檔再產生一次逐字稿 | re-transcribe |
 | 畫面分析、畫面描述 | 過程；寫下來的結果 | picture analysis, description |
-| 重新分析畫面 | 重新取樣影格、寫描述並更新索引 | redo picture analysis |
+| 重做畫面分析 | 重新取樣影格、寫描述並更新索引 | redo picture analysis |
 | 說話者 | 逐字稿裡分辨出來的人 | speaker |
 | 語意搜尋索引 | 依意思找素材用的索引 | semantic search index |
 | 背景工作 | 在背景執行的處理 | background job |

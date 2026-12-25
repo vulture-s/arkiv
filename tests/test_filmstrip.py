@@ -25,7 +25,6 @@ def _picture(name, seed, shift=0, light=0):
 def library(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "project.db")
     monkeypatch.setattr(config, "THUMBNAILS_DIR", tmp_path / "thumbnails")
-    monkeypatch.setattr(filmstrip, "_not_before", 0.0)
     config.THUMBNAILS_DIR.mkdir()
     db.init_db()
     return tmp_path
@@ -157,6 +156,7 @@ def test_fill_soon_survives_a_failure_and_waits(library, monkeypatch, caplog):
 
     monkeypatch.setattr(filmstrip.threading, "Thread", Now)
     monkeypatch.setattr(filmstrip, "fill", lambda: 1 / 0)
+    monkeypatch.setattr(filmstrip, "_not_before", 0.0)
     filmstrip.fill_soon()
     filmstrip.fill_soon()
     assert started == [1], "not again within a minute"
