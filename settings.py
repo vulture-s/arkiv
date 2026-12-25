@@ -45,6 +45,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import config
 import db
+from msgtext import Text
 
 GLOBAL_SCOPE = "global"
 
@@ -237,12 +238,12 @@ def watch_root_problem(entry: str) -> Optional[str]:
     the middle would make the watcher rglob whole trees it was never told about);
     never the filesystem root."""
     if not os.path.isabs(entry):
-        return "watch root must be a full path: %s" % entry
+        return Text("監看路徑必須是完整路徑：{path}", path=entry)
     parent, last = os.path.split(entry.rstrip("/\\"))
     if not last:
-        return "refusing to watch the filesystem root: %s" % entry
+        return Text("不可監看整個磁碟的最上層：{path}", path=entry)
     if any(ch in parent for ch in "*?["):
-        return "a wildcard is only allowed in the last path segment: %s" % entry
+        return Text("* 只能用在路徑的最後一段：{path}", path=entry)
     return None
 
 
@@ -269,12 +270,12 @@ def _coerce(key: str, raw: Any) -> Any:
         try:
             v = int(raw)
         except (TypeError, ValueError):
-            raise SettingError(f"{key} must be an integer")
+            raise SettingError(Text("「{name}」必須是整數", ("name",), name=spec["label"]))
         lo, hi = spec.get("min"), spec.get("max")
         if lo is not None and v < lo:
-            raise SettingError(f"{key} must be >= {lo}")
+            raise SettingError(Text("「{name}」不可小於 {min}", ("name",), name=spec["label"], min=lo))
         if hi is not None and v > hi:
-            raise SettingError(f"{key} must be <= {hi}")
+            raise SettingError(Text("「{name}」不可大於 {max}", ("name",), name=spec["label"], max=hi))
         return v
     if t == "bool":
         if isinstance(raw, bool):

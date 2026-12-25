@@ -81,3 +81,5 @@ Plain American English, written for editors, camera assistants and DITs.
 - Say what happened and what to do: "Could not save the rating", "Try again when it has finished." No "please", no "Failed to", no contractions.
 - A text with a full stop inside ends with one; a label or a single phrase does not. No spaced dashes.
 - If the Chinese says 可能, the English says "may".
+- A number before a noun has both forms: `'{n} 支'` → `'{n} {n|clip|clips}'` shows "1 clip" and "3 clips". The same form covers a verb that changes with the number: `{n|is|are}`.
+- A reason found in the backend below the routers (a `ValueError`, a return value) is a `Text("<template>", name=value)` from `msgtext.py`, not a finished sentence. Otherwise the page cannot translate it.

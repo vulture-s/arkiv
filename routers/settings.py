@@ -16,6 +16,7 @@ import config
 import projects as project_registry
 import settings as settings_store
 import ui_prefs
+from apimsg import error_from
 from auth import require_scopes
 
 router = APIRouter()
@@ -76,7 +77,7 @@ def put_settings(
     try:
         written = settings_store.put(body.values, scope=resolved)
     except settings_store.SettingError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise error_from(422, exc)
     project = None if resolved == settings_store.GLOBAL_SCOPE else resolved
     return {
         "scope": resolved,
@@ -96,7 +97,7 @@ def reset_setting(
     try:
         settings_store.reset(key, scope=resolved)
     except settings_store.SettingError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise error_from(404, exc)
     return {"scope": resolved, "reset": key}
 
 

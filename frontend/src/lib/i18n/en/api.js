@@ -36,9 +36,9 @@ export default {
   '已開始匯入，可連線 /ws/ingest 取得進度': 'Import started. Connect to /ws/ingest for progress.',
   '匯入逾時': 'Import timed out',
   '匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。':
-    'Import stopped: no progress for {idle} minutes (limit {limit} minutes). Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
+    'Import stopped: no progress for {idle} {idle|minute|minutes} (limit {limit} {limit|minute|minutes}). Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
   '匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。':
-    'Import stopped: it passed the time limit ({limit} minutes). It was still making progress, so the estimate may have been too low. Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
+    'Import stopped: it passed the time limit ({limit} {limit|minute|minutes}). It was still making progress, so the estimate may have been too low. Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
   '重新處理逾時（超過 10 分鐘）': 'Reprocessing timed out (more than 10 minutes)',
   '同時上傳的數量已達上限，請稍後再試': 'Too many uploads in progress. Try again later.',
   '未收到任何檔案': 'No files were received',
@@ -96,19 +96,19 @@ export default {
   'proxy 正在建立中，請在完成後再試': 'Proxies are already being generated. Try again when that has finished.',
   '剪輯用 proxy 正在建立中，請在完成後再試': 'Editing proxies are already being generated. Try again when that has finished.',
   '已開始建立 proxy（在背景執行）': 'Started generating a proxy in the background',
-  '已開始建立 {n} 個 proxy（在背景執行）': 'Started generating {n} proxies in the background',
-  '已開始建立 {n} 個剪輯用 proxy（在背景執行）': 'Started generating {n} editing proxies in the background',
+  '已開始建立 {n} 個 proxy（在背景執行）': 'Started generating {n} {n|proxy|proxies} in the background',
+  '已開始建立 {n} 個剪輯用 proxy（在背景執行）': 'Started generating {n} editing {n|proxy|proxies} in the background',
   '此素材庫已停用 proxy（ingest.proxies = never），因此此素材沒有可在瀏覽器播放的版本。請改用能直接播放原始檔的 macOS App 或 Safari，或只為此素材建立 proxy；若要為整個素材庫建立，請執行 `ingest.py --regenerate-proxies`。':
     'Proxies are turned off for this library (ingest.proxies = never), so this clip has no version the browser can play. Use an app that plays the original directly (the macOS app or Safari), generate a proxy for this clip only, or run `ingest.py --regenerate-proxies` to generate them for the whole library.',
   '尚無素材可建立索引': 'No clips to index yet',
   '語意搜尋索引正在重建，請在完成後再試': 'The semantic search index is already being rebuilt. Try again when that has finished.',
-  '已開始重建語意搜尋索引（{n} 支素材，在背景執行）': 'Started rebuilding the semantic search index ({n} clips, in the background)',
+  '已開始重建語意搜尋索引（{n} 支素材，在背景執行）': 'Started rebuilding the semantic search index ({n} {n|clip|clips}, in the background)',
   '語意搜尋索引正在重建，請在完成後再清除': 'The semantic search index is being rebuilt. Clear it when that has finished.',
 
   // model setup
   '模型下載已在進行中': 'A model download is already in progress',
   'Ollama 未執行，無法下載其模型。請先安裝並開啟 Ollama。': 'Ollama is not running, so its models cannot be downloaded. Install and start Ollama first.',
-  '{n} 個模型下載失敗': '{n} model downloads failed',
+  '{n} 個模型下載失敗': '{n} model {n|download|downloads} failed',
   '找不到此模型。若曾以環境變數指定模型名稱，請確認名稱正確。': 'Model not found. If you set the model name with an environment variable, check the spelling.',
   '無法連線至下載伺服器，請確認網路後重試': 'Cannot reach the download server. Check the network and try again.',
   '磁碟空間不足': 'Not enough disk space',
@@ -167,7 +167,22 @@ export default {
   '僅支援 3D LUT（此檔為 1D LUT）': 'Only 3D LUTs are supported (this is a 1D LUT)',
   '資料列格式錯誤：{line}': 'Malformed data row: {line}',
   '資料列不是數字：{line}': 'Data row is not numeric: {line}',
-  '資料列數 {rows} ≠ {size}³': '{rows} data rows, but {size}³ expected',
+  '資料列數 {rows} ≠ {size}³': '{rows} data {rows|row|rows}, but {size}³ expected',
   '檔案過大（上限 16 MB）': 'File too large (16 MB at most)',
   '不是文字格式的 .cube 檔': 'Not a text .cube file',
+
+  // reasons raised below the routers (msgtext.Text): allowed and watched folders, setting
+  // values, the correction dictionary
+  '不是完整路徑：{path}。請填寫完整路徑，例如 /Volumes/Media、D:\\Media 或 \\\\伺服器\\共用資料夾。': 'Not a full path: {path}. Enter the full path, for example /Volumes/Media, D:\\Media or \\\\server\\share.',
+  '不可將整顆本機磁碟加入允許清單：{path}': 'A whole local drive cannot be added to the allowed folders: {path}',
+  '監看路徑必須是完整路徑：{path}': 'A watched folder needs its full path: {path}',
+  '不可監看整個磁碟的最上層：{path}': 'The top level of a whole disk cannot be watched: {path}',
+  '* 只能用在路徑的最後一段：{path}': '* can only be used in the last part of the path: {path}',
+  '「{name}」必須是整數': '“{name}” must be a whole number',
+  '「{name}」不可小於 {min}': '“{name}” must be at least {min}',
+  '「{name}」不可大於 {max}': '“{name}” must be at most {max}',
+  '無法讀取 corrections.json（{error}）': 'Could not read corrections.json ({error})',
+  'corrections.json 格式不正確：找不到 rules 清單': 'corrections.json has the wrong format: the rules list is missing',
+  '規則的原文字不可空白，替換文字必須為文字格式': 'The word to replace cannot be empty, and the replacement must be text',
+  '規則的原文字與替換文字相同': 'The word and its replacement are the same',
 }

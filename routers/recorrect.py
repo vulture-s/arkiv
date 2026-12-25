@@ -14,6 +14,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel
 
 import corrections
+from apimsg import error_from, text_fields
 from auth import require_scopes
 from state import _rebuild_embeddings, embed_rebuild as _embed_guard
 from webguard import _assert_same_site
@@ -43,7 +44,7 @@ def get_corrections(_tok: dict = Depends(require_scopes("projects_read"))):
     `load_error` is non-null when the file exists but could not be read — the
     editor must not present that as an empty dictionary (audit 2026-10-09 K1)."""
     rules, load_error = corrections.load_rules_checked()
-    return {"rules": rules, "load_error": load_error}
+    return {"rules": rules, **text_fields("load_error", load_error)}
 
 
 @router.put("/api/corrections")
@@ -80,7 +81,7 @@ def learn_correction(
     try:
         learned = corrections.learn(raw.get("from"), raw.get("to"), raw.get("scope", "global"))
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise error_from(400, exc)
     out = {"ok": True, **learned}
     if body.apply:
         out["applied"] = corrections.apply([learned["rule"]])
