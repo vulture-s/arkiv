@@ -43,10 +43,17 @@ ollama pull qwen2.5:14b     # chat / RAG
 **If you got the `arkiv.app` / `.dmg`** (unsigned, so macOS Gatekeeper will warn once):
 
 1. Open the `.dmg` and drag **arkiv** to **Applications** (or just keep the `.app`).
-2. **First launch only**: right-click (or Control-click) `arkiv.app` → **Open** →
-   **Open** again in the dialog. This clears the "unidentified developer" warning
-   *once*; after that you can double-click normally. (Double-clicking the first
-   time just shows a dead-end "can't be opened" dialog — use right-click → Open.)
+2. **First launch only** (macOS 15 or later):
+   1. Double-click `arkiv.app`. macOS says it was not opened. Click **Done**, not
+      **Move to Trash**.
+   2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+      Next to the line about arkiv, click **Open Anyway**. The button is only there
+      after a blocked launch, so do step 1 first.
+   3. Confirm in the warning that follows. After that you can double-click normally.
+
+   On macOS 14 or earlier, right-click `arkiv.app` → **Open** → **Open** does the
+   same. macOS 15 removed that shortcut ([Apple's note](https://developer.apple.com/news/?id=saqachfa),
+   [Apple's steps](https://support.apple.com/102445)).
 
 The app starts its own backend and opens a window. Your library lives in
 `~/Library/Application Support/com.hevin.arkiv/arkiv/` (DB, thumbnails, logs).

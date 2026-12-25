@@ -163,7 +163,7 @@ brew install ffmpeg ollama
 ollama pull bge-m3 && ollama pull qwen2.5vl:7b && ollama pull qwen2.5:14b
 ```
 
-Download **`arkiv_<version>_aarch64.dmg`** from the [latest release](https://github.com/vulture-s/arkiv/releases/latest), open it, and drag **arkiv** to Applications. On first launch the build is unsigned, so macOS Gatekeeper blocks a double-click — **right-click → Open** once (or run `xattr -dr com.apple.quarantine /Applications/arkiv.app`); afterwards it opens normally. Full walkthrough: [`docs/quickstart-mac.md`](docs/quickstart-mac.md).
+Download **`arkiv_<version>_aarch64.dmg`** from the [latest release](https://github.com/vulture-s/arkiv/releases/latest), open it, and drag **arkiv** to Applications. The build is unsigned, so macOS blocks the first launch. Double-click it once and click **Done** in the warning, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (on macOS 14 or earlier: **right-click → Open**). Running `xattr -dr com.apple.quarantine /Applications/arkiv.app` does the same. You only do this once. Full walkthrough: [`docs/quickstart-mac.md`](docs/quickstart-mac.md).
 
 **Windows (x64)**
 

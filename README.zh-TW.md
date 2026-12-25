@@ -159,7 +159,7 @@ brew install ffmpeg ollama
 ollama pull bge-m3 && ollama pull qwen2.5vl:7b && ollama pull qwen2.5:14b
 ```
 
-到 [最新 release](https://github.com/vulture-s/arkiv/releases/latest) 下載 **`arkiv_<version>_aarch64.dmg`**，打開後把 **arkiv** 拖進「應用程式」。首次啟動因未簽名會被 macOS Gatekeeper 擋 —— **右鍵 → 打開** 一次即可（或執行 `xattr -dr com.apple.quarantine /Applications/arkiv.app`），之後正常開啟。完整步驟：[`docs/quickstart-mac.md`](docs/quickstart-mac.md)。
+到 [最新 release](https://github.com/vulture-s/arkiv/releases/latest) 下載 **`arkiv_<version>_aarch64.dmg`**，打開後把 **arkiv** 拖進「應用程式」。安裝檔沒有簽名，第一次打開會被 macOS 擋下：先點兩下、在警告按 **完成**，再到 **系統設定 → 隱私權與安全性**，往下捲按 **強制打開**（macOS 14 以前用 **右鍵 → 打開**）。執行 `xattr -dr com.apple.quarantine /Applications/arkiv.app` 效果相同。只需要做一次。完整步驟：[`docs/quickstart-mac.md`](docs/quickstart-mac.md)。
 
 **Windows（x64）**
 
