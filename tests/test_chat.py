@@ -1,9 +1,12 @@
 import json
+import re
 
 import pytest
 import requests
 from fastapi.testclient import TestClient
 from unittest.mock import patch
+
+import chat
 
 
 @pytest.fixture
@@ -152,7 +155,7 @@ def test_chat_refinement_filters_prior_results(fastapi_client, tmp_db, sample_re
     data = response.json()
     assert data["intent"] == "refinement"
     assert data["scene_ids"] == ids[:2]
-    assert "從 3 個場景篩選至 2 個" in data["assistant_text"]
+    assert "從 3 支素材中篩選出 2 支" in data["assistant_text"]
 
 
 def test_chat_refinement_without_prior_results_falls_back_to_compilation(fastapi_client):
@@ -205,7 +208,7 @@ def test_chat_analytics_count_intent(fastapi_client, tmp_db, sample_record):
     assert data["intent"] == "analytics"
     assert data["scene_ids"] == []
     assert data["assistant_text"] == "目前共有 2 個素材"
-    assert "找到 2 個 media" in mock_chat.call_args_list[1].args[0]
+    assert "共有 2 支素材" in mock_chat.call_args_list[1].args[0]
 
 
 def test_chat_general_intent_no_vector_search(fastapi_client):
@@ -399,3 +402,197 @@ def test_chat_embedding_dim_mismatch_returns_clean_error(fastapi_client):
     assert resp.status_code == 200  # clean error-dict, not a 500
     data = resp.json()
     assert "--rebuild" in data["assistant_text"]
+
+
+# --- the language of an answer (the page sends the one it is shown in) -------------------
+
+CJK = re.compile(r"[㐀-鿿]")
+
+
+def test_both_languages_say_the_same_things():
+    def slots(text):
+        return sorted(re.findall(r"(?<!\{)\{(\d)", text))
+
+    zh, en = chat.SAY["zh-TW"], chat.SAY["en"]
+    assert zh.keys() == en.keys()
+    for key in zh:
+        assert slots(zh[key]) == slots(en[key]), key
+        assert not CJK.search(en[key]), key
+
+
+@pytest.mark.parametrize("intent", ["compilation", "refinement", "similarity", "analytics", "general"])
+def test_an_english_page_is_answered_in_english(fastapi_client, tmp_db, sample_record, intent):
+    import db
+
+    ids = _seed_media(db, sample_record, count=3)
+    first = {"intent": "compilation", "search_params": {"query": "dusk"}, "limit": 20}
+    reply = {"text": json.dumps({"filtered_ids": ids[:1], "reason": "Only one is indoors.",
+                                 "metric": "count"}), "tokens_used": 1, "latency_ms": 1}
+    with patch("chat.classify_intent") as cls, patch("chat.llm_chat", return_value=reply) as llm, \
+            patch("chat.vector_search") as search, \
+            patch("vectordb.find_similar", create=True, return_value=[{"media_id": ids[1]}]):
+        cls.return_value = first
+        search.return_value = [{"media_id": i} for i in ids]
+        conv = fastapi_client.post("/api/chat", json={"prompt": "dusk", "lang": "en"}).json()["conversation_id"]
+        cls.return_value = {**first, "intent": intent}
+        llm.reset_mock()
+        out = fastapi_client.post("/api/chat", json={"prompt": "only indoors", "lang": "en",
+                                                     "conversation_id": conv}).json()
+    assert out["intent"] == intent
+    assert not CJK.search(out["assistant_text"])
+    answers = [c for c in llm.call_args_list if "system" in c.kwargs or intent == "refinement"]
+    assert answers
+    for call in answers:
+        # what the clips say stays in their own language; the rest of the request is ours
+        asked = re.sub(r"(?s)\(id: content\):.*?\n\n", "", call.args[0])
+        assert not CJK.search(asked + (call.kwargs.get("system") or ""))
+
+
+@pytest.mark.parametrize("lang,chinese", [(None, True), ("zh-TW", True), ("en", False)])
+@pytest.mark.parametrize("where,error", [
+    ("classify", requests.exceptions.Timeout()),
+    ("classify", requests.exceptions.HTTPError()),
+    ("search", requests.exceptions.ConnectionError()),
+    ("search", requests.exceptions.HTTPError()),
+    ("search", chat.EmbeddingDimensionMismatch("768 != 1024")),
+    ("search", RuntimeError("boom")),
+])
+def test_a_failure_is_told_in_the_language_of_the_page(fastapi_client, where, error, lang, chinese):
+    body = {"prompt": "dusk", **({"lang": lang} if lang else {})}
+    with patch("chat.classify_intent") as cls, patch("chat.vector_search") as search:
+        cls.return_value = {"intent": "compilation", "search_params": {"query": "dusk"}, "limit": 20}
+        (cls if where == "classify" else search).side_effect = error
+        text = fastapi_client.post("/api/chat", json=body).json()["assistant_text"]
+    assert bool(CJK.search(text)) is chinese, text
+
+
+def test_an_unknown_language_is_refused(fastapi_client):
+    assert fastapi_client.post("/api/chat", json={"prompt": "dusk", "lang": "xx"}).status_code == 422
+
+
+# --- narrowing down a result -------------------------------------------------------------
+
+def _ask_twice(client, ids, answer, lang="en", asked=None):
+    """A search, then "only the outdoor ones" answered with `answer`."""
+    with patch("chat.classify_intent") as cls, patch("chat.llm_chat") as llm, \
+            patch("chat.vector_search") as search:
+        cls.return_value = _intent("compilation")
+        # what the search index really returns: it keeps the ids as text
+        search.return_value = [{"media_id": str(i)} for i in ids]
+        llm.return_value = {"text": "ok", "tokens_used": 1, "latency_ms": 1}
+        first = client.post("/api/chat", json={"prompt": "robot", "lang": lang}).json()
+        cls.return_value = _intent("refinement")
+        llm.return_value = {"text": answer, "tokens_used": 1, "latency_ms": 1}
+        second = client.post("/api/chat", json={
+            "prompt": "only outdoors", "lang": lang, "conversation_id": first["conversation_id"]}).json()
+        if asked is not None:
+            asked.append(llm.call_args)
+    return first, second
+
+
+def test_a_refinement_keeps_the_clips_the_model_picked(fastapi_client, tmp_db, sample_record):
+    import db
+
+    ids = _seed_media(db, sample_record, count=3)
+    first, second = _ask_twice(fastapi_client, ids, json.dumps({"filtered_ids": [ids[1]], "reason": "Outdoors."}))
+    assert first["scene_ids"] == ids
+    assert second["scene_ids"] == [ids[1]]
+    assert second["assistant_text"] == "Kept 1 of 3 results. Outdoors."
+
+
+def test_the_model_judges_the_list_alone_and_the_order_stays(fastapi_client, tmp_db, sample_record):
+    import db
+
+    ids = _seed_media(db, sample_record, count=3)
+    shown, asked = [ids[2], ids[0], ids[1]], []
+    _, second = _ask_twice(fastapi_client, shown,
+                           json.dumps({"filtered_ids": [ids[0], ids[2]], "reason": ""}), asked=asked)
+    assert second["scene_ids"] == [ids[2], ids[0]]
+    # with the conversation in front of it the model answered with file names
+    assert asked[0].kwargs["conversation"] == []
+    assert asked[0].kwargs["schema"]["properties"]["filtered_ids"]["items"] == {"type": "integer"}
+    listed = [int(n) for n in re.findall(r"(?m)^(\d+): ", asked[0].args[0])]
+    assert listed == shown
+
+
+@pytest.mark.parametrize("answer", [
+    json.dumps({"reason": "Only clip 1 is outdoors."}),
+    json.dumps({"filtered_ids": ["B002_C0005"], "reason": "Only clip B002_C0005 is outdoors."}),
+    json.dumps({"filtered_ids": [987654], "reason": "Only clip 987654 is outdoors."}),
+    json.dumps([1, 2]),
+    "no JSON at all",
+])
+def test_an_answer_that_names_no_clip_of_the_list_says_everything_was_kept(
+        fastapi_client, tmp_db, sample_record, answer):
+    import db
+
+    ids = _seed_media(db, sample_record, count=3)
+    _, second = _ask_twice(fastapi_client, ids, answer)
+    assert second["scene_ids"] == ids
+    assert second["assistant_text"] == "Kept 3 of 3 results. " + chat.SAY["en"]["filter_unread"]
+
+
+def test_a_conversation_from_before_can_still_be_narrowed_down(fastapi_client, tmp_db, sample_record):
+    import db
+
+    ids = _seed_media(db, sample_record, count=3)
+    first, _ = _ask_twice(fastapi_client, ids, "{}")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE chat_messages SET scene_ids_json = ? WHERE scene_ids_json IS NOT NULL",
+                     (json.dumps([str(i) for i in ids]),))
+    with patch("chat.classify_intent", return_value=_intent("refinement")), patch("chat.llm_chat") as llm:
+        llm.return_value = {"text": json.dumps({"filtered_ids": [ids[2]], "reason": ""}),
+                            "tokens_used": 1, "latency_ms": 1}
+        out = fastapi_client.post("/api/chat", json={
+            "prompt": "only outdoors", "conversation_id": first["conversation_id"]}).json()
+    assert out["scene_ids"] == [ids[2]]
+
+
+@pytest.mark.parametrize("found,key", [([], "none"), ([{"media_id": "1"}], "found")])
+def test_nothing_found_is_not_told_as_a_result(fastapi_client, found, key):
+    with patch("chat.classify_intent", return_value=_intent("compilation")), \
+            patch("chat.vector_search", return_value=found), patch("chat.llm_chat") as llm:
+        llm.return_value = {"text": "ok", "tokens_used": 1, "latency_ms": 1}
+        fastapi_client.post("/api/chat", json={"prompt": "robot"})
+    assert llm.call_args.args[0] == chat.SAY["zh-TW"][key].format("robot", len(found))
+
+
+def test_the_model_reads_what_the_pictures_show_even_when_much_is_said(tmp_db, sample_record):
+    import db
+
+    seen = json.dumps([{"description": "兩名男子在戶外橋上", "tags": ["橋"]}, {"description": "街道"}],
+                      ensure_ascii=False)
+    db.upsert(sample_record(path="/tmp/talk.mp4", filename="talk.mp4", transcript="很長的對話。\n" * 200,
+                            frame_tags=seen))
+    with db.get_conn() as conn:
+        row = conn.execute("SELECT id, filename, transcript, frame_tags FROM media").fetchone()
+    for room in (200, 60):
+        text = chat._media_summary(row, room)
+        assert "兩名男子在戶外橋上 (橋) | 很長的對話。" in text
+        assert len(text) <= room and "\n" not in text and "街道" not in text
+
+
+@pytest.mark.parametrize("stored", [None, "", "[]", "not JSON", '[{"tags": null}]'])
+def test_a_clip_without_a_usable_description_still_has_its_name(stored):
+    row = {"filename": "A001", "transcript": None, "frame_tags": stored}
+    assert chat._media_summary(row, 60).startswith("A001")
+
+
+@pytest.mark.parametrize("lang,told", [
+    ("zh-TW", "可以用這個軟體搜尋影片。"),
+    ("en", "可以用這個軟件搜索視頻。"),
+])
+def test_a_chinese_answer_uses_the_words_of_taiwan(fastapi_client, lang, told):
+    pytest.importorskip("opencc")
+    with patch("chat.classify_intent", return_value=_intent("general")), patch("chat.llm_chat") as llm:
+        llm.return_value = {"text": "可以用這個軟件搜索視頻。", "tokens_used": 1, "latency_ms": 1}
+        out = fastapi_client.post("/api/chat", json={"prompt": "help", "lang": lang}).json()
+    assert out["assistant_text"] == told
+
+
+def test_the_fixed_sentences_already_use_them():
+    pytest.importorskip("opencc")
+    from zh_convert import to_taiwan
+
+    for key in ("filter_unread", "filtered", "hours", "count", "no_answer", "no_model", "index", "cut_off", "broken"):
+        assert to_taiwan(chat.SAY["zh-TW"][key]) == chat.SAY["zh-TW"][key]
