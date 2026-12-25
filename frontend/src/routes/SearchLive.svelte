@@ -284,7 +284,7 @@
     try {
       const r = await api.getProjects()
       projectCount = r?.total ?? (r?.projects?.length ?? 0)
-      const name = r?.projects?.[0]?.name
+      const name = r?.projects?.find((p) => p.is_current)?.name
       if (name) projectName = name
     } catch (e) { /* no registry → keep neutral label, projectCount 0 */ }
     loadCounts()
@@ -508,7 +508,8 @@
   .rtags { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 4px; height: 15px; overflow: hidden; }
   .rtag { font-family: var(--ak-mono); font-size: 9px; padding: 1px 4px; border: 1px solid var(--rule); color: var(--quiet); line-height: 11px; white-space: nowrap; }
   .mtime { font-family: var(--ak-mono); font-size: 11px; color: var(--ink); margin-right: 8px; }
-  .snippet { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 0.02px: at 0 WebKit swallows the space in front of a bold word */
+  .snippet { word-spacing: 0.02px; margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mark { color: var(--ink); font-weight: 600; }
   .rscore { text-align: right; }
   .loadmorewrap { display: flex; justify-content: center; padding: 18px 0 8px; }

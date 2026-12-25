@@ -128,6 +128,7 @@
   }
   .name.ng { text-decoration: line-through; opacity: 0.5; }
   .line {
+    word-spacing: 0.02px; /* at 0 WebKit swallows the space in front of a bold word */
     font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow: hidden;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
