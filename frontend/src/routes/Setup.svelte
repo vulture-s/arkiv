@@ -48,7 +48,7 @@
   async function startPull() {
     try {
       const r = await api.setupPull({})
-      if (!r.queued) return pushToast(apiText(r) || $t('所有模型均已就緒'))
+      if (!r.queued) return pushToast(apiText(r) || $t('所有模型都已就緒'))
       pulling = true
       timer = setInterval(poll, 1500)
       poll()
@@ -80,7 +80,7 @@
   $: itemFor = (name) => pullItems.find((i) => i.name === name)
   $: steps = [
     { n: 1, title: $t('檢查此電腦'), sub: $t('硬體、轉錄裝置、ffmpeg') },
-    { n: 2, title: $t('下載 AI 模型'), sub: missing.length ? $t('尚缺 {n} 個', { n: missing.length }) : $t('均已就緒') },
+    { n: 2, title: $t('下載 AI 模型'), sub: missing.length ? $t('尚缺 {n} 個', { n: missing.length }) : $t('都已就緒') },
     { n: 3, title: $t('加入素材'), sub: $t('選擇資料夾並開始匯入') },
   ].map((s) => ({ ...s, status: s.n < step ? 'done' : s.n === step ? 'active' : 'pending' }))
 </script>
@@ -105,7 +105,7 @@
         {/each}
       </div>
       <div class="grow"></div>
-      <div class="stepnote"><Mono dim style="font-size:10.5px;line-height:1.6;">{$t('所有處理均在此電腦上執行。arkiv 僅下載模型，不會上傳素材。')}</Mono></div>
+      <div class="stepnote"><Mono dim style="font-size:10.5px;line-height:1.6;">{$t('素材都在此電腦上處理，不會上傳；arkiv 只會下載模型。')}</Mono></div>
     </div>
 
     <div class="detail">
@@ -138,7 +138,7 @@
         <div class="ak-display big">{$t('在本機執行的')}<br />{$t('模型。')}</div>
         {#if !setup.ollama.running}
           <div class="warn">
-            <Mono style="display:block;">◇ {$t('Ollama 未執行。畫面描述、語意搜尋與對話功能均需要 Ollama：請至 ollama.com 下載並安裝，開啟後按「重新檢查」。')}</Mono>
+            <Mono style="display:block;">◇ {$t('Ollama 未執行。畫面描述、語意搜尋與對話功能都需要 Ollama：請至 ollama.com 下載並安裝，開啟後按「重新檢查」。')}</Mono>
             <Mono dim style="display:block;margin-top:4px;">{$t('未安裝 Ollama 時仍可匯入與轉錄，但無法使用上述三項功能，逐字稿也不會經過 AI 潤稿。')}</Mono>
             <button class="ak-btn" style="margin-top:10px;" on:click={refresh}>{$t('重新檢查')}</button>
           </div>
@@ -161,7 +161,7 @@
             <button class="ak-btn ak-btn--primary" disabled={pulling} on:click={startPull}>{pulling ? $t('下載中…') : $t('立即下載')}</button>
             <button class="ak-btn" on:click={() => (step = 3)}>{$t('稍後下載')}</button>
           {:else}
-            <Mono>{$t('所有模型均已就緒。')}</Mono>
+            <Mono>{$t('所有模型都已就緒。')}</Mono>
             <div class="grow"></div>
             <button class="ak-btn ak-btn--primary" on:click={() => (step = 3)}>{$t('下一步：加入素材')}</button>
           {/if}
@@ -172,7 +172,7 @@
         <Eyebrow style="margin-bottom:10px;">{$t('步驟 {n}/3', { n: 3 })} · {$t('加入素材')}</Eyebrow>
         <div class="ak-display big">{$t('選擇素材的')}<br />{$t('存放位置。')}</div>
         <Mono dim style="font-size:13px;margin-top:14px;line-height:1.65;max-width:640px;display:block;">
-          {$t('arkiv 不會移動或複製素材檔案，僅在原位置建立索引。若資料夾位於 NAS，請先於 Finder 連線（Mac），或對應為網路磁碟機（Windows），再於匯入畫面選擇。')}
+          {$t('arkiv 不會移動或複製素材檔案，僅在原位置建立索引。若資料夾位於 NAS，請先在 Finder 連線（Mac），或對應為網路磁碟機（Windows），再在匯入畫面選擇。')}
         </Mono>
         <div class="grow"></div>
         <div class="nav">

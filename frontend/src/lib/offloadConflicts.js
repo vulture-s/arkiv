@@ -34,7 +34,7 @@ export function cardStatus(ev) {
 const NOT_COPIED = {
   photos: () => tr('DCIM 中的相片（依設定留在卡上）'),
   heic: () => tr('.heic 相片（依設定不複製）'),
-  mhl: () => tr('卡上原有的 MHL 校驗清單'),
+  mhl: () => tr('卡上原有的 MHL 清單'),
   partial: () => tr('未複製完成的暫存檔（.partial）'),
   trash: () => tr('記憶卡垃圾桶中的檔案'),
   symlink: () => tr('指向資料夾的連結，或已失效的連結（不處理）'),
@@ -74,12 +74,12 @@ export const runFailed = ({ summary, code, card }) =>
 
 export function statusLine(status, pending = 0, left = 0) {
   switch (status) {
-    case 'done': return tr('✓ 收卡完成，所選來源的檔案均已通過校驗')
-    case 'needs_rename': return tr('⚠ {n} 個檔案有同名衝突，須重新命名。記憶卡尚未完整備份，請勿格式化', { n: pending })
+    case 'done': return tr('✓ 過卡完成，所選來源的檔案都已通過驗證')
+    case 'needs_rename': return tr('⚠ {n} 個檔案有同名衝突，須重新命名。記憶卡尚未完整備份，請勿格式化。', { n: pending })
     case 'incomplete': return left > 0
       ? tr('✗ 卡上至少有 {n} 個檔案尚未備份，請勿格式化', { n: left })
-      : tr('✗ 有檔案未備份（已略過）。記憶卡尚未完整備份，請勿格式化')
-    default: return tr('✗ 收卡過程有檔案失敗，請勿格式化')
+      : tr('✗ 有檔案未備份（已略過）。記憶卡尚未完整備份，請勿格式化。')
+    default: return tr('✗ 過卡過程有檔案失敗，請勿格式化')
   }
 }
 
@@ -93,7 +93,7 @@ export function checkNewName(name) {
   if (BAD.test(n)) return tr('僅可輸入檔名，不可包含 / \\ : * ? " < > | 等字元')
   if (n.startsWith('.')) return tr('檔名不可以「.」開頭')
   const low = n.toLowerCase()
-  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('此副檔名保留供收卡流程使用')
+  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('此副檔名保留供過卡流程使用')
   if (new TextEncoder().encode(n).length > 255) return tr('檔名過長')
   return ''
 }

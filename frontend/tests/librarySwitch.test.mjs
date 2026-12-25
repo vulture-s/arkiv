@@ -13,7 +13,7 @@ test('outside the desktop shell nothing can switch', () => {
 test('busy message names the jobs; idle → null', () => {
   assert.equal(busyMessage({ busy: false, jobs: [] }), null)
   assert.equal(busyMessage(null), null)
-  assert.match(busyMessage({ busy: true, jobs: ['ingest', 'offload'] }), /^匯入、收卡/)
+  assert.match(busyMessage({ busy: true, jobs: ['ingest', 'offload'] }), /：匯入、過卡。/)
 })
 
 test('unique names skip taken ones', () => {

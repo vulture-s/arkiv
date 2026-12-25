@@ -361,12 +361,12 @@ def _timeout_detail(e) -> str:
 def _timeout_error(e) -> "ApiError":
     mins = lambda s: int((s or 0) // 60)
     if getattr(e, "kind", None) == "stall":
-        return ApiError(504, "匯入已停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘），研判為停滯。"
-                             "已寫入素材庫的素材會保留；重新匯入同一資料夾時會略過這些素材。"
-                             "若其中有素材尚無畫面描述，請開啟「重新處理素材庫中已有的檔案」。", idle=mins(e.idle), limit=mins(e.timeout))
+        return ApiError(504, "匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。"
+                             "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                             "若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。", idle=mins(e.idle), limit=mins(e.timeout))
     return ApiError(504, "匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。"
-                         "已寫入素材庫的素材會保留；重新匯入同一資料夾時會略過這些素材。"
-                         "若其中有素材尚無畫面描述，請開啟「重新處理素材庫中已有的檔案」。", limit=mins(e.timeout))
+                         "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                         "若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。", limit=mins(e.timeout))
 
 
 @router.post("/api/ingest")
@@ -395,7 +395,7 @@ def ingest_media(
         cmd += ["--limit", str(body.limit)]
     cmd += _ingest_cmd_opts(body)
     if not _acquire_ingest_slot():  # audit H3
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # run_tree_watched, not a single wall-clock cap: the old fixed 1800s could
         # not finish a 200-clip import (measured 94 minutes) yet was still too long
@@ -454,7 +454,7 @@ def reingest_media(
         )
     import subprocess, sys, proctree
     if not _acquire_ingest_slot():  # audit H3 — don't run concurrently with another ingest
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # Single-file mode (ingest.py handles a file path as --dir). The old
         # `--dir <parent> --limit 1` re-processed the alphabetically-first file of
@@ -965,7 +965,7 @@ async def ingest_media_ws(
     target = _user_dir_or_400(body.path, "路徑不是有效的資料夾：{path}")
     _assert_ingest_path_safe(target)
     if not _acquire_ingest_slot():  # audit H3 — shared single-flight with REST ingest/reingest
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     task = asyncio.create_task(_run_ingest_with_ws(target, body.limit, _ingest_cmd_opts(body)))
     _ingest_ws_tasks.add(task)
     task.add_done_callback(_on_ingest_ws_done)

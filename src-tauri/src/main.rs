@@ -413,7 +413,7 @@ fn library_state(lib: tauri::State<'_, Library>) -> HashMap<&'static str, String
 fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let target = PathBuf::from(path.trim());
     if !target.is_absolute() || !target.is_dir() {
-        return Err("找不到此資料夾，或此路徑並非資料夾".into());
+        return Err("找不到此資料夾，或此路徑不是資料夾".into());
     }
     let lib = app.state::<Library>();
     let mut st = lib.0.lock().unwrap();
@@ -423,7 +423,7 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
     }
     match http_get_body(st.port, "/api/library/busy") {
         Some(body) if body.contains("\"busy\":true") => {
-            return Err(format!("有工作正在進行中，請於完成後再切換素材庫：{body}"));
+            return Err(format!("有工作正在進行中，請在完成後再切換素材庫：{body}"));
         }
         Some(_) => {}
         // The old backend is unreachable: nothing of its can be interrupted, so

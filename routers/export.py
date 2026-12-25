@@ -101,7 +101,7 @@ def _write_export(dest: Path, content: str) -> None:
             except PermissionError:
                 if attempt == 4:
                     raise ApiError(
-                        409, "無法取代 {path}：檔案可能正由其他程式開啟，或為唯讀。請關閉後重新匯出；原有檔案未受影響。", path=str(dest))
+                        409, "無法取代 {path}：檔案可能已在其他程式中開啟，或是唯讀檔案。請先關閉該檔案再重新匯出；原有檔案未受影響。", path=str(dest))
                 time.sleep(0.25)
     finally:
         try:

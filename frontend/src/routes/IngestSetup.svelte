@@ -152,7 +152,7 @@
     if (bad) { presetNote = $t('路徑包含「{ch}」，捷徑格式不支援此字元', { ch: bad[0] }); return }
     if (presets.some((p) => PRESET_UNSAFE.test(p.path) || PRESET_UNSAFE.test(p.label))) {
       // Writing now would persist the damage to the existing entries too.
-      presetNote = $t('現有捷徑包含「;」或「|」，因此無法新增。請至「設定 → 進階」重設 ingest.source_presets（所有捷徑將一併清除），再重新加入')
+      presetNote = $t('現有捷徑包含「;」或「|」，因此無法新增。請至「設定 → 進階」重設 ingest.source_presets（所有捷徑將一併清除），再重新加入。')
       return
     }
     const label = (val.replace(/\/+$/, '').split('/').pop() || val).slice(0, 24)
@@ -193,10 +193,10 @@
   })
 
   $: TOGGLES = [
-    ['skip_vision', $t('略過畫面分析'), $t('僅轉錄，不進行 AI 畫面描述')],
+    ['skip_vision', $t('略過畫面分析'), $t('僅轉錄，不產生 AI 畫面描述')],
     ['refresh', $t('重新處理素材庫中已有的檔案'), $t('重新擷取畫面並產生描述，360 素材會重新投影；沿用原有的逐字稿')],
     ['recursive', $t('包含子資料夾'), $t('掃描所有層級的子資料夾')],
-    ['skip_failed', $t('容許畫面分析失敗'), $t('少數影格失敗時不中斷（適合長時間無人值守的匯入）')],
+    ['skip_failed', $t('容許畫面分析失敗'), $t('少數影格失敗時不中斷（適合整夜執行的匯入）')],
     ['no_embed', $t('不重建索引'), $t('匯入後不自動重建語意搜尋索引')],
   ]
 </script>
@@ -274,7 +274,7 @@
                 <option value={l.code}>{l.label} · {l.code}</option>
               {/each}
             </select>
-            <div class="optlabel"><span>{$t('語言')}</span><Mono dim style="font-size:10px;">{$t('不自動偵測語言。若素材並非中文，請在此選擇對應的語言。')}</Mono></div>
+            <div class="optlabel"><span>{$t('語言')}</span><Mono dim style="font-size:10px;">{$t('不自動偵測語言。若素材不是中文，請在此選擇對應的語言。')}</Mono></div>
           </div>
         </div>
 
@@ -293,7 +293,7 @@
             </select>
             <div class="optlabel"><span>{$t('模型')}{visionNote ? ` · ${visionNote}` : ''}</span><Mono dim style="font-size:10px;">{$t('選擇後立即儲存為預設值（與「設定 → 畫面描述」為同一項設定）')}{engines && !(engines.vision_models?.length) ? $t(' · 無法連線至 Ollama') : ''}</Mono></div>
           </div>
-          <div class="pendrow"><Mono dim>{$t('標籤清單 · 擷取影格數')}</Mono><span class="pend">{$t('尚未開放選擇')}</span></div>
+          <div class="pendrow"><Mono dim>{$t('標籤詞庫 · 擷取影格數')}</Mono><span class="pend">{$t('尚未開放選擇')}</span></div>
         </div>
       </div>
 
@@ -313,7 +313,7 @@
             <Eyebrow>{$t('預估時間')}</Eyebrow>
             {#if estimate}
               <div class="estrow"><span>{$t('約需')}</span><Mono>{hhmm(estimate.seconds)}</Mono></div>
-              <div class="estrow dim"><span>{$t('上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
+              <div class="estrow dim"><span>{$t('時間上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
               <Mono dim style="font-size:9.5px;line-height:1.5;display:block;margin-top:4px;">
                 {$t('依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
               </Mono>
@@ -323,7 +323,7 @@
           </div>
         {/if}
         <div class="noticebox">
-          <Mono dim style="font-size:10px;">◇ {$t('提醒')}<br/>{$t('檔案於此電腦處理，不會上傳；僅在將 AI 模型指定至其他伺服器時，畫面與逐字稿才會傳送至該伺服器。匯入與收卡均不會刪除來源檔案。')}</Mono>
+          <Mono dim style="font-size:10px;">◇ {$t('提醒')}<br/>{$t('檔案在此電腦上處理，不會上傳。只有將 AI 模型指定至其他伺服器時，畫面與逐字稿才會傳送到該伺服器。匯入與過卡都不會刪除來源檔案。')}</Mono>
         </div>
       </div>
     </div>

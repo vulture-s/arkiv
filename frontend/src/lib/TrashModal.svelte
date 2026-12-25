@@ -147,7 +147,7 @@
             <div class="row">
               <div class="meta">
                 <div class="fname">{item.filename}</div>
-                <Mono dim style="font-size:10px;">{$t('刪除 {deleted} · 保留期限 {expires}', { deleted: fmt(item.deleted_at), expires: fmt(item.expires_at) })}</Mono>
+                <Mono dim style="font-size:10px;">{$t('刪除日期 {deleted} · 保留至 {expires}', { deleted: fmt(item.deleted_at), expires: fmt(item.expires_at) })}</Mono>
               </div>
               <button class="ak-btn" on:click={() => restore(item)} disabled={busyId === item.id}>{$t('還原')}</button>
             </div>

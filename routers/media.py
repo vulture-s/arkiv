@@ -682,7 +682,7 @@ def get_media_waveform(
         raise HTTPException(404, "找不到檔案")
     peaks = _compute_waveform(str(file_path), bins)
     if peaks is None:
-        raise HTTPException(500, "波形計算失敗")
+        raise HTTPException(500, "無法產生波形圖")
     payload = {"media_id": media_id, "bins": bins, "peaks": peaks}
     try:
         # audit L5: atomic write (tmp + os.replace) — a direct write_text could
@@ -1020,7 +1020,7 @@ def retranscribe_media(
         raise HTTPException(409, "此素材正在轉錄")
     if not _acquire_ingest_slot():
         transcribe_jobs.finish(media_id, state="idle")
-        raise HTTPException(409, "匯入或轉錄正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入或轉錄正在進行中，請在完成後再試")
     try:
         import transcribe as tr
         with progress.capture(lambda ev: transcribe_jobs.update(media_id, **ev)):
@@ -1140,7 +1140,7 @@ def activate_transcript(
         raise HTTPException(404, "找不到")
     row = db.get_transcript(media_id, body.lang)
     if not row:
-        raise HTTPException(404, "該語言尚無逐字稿")
+        raise HTTPException(404, "尚無此語言的逐字稿")
     with db.get_conn() as conn:
         # Archive what is active NOW before replacing it. media.* can be newer than
         # its archive row — the correction dictionary (corrections.apply) rewrites
@@ -1173,7 +1173,7 @@ def retry_vision(
     frames = db.get_frames(media_id)
     empty_frames = [f for f in frames if not f.get("description")]
     if not empty_frames:
-        return {"ok": True, "message": "所有影格均已有描述", "patched": 0}
+        return {"ok": True, "message": "所有影格都已有描述", "patched": 0}
 
     import vision as vis
     frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
@@ -1182,7 +1182,7 @@ def retry_vision(
     # be retried at once, but the same clip twice would have both runs writing the
     # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
     if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
-        raise HTTPException(409, "此素材正在重新分析畫面")
+        raise HTTPException(409, "正在補齊此素材的畫面描述，請在完成後再試")
     try:
         # The sink is bound here and nowhere else: `vision.describe_frames` reports
         # into whatever context it happens to run in, and knows nothing about jobs,

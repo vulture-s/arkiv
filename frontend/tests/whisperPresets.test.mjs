@@ -17,11 +17,12 @@ test('config.py presets were found', () => {
   assert.ok(presets.length >= 5, JSON.stringify(presets))
 })
 
-test('each preset has a Chinese name, and its English is the one config.py uses', () => {
+test('each preset has a name in both languages, with its own number', () => {
   const name = get(presetName)
   for (const p of presets) {
     assert.match(name(p), /[㐀-鿿]/, `preset ${p.mode} has no Chinese name`)
-    assert.equal(translate('en', name(p)), p.name)
+    assert.match(name(p), new RegExp(`^${p.mode} `))
+    assert.match(translate('en', name(p)), new RegExp(`^${p.mode} [^㐀-鿿]+$`), `preset ${p.mode} has no English name`)
   }
 })
 

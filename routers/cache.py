@@ -105,7 +105,7 @@ def clear_cache(
     _assert_same_site(request)
     # #15: never rmtree the index out from under an active rebuild.
     if target in ("chromadb", "all") and _embed_guard.active:
-        raise HTTPException(409, "語意搜尋索引正在重建，請於完成後再清除")
+        raise HTTPException(409, "語意搜尋索引正在重建，請在完成後再清除")
     cleared = []
     if target in ("thumbnails", "all"):
         thumbs = config.THUMBNAILS_DIR

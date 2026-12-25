@@ -13,10 +13,10 @@ export const POOL_SORTS = [
   ['shot_old', t('拍攝 舊→新')],
   ['name', t('檔名 A→Z')],
   ['name_desc', t('檔名 Z→A')],
-  ['duration', t('時長 長→短')],
-  ['duration_asc', t('時長 短→長')],
-  ['size', t('容量 大→小')],
-  ['size_asc', t('容量 小→大')],
+  ['duration', t('長度 長→短')],
+  ['duration_asc', t('長度 短→長')],
+  ['size', t('檔案大小 大→小')],
+  ['size_asc', t('檔案大小 小→大')],
   ['rating', t('評分')],
 ]
 // The page is divided by shoot day in the two shoot-date orders, so it opens in one.

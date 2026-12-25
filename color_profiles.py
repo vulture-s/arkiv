@@ -434,7 +434,7 @@ def save_user_lut(filename: str, data: bytes) -> str:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise InvalidLUT("並非文字格式的 .cube 檔")
+        raise InvalidLUT("不是文字格式的 .cube 檔")
     validate_cube(text)
     stem = _UNSAFE_NAME.sub("_", Path(filename or "").stem).strip(" ._") or "imported"
     USER_LUT_DIR.mkdir(parents=True, exist_ok=True)

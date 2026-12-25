@@ -33,7 +33,7 @@
   // status → { label, sev }. sev: ok | warn | bad. Drives the badge colour.
   $: STATUS = {
     ok: { label: '✓', sev: 'ok' },
-    project_unregistered: { label: $t('未登記'), sev: 'warn' },
+    project_unregistered: { label: $t('不在專案清單'), sev: 'warn' },
     db_missing: { label: $t('素材庫無索引'), sev: 'warn' },
     chroma_missing: { label: $t('無語意搜尋索引'), sev: 'warn' },
     nas_unmounted: { label: $t('素材庫離線'), sev: 'warn' },
@@ -156,7 +156,7 @@
       body.dest = destPath.trim()
       if (destName.trim()) body.dest_name = destName.trim()
     } else {
-      if (!existingProj) { pushToast($t('請選擇目的專案'), 'error'); return }
+      if (!existingProj) { pushToast($t('請選擇目的地專案'), 'error'); return }
       body.dest = existingProj
     }
     // round-5 #35 (codex): copy the bin whose detail is OPEN (detail.id), not
@@ -234,11 +234,11 @@
   <div class="body">
     <!-- left: bin list + create -->
     <aside class="side">
-      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨素材庫引用')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨素材庫')}</Eyebrow>
       <div class="createrow">
         <input class="ak-input newname" placeholder={$t('新精選集名稱…')} bind:value={newName}
                on:keydown={(e) => e.key === 'Enter' && create()} />
-        <button class="ak-btn" on:click={create} title={$t('新建精選集')} aria-label={$t('新建精選集')}>＋</button>
+        <button class="ak-btn" on:click={create} title={$t('新增精選集')} aria-label={$t('新增精選集')}>＋</button>
       </div>
       <div class="binlist">
         {#each bins as b (b.id)}
@@ -253,7 +253,7 @@
             <button class="ak-btn retry" on:click={loadBins}>{$t('重試')}</button>
           </div>
         {:else if !bins.length}
-          <Mono dim style="font-size:10.5px;display:block;padding:8px 2px;">{$t('尚無精選集。請於上方新增，或於素材庫、搜尋頁選取素材後加入。')}</Mono>
+          <Mono dim style="font-size:10.5px;display:block;padding:8px 2px;">{$t('尚無精選集。請在上方新增，或在素材庫、搜尋頁選取素材後加入。')}</Mono>
         {/if}
       </div>
     </aside>
@@ -261,7 +261,7 @@
     <!-- right: active bin detail -->
     <main class="detail">
       {#if !detail}
-        <div class="empty">{bins.length ? $t('選擇精選集') : $t('精選集是跨素材庫的手動清單。請於搜尋結果或素材庫選取素材後加入。')}</div>
+        <div class="empty">{bins.length ? $t('選擇精選集') : $t('精選集是手動挑選的清單，可以跨素材庫。請在搜尋結果或素材庫選取素材後加入。')}</div>
       {:else}
         <div class="dhead">
           {#if renaming}
@@ -304,14 +304,14 @@
             <div class="cprow">
               <Mono dim style="font-size:10px;letter-spacing:0.08em;">{$t('方式')}</Mono>
               <label class="radio" title={$t('新專案僅記錄原始檔的位置，不複製檔案；仍會產生縮圖與 proxy。原素材庫離線時無法讀取原始檔。')}>
-                <input type="radio" bind:group={copyMode} value="reference" /> {$t('引用原始檔（不複製）')}
+                <input type="radio" bind:group={copyMode} value="reference" /> {$t('參照原始檔（不複製）')}
               </label>
-              <label class="radio" title={$t('將檔案複製至新專案並校驗。可單獨攜帶，不受原素材庫離線影響，但會占用額外空間。')}>
+              <label class="radio" title={$t('將檔案複製至新專案並驗證。可單獨攜帶，不受原素材庫離線影響，但會占用額外空間。')}>
                 <input type="radio" bind:group={copyMode} value="copy" /> {$t('複製檔案')}
               </label>
             </div>
             <div class="cprow">
-              <label class="radio" title={$t('僅重新轉錄，不產生畫面描述，也不建立語意搜尋索引。原素材庫的分析結果不會帶入新專案；如有需要，請之後於新專案重新處理素材。')}>
+              <label class="radio" title={$t('僅重新轉錄，不產生畫面描述，也不建立語意搜尋索引。原素材庫的分析結果不會帶入新專案；如有需要，之後請在新專案中重新處理素材。')}>
                 <input type="checkbox" bind:checked={fastMode} /> {$t('快速（僅轉錄，不分析畫面）')}
               </label>
               <div class="grow"></div>
@@ -327,9 +327,9 @@
             {/if}
             {#if copySummary}
               <div class="cpsummary">
-                <Mono style="font-size:11px;font-weight:600;">{$t('完成 → {dest}：{n} 支（{mode}）', { dest: copySummary.dest, n: copySummary.copied, mode: copySummary.mode === 'copy' ? $t('檔案已複製') : $t('引用原始檔') })}</Mono>
+                <Mono style="font-size:11px;font-weight:600;">{$t('完成 → {dest}：{n} 支（{mode}）', { dest: copySummary.dest, n: copySummary.copied, mode: copySummary.mode === 'copy' ? $t('檔案已複製') : $t('參照原始檔') })}</Mono>
                 {#if copySummary.index_skipped_busy}
-                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 尚未建立索引：另一項匯入正在進行中，目的專案目前無法搜尋這些素材。若方式為「複製檔案」，請稍後於目的專案重新匯入；若為「引用原始檔」，請稍後重新執行一次')}</Mono>
+                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 尚未建立索引：另一項匯入正在進行中，目前無法在目的地專案搜尋這些素材。若方式為「複製檔案」，請稍後在目的地專案重新匯入；若為「參照原始檔」，請稍後重新執行一次。')}</Mono>
                 {/if}
                 {#if copySummary.skipped.length}
                   <Mono style="font-size:10px;color:var(--ink);">{$t('略過 {n} 支：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>

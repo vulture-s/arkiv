@@ -202,7 +202,7 @@
             // on hundreds of names (#497 review N1). Count shows in the summary.
             if (ev.reason === 'conflict' && !conflictToasted) {
               conflictToasted = true
-              pushToast($t('目的地已有同名但內容不同的檔案（{name} 等），未覆寫。請於收卡結束後重新命名', { name: ev.name }), 'error')
+              pushToast($t('目的地已有同名但內容不同的檔案（{name} 等），未覆寫。請在過卡結束後重新命名。', { name: ev.name }), 'error')
             }
           } else if (ev.type === 'phase') {
             // mhl_failed is terminal for this destination: keep the row's own
@@ -225,7 +225,7 @@
       if (phase !== 'done') {
         // The stream ended without a `done` event — say so, or "failed" has no reason.
         phase = 'done'; doneCode = doneCode ?? 1; card = card || 'failed'
-        err = $t('連線中斷，未收到本次收卡的結果。請重新預覽後再執行一次')
+        err = $t('連線中斷，未收到本次過卡的結果。請重新預覽後再執行一次。')
       }
     } catch (e) {
       if (stopped || e.name === 'AbortError') {
@@ -235,7 +235,7 @@
       } else if (!summary) { // with the `done` event in hand the result is known; a broken tail changes nothing
         // a refusal carries the server's own words; anything else is the connection
         err = e?.status ? apiErrorText(e)
-          : `${$t('連線中斷，未收到本次收卡的結果。請重新預覽後再執行一次')} (${e?.message || e})`
+          : `${$t('連線中斷，未收到本次過卡的結果。請重新預覽後再執行一次。')} (${e?.message || e})`
         phase = 'done'; doneCode = doneCode ?? 1; card = 'failed'
       }
     } finally {
@@ -256,7 +256,7 @@
       card = next.status
       if (next.summary && Object.keys(next.summary).length) summary = next.summary
       doneCode = card === 'done' ? 0 : (doneCode || 3)
-      if (card === 'done') { pushToast($t('同名衝突均已處理，校驗通過'), 'ok'); renameOpen = false }
+      if (card === 'done') { pushToast($t('同名衝突都已處理，驗證通過'), 'ok'); renameOpen = false }
     } catch (e) {
       const msg = apiErrorText(e)
       renameRows = renameRows.map((r) => (r.dst === row.dst && r.rel === row.rel ? { ...r, state: 'error', error: msg } : r))
@@ -326,19 +326,19 @@
 
 <svelte:window on:keydown={onKey} />
 
-<ConfirmDialog open={stopAsk} title={$t('要停止收卡嗎？')}
-  message={$t('已複製並校驗的檔案會保留，之後可繼續收卡；正在複製的檔案須重新複製。')} confirmLabel={$t('停止')} cancelLabel={$t('繼續複製')}
+<ConfirmDialog open={stopAsk} title={$t('要停止過卡嗎？')}
+  message={$t('已複製並驗證的檔案會保留，之後可繼續過卡；正在複製的檔案須重新複製。')} confirmLabel={$t('停止')} cancelLabel={$t('繼續複製')}
   on:cancel={() => (stopAsk = false)} on:confirm={doStop} />
 
 <div class="artboard" data-theme={$resolvedTheme}>
   <!-- logo goes through escAction: mid-copy it asks before leaving (navigating
        away aborts the copy). The dialog's own ESC · CANCEL is the back control. -->
-  <PageBar title={$t('收卡')} onHome={escAction} back={false} />
+  <PageBar title={$t('過卡')} onHome={escAction} back={false} />
 
   <div class="dialog">
     <div class="dhead">
       <Eyebrow>{$t('記憶卡 → 備份')}</Eyebrow>
-      <div class="ak-display title">{preview ? $t('收卡 · {n} 個檔案', { n: preview.count }) : $t('收卡')}</div>
+      <div class="ak-display title">{preview ? $t('過卡 · {n} 個檔案', { n: preview.count }) : $t('過卡')}</div>
       <button class="esc" on:click={escAction}>ESC · {phase === 'running' ? $t('停止複製') : $t('取消')}</button>
     </div>
 
@@ -357,7 +357,7 @@
         </div>
 
         <div class="field">
-          <Eyebrow>{$t('整理規則（留空即沿用原本的資料夾結構）')}</Eyebrow>
+          <Eyebrow>{$t('整理規則（留空則沿用原本的資料夾結構）')}</Eyebrow>
           <input class="ak-input" placeholder="{'{date}/{camera}/{reel}'}" bind:value={organize} spellcheck="false" disabled={phase === 'running'} />
           <Mono dim style="font-size:9.5px;">{$t('可用欄位')} · {'{date} {camera} {reel} {stem} {ext}'}</Mono>
         </div>
@@ -408,7 +408,7 @@
           </div>
         {:else}
           <!-- running / done -->
-          <Eyebrow>{phase === 'running' ? $t('複製中 · 校驗與 MHL') : (stopped ? $t('收卡已停止') : (card === 'incomplete' ? $t('收卡不完整') : anyFailed ? $t('收卡失敗') : $t('收卡完成')))}</Eyebrow>
+          <Eyebrow>{phase === 'running' ? $t('複製中 · 驗證與 MHL') : (stopped ? $t('過卡已停止') : (card === 'incomplete' ? $t('過卡不完整') : anyFailed ? $t('過卡失敗') : $t('過卡完成')))}</Eyebrow>
           {#if curDst}<Mono dim style="font-size:10px;">→ {curDst}</Mono>{/if}
           <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' && summary ? 100 : pct}%;"></div></div>
           <Mono dim style="font-size:10.5px;">{$t('{n} 個檔案', { n: pTotal ? `${pDone}/${pTotal}` : pDone })}{pFailed ? ' · ' + $t('{n} 個失敗', { n: pFailed }) : ''}</Mono>
@@ -416,8 +416,8 @@
             <div class="stagerow">
               <span class="spin"></span>
               <Mono style="font-size:10.5px;">
-                {stage === 'mhl_write' ? $t('正在寫入 MHL 清單') : $t('正在核對 MHL 清單')}
-                — {$t('將重新讀取目的地資料夾中的所有檔案，包括本次複製的 {n} 個與先前的備份。此步驟不顯示逐檔進度，所需時間可能超過複製本身。', { n: stageFiles })}
+                {stage === 'mhl_write' ? $t('正在寫入 MHL 清單') : $t('正在驗證 MHL 清單')}
+                — {$t('將重新讀取目的地資料夾中的所有檔案，包括這次複製的 {n} 個檔案與先前的備份。此步驟不會顯示各檔案的進度，時間可能比複製還長。', { n: stageFiles })}
               </Mono>
             </div>
           {/if}
@@ -426,8 +426,8 @@
             {#each recent as r}
               <div class="prow file" class:fail={r.status === 'failed' || r.status === 'needs_rename'}>
                 <Mono style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;">{r.name}</Mono>
-                {#if r.mibs != null}<Mono dim style="font-size:10px;margin-left:auto;padding-right:8px;" title={$t('此檔案的複製速度（不含讀回驗證）')}>{r.mibs} MiB/s</Mono>{/if}
-                <span class="st {r.status === 'needs_rename' ? 'failed' : r.status}" title={r.status === 'skipped' ? $t('此檔案先前已複製並校驗，本次無須重新複製') : undefined}>{r.reason === 'conflict' ? $t('同名衝突') : r.status === 'failed' ? $t('失敗') : r.status === 'skipped' ? $t('先前已備份') : $t('已校驗')}</span>
+                {#if r.mibs != null}<Mono dim style="font-size:10px;margin-left:auto;padding-right:8px;" title={$t('此檔案的複製速度（不含複製後重新讀取驗證的時間）')}>{r.mibs} MiB/s</Mono>{/if}
+                <span class="st {r.status === 'needs_rename' ? 'failed' : r.status}" title={r.status === 'skipped' ? $t('此檔案先前已複製並驗證，本次不需要重新複製') : undefined}>{r.reason === 'conflict' ? $t('同名衝突') : r.status === 'failed' ? $t('失敗') : r.status === 'skipped' ? $t('先前已備份') : $t('已驗證')}</span>
               </div>
             {/each}
           </div>
@@ -437,7 +437,7 @@
               {#each Object.entries(summary) as [dst, s]}
                 <div class="srow" class:fail={s.failed_files > 0}>
                   <Mono style="font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{base(dst)}</Mono>
-                  <Mono dim style="font-size:10px;">{$t('{n} 個已校驗', { n: s.verified_files })}{s.failed_files ? ' · ' + $t('{n} 個失敗', { n: s.failed_files }) : ''}{s.conflict_files?.length ? ' · ' + $t('{n} 個檔案與既有備份同名但內容不同（未覆寫）', { n: s.conflict_files.length }) : ''}{s.mhl_path ? ' · MHL' : ''}{s.error ? ' · ' + $t('MHL 處理失敗：{error}', { error: s.error }) : ''}</Mono>
+                  <Mono dim style="font-size:10px;">{$t('{n} 個已驗證', { n: s.verified_files })}{s.failed_files ? ' · ' + $t('{n} 個失敗', { n: s.failed_files }) : ''}{s.conflict_files?.length ? ' · ' + $t('{n} 個檔案與既有備份同名但內容不同（未覆寫）', { n: s.conflict_files.length }) : ''}{s.mhl_path ? ' · MHL' : ''}{s.error ? ' · ' + $t('MHL 處理失敗：{error}', { error: s.error }) : ''}</Mono>
                 </div>
               {/each}
             </div>
@@ -458,14 +458,14 @@
         {/if}
 
         <div class="noticebox">
-          <Mono dim style="font-size:10px;">◇ {$t('複製並以 xxh3 校驗，同時產生 ascMHL 清單。不會刪除來源記憶卡上的檔案。')}</Mono>
+          <Mono dim style="font-size:10px;">◇ {$t('複製並以 xxh3 驗證，同時產生 ascMHL 清單。不會刪除來源記憶卡上的檔案。')}</Mono>
         </div>
       </div>
     </div>
 
     <div class="footer">
       {#if err}<Mono style="font-size:11px;" class="errtext">{phase === 'done' ? `${statusLine('failed')} · ${err}` : err}</Mono>
-      {:else if phase === 'done' && stopped}<Mono style="font-size:11px;">{$t('■ 已停止 · 已校驗的檔案會保留，可繼續收卡')}</Mono>
+      {:else if phase === 'done' && stopped}<Mono style="font-size:11px;">{$t('■ 已停止 · 已驗證的檔案會保留，可繼續過卡')}</Mono>
       {:else if phase === 'done' && card && card !== 'done'}<Mono style="font-size:11px;" class="errtext">{statusLine(card, renamePending, leftOnCard)}</Mono>
       {:else if phase === 'done'}<Mono style="font-size:11px;" class={anyFailed ? 'errtext' : ''}>{statusLine(anyFailed ? 'failed' : 'done')}</Mono>{/if}
       <div class="grow"></div>
@@ -483,7 +483,7 @@
       <!-- Disabled only while a copy is actually in flight. Every other refusal
            is a toast naming what is missing, so the button is never mutely dead. -->
       <button class="ak-btn ak-btn--primary" on:click={doRun} disabled={phase === 'running'}
-              title={$t('開始複製至所有目的地')}>{phase === 'running' ? $t('複製中…') : (stopped && phase === 'done' ? $t('繼續收卡 →') : $t('開始收卡 →'))}</button>
+              title={$t('開始複製至所有目的地')}>{phase === 'running' ? $t('複製中…') : (stopped && phase === 'done' ? $t('繼續過卡 →') : $t('開始過卡 →'))}</button>
     </div>
   </div>
 </div>

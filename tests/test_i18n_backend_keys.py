@@ -57,11 +57,11 @@ def _app():
 
     @app.get("/h")
     def h():
-        raise apimsg.ApiError(409, "匯入正在進行中，請於完成後再試", headers={"Retry-After": "5"})
+        raise apimsg.ApiError(409, "匯入正在進行中，請在完成後再試", headers={"Retry-After": "5"})
 
     @app.get("/m")
     def m():
-        return {"ok": True, **apimsg.api_msg("已開始建立 {n} 個 proxy（於背景執行）", n=3)}
+        return {"ok": True, **apimsg.api_msg("已開始建立 {n} 個 proxy（在背景執行）", n=3)}
 
     return TestClient(app)
 
@@ -79,14 +79,14 @@ def test_api_error_keeps_detail_and_adds_key_params():
 def test_api_error_keeps_headers():
     r = _app().get("/h")
     assert r.status_code == 409 and r.headers["retry-after"] == "5"
-    assert r.json()["detail"] == "匯入正在進行中，請於完成後再試"
+    assert r.json()["detail"] == "匯入正在進行中，請在完成後再試"
 
 
 def test_api_msg_shape():
     assert _app().get("/m").json() == {
         "ok": True,
-        "message": "已開始建立 3 個 proxy（於背景執行）",
-        "message_key": "已開始建立 {n} 個 proxy（於背景執行）",
+        "message": "已開始建立 3 個 proxy（在背景執行）",
+        "message_key": "已開始建立 {n} 個 proxy（在背景執行）",
         "message_params": {"n": 3},
     }
 

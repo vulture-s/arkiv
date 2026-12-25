@@ -31,7 +31,7 @@
         <div class="title" id="ofr-title">{$t('目的地已有同名檔案 · {n} 個待處理', { n: pending })}</div>
         <div class="sub">
           {$t('下列檔案')}<strong>{$t('未複製')}</strong>{$t('：備份磁碟上已有同名但內容不同的檔案，arkiv 不會覆寫。')}
-          {$t('請輸入新檔名後再複製。所有檔案處理完畢並通過校驗之前，此記憶卡')}<strong>{$t('不可格式化')}</strong>{$t('。')}
+          {$t('請輸入新檔名後再複製。所有檔案處理完畢並通過驗證之前，此記憶卡')}<strong>{$t('不可格式化')}</strong>{$t('。')}
         </div>
       </div>
 
@@ -49,12 +49,12 @@
             </div>
 
             {#if r.state === 'renamed'}
-              <div class="ok">{$t('✓ 已複製為 {name} · 校驗通過', { name: base(r.dst_rel) })}</div>
+              <div class="ok">{$t('✓ 已複製為 {name} · 驗證通過', { name: base(r.dst_rel) })}</div>
             {:else if r.state === 'skipped'}
               <div class="warn">{$t('✗ 已略過，此檔案未備份至這個磁碟')}</div>
             {:else if r.confirmSkip}
               <div class="confirm">
-                <span class="warn">{$t('要略過此檔案嗎？略過後，這個磁碟上不會有此檔案的備份，收卡結果會標示為「收卡不完整」。')}</span>
+                <span class="warn">{$t('要略過此檔案嗎？略過後，這個磁碟上不會有此檔案的備份，過卡結果會標示為「過卡不完整」。')}</span>
                 <button class="ak-btn" on:click={() => setRow(i, { confirmSkip: false })}>{$t('取消')}</button>
                 <button class="ak-btn danger" disabled={busyKey === keyOf(r)}
                         on:click={() => dispatch('skip', { row: r })}>{$t('確定略過（不備份）')}</button>
@@ -78,7 +78,7 @@
       </div>
 
       <div class="actions">
-        <span class="dim">{pending ? $t('關閉後可從頁面下方重新開啟') : $t('同名衝突均已處理')}</span>
+        <span class="dim">{pending ? $t('關閉後可從頁面下方重新開啟') : $t('同名衝突都已處理')}</span>
         <button class="ak-btn" disabled={!!busyKey} on:click={() => dispatch('close')}>{pending ? $t('稍後處理') : $t('關閉')}</button>
       </div>
     </div>

@@ -101,7 +101,7 @@ export function playbackFailureMessage(diag) {
       if (diag.proxiesDisabled && diag.message) return diag.message
       return diag.reason ? tr('瀏覽器無法播放此編碼（{reason}）', { reason: diag.reason }) : tr('瀏覽器無法播放此編碼')
     case FORBIDDEN:
-      return tr('沒有讀取此檔案的權限（並非編碼問題）')
+      return tr('沒有讀取此檔案的權限（不是編碼問題）')
     case MISSING:
       return tr('找不到此檔案，可能已移動或刪除')
     case UNREACHABLE:
@@ -121,5 +121,5 @@ export function playbackFailureMessage(diag) {
  */
 export function proxyButtonLabel(diag) {
   if (!diag || !diag.canProxy) return null
-  return diag.proxiesDisabled ? tr('僅為這支素材建立 proxy') : tr('建立 proxy 後可播放')
+  return diag.proxiesDisabled ? tr('僅為此素材建立 proxy') : tr('建立 proxy 後可播放')
 }

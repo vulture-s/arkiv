@@ -36,13 +36,13 @@ test('trApi / apiText: zh-TW unchanged, English via key+params, fixed text via i
   try {
     assert.equal(apiText(body, 'detail'), 'Media file not found: /Volumes/A/x.mov')
     assert.equal(apiText({ detail: '找不到素材' }, 'detail'), 'Clip not found', 'fixed sentence needs no key')
-    assert.equal(apiText({ message: '所有 proxy 均已存在' }), 'All proxies already exist')
+    assert.equal(apiText({ message: '所有 proxy 都已存在' }), 'All proxies already exist')
     assert.equal(apiText({ message: 'done', message_key: null }), 'done')
     assert.equal(apiText({ message: '字典裡沒有的後端句子' }), '字典裡沒有的後端句子', 'unknown text falls back to Chinese')
     assert.equal(
-      trApi(null, '無法存取此路徑（{reason}）。若為網路磁碟，請先在{fm}開啟此位置並登入，再返回此處{action}。',
+      trApi(null, '無法存取此路徑（{reason}）。若為網路磁碟，請先在「{fm}」開啟此位置並登入，再回到這裡{action}。',
         { reason: '拒絕存取。', fm: '檔案總管', action: '匯出' }, ['fm', 'action']),
-      'Cannot access this path (拒絕存取。). If it is a network drive, open this location in File Explorer and sign in first, then come back and retry (Export).',
+      'Cannot access this path (拒絕存取。). If it is on a network drive, open the location in File Explorer and sign in, then come back here and choose “Export” again.',
       'word params translate, OS reason stays verbatim',
     )
     assert.equal(apiText(undefined), undefined)
@@ -60,12 +60,12 @@ test('user data in params is never translated — only the params the backend ma
     // ...while a marked word param is translated and the OS reason is not.
     const pa = {
       detail: 'x',
-      detail_key: '無法存取此路徑（{reason}）。若為網路磁碟，請先在{fm}開啟此位置並登入，再返回此處{action}。',
+      detail_key: '無法存取此路徑（{reason}）。若為網路磁碟，請先在「{fm}」開啟此位置並登入，再回到這裡{action}。',
       detail_params: { reason: '匯出', fm: '檔案總管', action: '加入' },
       detail_tr_params: ['fm', 'action'],
     }
     assert.equal(apiText(pa, 'detail'),
-      'Cannot access this path (匯出). If it is a network drive, open this location in File Explorer and sign in first, then come back and retry (Add).')
+      'Cannot access this path (匯出). If it is on a network drive, open the location in File Explorer and sign in, then come back here and choose “Add” again.')
   } finally {
     localePref.set('zh-TW')
   }

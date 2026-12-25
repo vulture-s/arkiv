@@ -25,9 +25,9 @@ const notTrashedHint = () => tr('原始檔未移至回收桶，標籤、評分�
 // stays); several can arrive joined with "; ". Anything else is shown as it came.
 const WARNINGS = [
   [/^external path outside allowed roots/, () => tr('檔案位於素材庫資料夾以外，arkiv 不會移動該處的檔案')],
-  [/^file move to trash failed/, () => tr('檔案無法移至回收桶，仍保留於原位置')],
+  [/^file move to trash failed/, () => tr('檔案無法移至回收桶，仍保留在原位置')],
   [/^其他素材列仍引用同一個檔案（id ([^）]*)）/, // i18n-ignore matches the server's text
-    (m) => tr('另有素材使用同一個檔案（編號 {ids}），檔案保留於原位置', { ids: m[1] })],
+    (m) => tr('另有素材使用同一個檔案（編號 {ids}），檔案保留在原位置', { ids: m[1] })],
   [/^精選集未能清除此素材（([^）]*)）/, // i18n-ignore matches the server's text
     (m) => tr('無法自精選集移除此素材（{error}）。此編號日後可能由其他素材使用，請檢查精選集的內容', { error: m[1] })],
 ]

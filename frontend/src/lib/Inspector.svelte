@@ -181,7 +181,7 @@
       .then((src) => {
         if (!current()) return
         dragState = 'ready'
-        dragMsg = src.keyframe_cut ? $t('從最接近的關鍵影格開始擷取，開頭可能多出數個影格') : ''
+        dragMsg = src.keyframe_cut ? $t('從最接近的編碼關鍵影格（I-frame）開始擷取，開頭可能多出數個影格') : ''
       })
       .catch((e) => { if (current()) { dragState = 'error'; dragMsg = e?.message || String(e) } })
   }
@@ -679,7 +679,7 @@
       reAsk = { action, title: $t('要重新轉錄此素材嗎？'), label: $t('開始重新轉錄'),
         message: $t('將以目前的模型重新轉錄此素材，並覆寫既有結果，包括手動修正的內容。開始後無法中途停止。') }
     } else if (action === 'reingest') {
-      reAsk = { action, title: $t('要重建此素材的畫面與索引嗎？'), label: $t('開始重建'),
+      reAsk = { action, title: $t('要重做此素材的畫面分析嗎？'), label: $t('開始分析'),
         message: $t('將重新擷取影格、產生畫面描述並更新索引，覆寫既有的畫面描述。逐字稿不受影響。開始後無法中途停止。') }
     } else doReprocess(action)
   }
@@ -711,19 +711,19 @@
   // transcript, with ✂ it is the raw Whisper segment text inside the window —
   // those are not the same document.
   $: EXPORT_TITLES = {
-    txt: $t('逐字稿純文字。若已設定 ✂ 範圍，則輸出範圍內各段的原文，未經潤稿'),
+    txt: $t('逐字稿純文字。若已設定 ✂ 範圍，則輸出範圍內各段的原文，未經潤稿。'),
   }
   // B13: CMX3600 only knows 23.976/24/25/29.97/30. media.fps arrives rounded
   // (MainLive), so 24/25/30 cover the NTSC rates too. Off-spec clips still export
   // (the server adds a WARNING comment to the EDL) — this just says so up front.
   $: edlOffSpec = media && typeof media.fps === 'number' && media.fps > 0 && ![24, 25, 30].includes(media.fps)
-  $: edlTitle = edlOffSpec ? $t('EDL 規格（CMX3600）不支援 {fps}p，於 Resolve 套合（conform）時時間碼可能不一致，建議改用 FCPXML', { fps: media.fps }) : ''
+  $: edlTitle = edlOffSpec ? $t('EDL 規格（CMX3600）不支援 {fps}p，在 Resolve 套片（conform）時，時間碼可能不一致，建議改用 FCPXML', { fps: media.fps }) : ''
 
   // 8.2i: same FCPXML, but its markers come from the transcript segments (who
   // said what, when) instead of the scene frames. Resolve: marker name = the
   // line (≤60 chars), marker notes = the full text. Honours ✂ like the others.
   $: TRANSCRIPT_MARKERS_TITLE =
-    $t('FCPXML，以逐字稿作為標記：原則上每段一個標記，過短的段落會合併（名稱為開頭約 60 字，備註最多 500 字）。若已設定 ✂ 範圍，僅輸出範圍內的段落')
+    $t('FCPXML，以逐字稿作為標記：原則上每段一個標記，過短的段落會合併（名稱為開頭約 60 字，備註最多 500 字）。若已設定 ✂ 範圍，僅輸出範圍內的段落。')
 
   const MOCK_TRANSCRIPT = [
     ['00:05', '我們從上海一路騎到拉薩，第十七天。', false], // i18n-ignore design-mock sample transcript (live=false only)
@@ -863,7 +863,7 @@
   // still has no timecode.
   $: exposure = media ? [media.iso && `ISO ${media.iso}`, media.ap, media.fl].filter(Boolean).join(' · ') : ''
   $: unread = !media ? [] : [
-    [media.kind !== 'audio' && !media.cam, $t('機身')],
+    [media.kind !== 'audio' && !media.cam, $t('機型')],
     [media.kind !== 'audio' && !media.lens, $t('鏡頭')],
     [media.kind !== 'audio' && !exposure, $t('曝光')],
     [media.kind !== 'image' && !media.tc, $t('時間碼')],
@@ -879,7 +879,7 @@
 <aside class="inspector" on:scroll={() => { if (corr && corr.stage !== 'form') corr = null }}>
   <div class="header">
     <Eyebrow style="margin-bottom:8px;">
-      {$t('檢視')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : [media.fps && `${media.fps}p`, media.res].filter(Boolean).join(' · ') || $t('影片')}
+      {$t('素材資訊')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : [media.fps && `${media.fps}p`, media.res].filter(Boolean).join(' · ') || $t('影片')}
     </Eyebrow>
     <div class="fname">{media.name}</div>
     <Mono dim style="font-size:10.5px;margin-top:4px;letter-spacing:0.04em;">
@@ -969,8 +969,8 @@
   {#if seenLines.length || (!frameScenes && media.seen)}
     <div class="block seen" bind:offsetHeight={seenHeight} style:min-height={frameScenes ? null : `${seenKept}px`}>
       <div class="blockhead">
-        <Eyebrow>{$t('AI 畫面判讀')}</Eyebrow>
-        <span class="caveat">{$t('機器判讀，可能有誤')}</span>
+        <Eyebrow>{$t('AI 畫面分析')}</Eyebrow>
+        <span class="caveat">{$t('由 AI 產生，可能有誤')}</span>
       </div>
       <div class="lines">
         {#each seenShown as s}
@@ -983,7 +983,7 @@
         {/each}
       </div>
       {#if seenLines.length > SEEN_SHORT}
-        <button class="moreexp" aria-expanded={seenAll} on:click={() => (seenAll = !seenAll)}>{seenAll ? $t('收起 ▴') : $t('全部 {n} 句 ▾', { n: seenLines.length })}</button>
+        <button class="moreexp" aria-expanded={seenAll} on:click={() => (seenAll = !seenAll)}>{seenAll ? $t('收合 ▴') : $t('全部 {n} 句 ▾', { n: seenLines.length })}</button>
       {/if}
     </div>
   {/if}
@@ -1017,7 +1017,7 @@
         <button class="ak-btn exp" title={TRANSCRIPT_MARKERS_TITLE}
                 disabled={!!exportBusy} aria-busy={exportBusy === 'clip:fcpxml.transcript'}
                 on:click={() => onExport('fcpxml', { ...(trimArgs || {}), markers: 'transcript' })}
-        >{$t('字幕標記')}{trimArgs ? ' ✂' : ''}{exportBusy === 'clip:fcpxml.transcript' ? ' …' : ''}</button>
+        >{$t('逐字稿標記')}{trimArgs ? ' ✂' : ''}{exportBusy === 'clip:fcpxml.transcript' ? ' …' : ''}</button>
       {:else}
         {#each EXPORT_FMTS as fmt}
           <button class="ak-btn exp">{fmt.toUpperCase()}</button>
@@ -1043,7 +1043,7 @@
   <!-- Below Rate/export: three tabs instead of one long scroll. Panes are hidden,
        not unmounted, so transcript edits and scroll state survive a
        tab switch and the player's keyboard shortcuts keep working. -->
-  <div class="tabs" role="tablist" aria-label={$t('檢視面板分頁')}>
+  <div class="tabs" role="tablist" aria-label={$t('資訊面板分頁')}>
     {#each INSP_TABS as [key, label]}
       <button class="tab" role="tab" class:on={tab === key} aria-selected={tab === key}
         on:click={() => (tab = key)}>{$t(label)}</button>
@@ -1054,7 +1054,7 @@
   <div class="block">
     <Eyebrow style="margin-bottom:8px;">{$t('檔案資訊')}</Eyebrow>
     <div class="metagrid">
-      {#if media.cam}<Mono dim>{$t('機身')}</Mono><Mono>{media.cam}</Mono>{/if}
+      {#if media.cam}<Mono dim>{$t('機型')}</Mono><Mono>{media.cam}</Mono>{/if}
       {#if media.lens}<Mono dim>{$t('鏡頭')}</Mono><Mono>{media.lens}</Mono>{/if}
       {#if exposure}<Mono dim>{$t('曝光')}</Mono><Mono>{exposure}</Mono>{/if}
       {#if media.tc}<Mono dim>TC</Mono><Mono>{media.tc}</Mono>{/if}
@@ -1062,7 +1062,7 @@
       {#if onSetColorProfile && media.kind !== 'audio'}
         <Mono dim>{$t('色彩')}</Mono>
         <div class="cprow">
-          <select class="cpsel" value={colorProfile || ''} disabled={cpBusy} on:change={pickProfile} title={$t('log 素材的色彩設定檔。縮圖與播放器立即套用，關鍵影格於執行「重建畫面與索引」後套用。')}>
+          <select class="cpsel" value={colorProfile || ''} disabled={cpBusy} on:change={pickProfile} title={$t('log 素材的色彩設定檔。縮圖與播放器會立即套用，關鍵影格會在執行「重做畫面分析」之後套用。')}>
             <option value="">{$t('未指定')}</option>
             <option value="none">{$t('非 log（不套用）')}</option>
             {#each vendors as v}
@@ -1084,7 +1084,7 @@
         {#if cpMsg || lutErr}<span></span><Mono style="font-size:10px;color:var(--danger);">{cpMsg || lutErr}</Mono>{/if}
       {/if}
     </div>
-    {#if unread.length}<div class="unread">{$t('檔案中未讀取到{list}。', { list: unread.join($t('、')) })}</div>{/if}
+    {#if unread.length}<div class="unread">{$t('檔案中找不到{list}的資料。', { list: unread.join($t('、')) })}</div>{/if}
   </div>
 
   {#if tags || hasCanon}
@@ -1195,7 +1195,7 @@
       <Mono dim style="font-size:9.5px;">IN {_tcf(inSec)} · OUT {_tcf(outSec)}</Mono>
     </div>
     {#if useVideo || useAudio}
-      <div class="keyhints" aria-label={$t('快捷鍵')}>
+      <div class="keyhints" aria-label={$t('鍵盤快速鍵')}>
         {#each KEY_HINTS as [k, what]}<span class="kh"><kbd>{$t(k)}</kbd>{$t(what)}</span>{/each}
       </div>
     {/if}
@@ -1329,7 +1329,7 @@
                 {#if sc.content_type && sc.content_type !== 'Undefined'}<span class="chip">{sc.content_type}</span>{/if}
                 {#if sc.edit_position}<span class="chip pos">{sc.edit_position}</span>{/if}
                 {#if sc.atmosphere}<span class="chip dim">{sc.atmosphere}</span>{/if}
-                {#if sc.energy}<span class="chip dim">{$t('能量 {energy}', { energy: sc.energy })}</span>{/if}
+                {#if sc.energy}<span class="chip dim">{$t('動感 {energy}', { energy: sc.energy })}</span>{/if}
               </div>
               {#if sc.description}<div class="scenedesc">{sc.description}</div>{/if}
               {#if sc.edit_reason}<div class="scenereason">▸ {sc.edit_reason}</div>{/if}
@@ -1358,7 +1358,7 @@
           {reBusy === 'retry-vision' ? (reProgress ? $t('分析中… {progress}', { progress: reProgress }) : $t('分析中…')) : $t('補齊畫面描述')}
         </button>
         <button class="ak-btn rebtn" disabled={!!reBusy} on:click={() => askReprocess('reingest')}>
-          {reBusy === 'reingest' ? $t('重建中…') : $t('重建畫面與索引')}
+          {reBusy === 'reingest' ? $t('分析中…') : $t('重做畫面分析')}
         </button>
       </div>
       <div class="reprow">
@@ -1368,7 +1368,7 @@
         <!-- ProRes Proxy into <source dir>/Proxy/<name>.mov, with source TC and
              every audio track, so Resolve can relink it. Not the button above:
              that one is the 720p H.264 the browser plays. -->
-        <button class="ak-btn rebtn" disabled={!!reBusy} title={$t('ProRes Proxy 儲存於原始檔旁的 Proxy/ 資料夾，保留時間碼與所有音軌，不覆寫既有檔案')} on:click={() => doReprocess('editor-proxy')}>
+        <button class="ak-btn rebtn" disabled={!!reBusy} title={$t('ProRes Proxy 儲存在原始檔旁的 Proxy/ 資料夾，保留時間碼與所有音軌，不覆寫既有檔案')} on:click={() => doReprocess('editor-proxy')}>
           {reBusy === 'editor-proxy' ? (reProgress ? $t('建立中… {progress}', { progress: reProgress }) : $t('建立中…')) : $t('剪輯用 proxy')}
         </button>
       </div>
@@ -1381,7 +1381,7 @@
     <!-- Last thing in the panel, away from the export buttons: the one action here
          that takes a clip out of the library (Trash keeps it for a while). -->
     <div class="block">
-      <button class="ak-btn del" on:click={onDelete} title={$t('從素材庫刪除此素材。原始檔若位於素材庫資料夾內，會移至回收桶')}>{$t('刪除素材')}</button>
+      <button class="ak-btn del" on:click={onDelete} title={$t('從素材庫刪除此素材。原始檔若位於素材庫資料夾內，會移至回收桶。')}>{$t('刪除素材')}</button>
     </div>
   {/if}
 

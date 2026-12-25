@@ -156,7 +156,7 @@ def transcribe_device(hw: Dict[str, Any]) -> Dict[str, str]:
         return {"device": "cuda", "label": "NVIDIA CUDA", "ok": "false",
                 "note": "未偵測到 NVIDIA 顯示卡：請將 ARKIV_WHISPER_DEVICE 設為 cpu（速度會明顯降低）"}
     if dev == "cpu":
-        return {"device": "cpu", "label": "CPU", "ok": "true", "note": "轉錄時間約為使用 GPU 的數倍"}
+        return {"device": "cpu", "label": "CPU", "ok": "true", "note": "轉錄時間約為使用 GPU 時的數倍"}
     return {"device": dev, "label": "NVIDIA CUDA" if dev == "cuda" else dev, "ok": "true", "note": ""}
 
 

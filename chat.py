@@ -305,7 +305,7 @@ def handle_analytics(
                 "SELECT COALESCE(SUM(duration_s), 0) AS s FROM media WHERE 1=1 {0}".format(where),
                 args,
             ).fetchone()
-            stat = "總時長 {0:.1f} 小時".format((row["s"] or 0) / 3600)
+            stat = "總長度 {0:.1f} 小時".format((row["s"] or 0) / 3600)
         elif metric == "by_month":
             rows = conn.execute(
                 "SELECT substr(processed_at, 1, 7) AS month, COUNT(*) AS n "

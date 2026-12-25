@@ -67,8 +67,8 @@ def path_access_message(exc: OSError, action: str = "加入") -> str:
 # them alongside the formatted text (apimsg.ApiError) and the English UI can
 # translate it. `fm` and `action` are themselves dictionary words.
 PATH_ACCESS_KEY = (
-    "無法存取此路徑（{reason}）。若為網路磁碟，請先在{fm}開啟此位置並登入，"
-    "再返回此處{action}。"
+    "無法存取此路徑（{reason}）。"
+    "若為網路磁碟，請先在「{fm}」開啟此位置並登入，再回到這裡{action}。"
 )
 
 

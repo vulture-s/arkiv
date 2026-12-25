@@ -234,7 +234,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
         dest_root = Path(body.dest).expanduser().resolve(strict=False)
         # refuse to bootstrap into an existing NON-empty project dir (avoid clobber)
         if (dest_root / ".arkiv" / "project.db").exists():
-            raise HTTPException(400, "目的地已是既有專案（包含 .arkiv/project.db），請選擇既有專案或其他路徑")
+            raise HTTPException(400, "目的地已經是專案（包含 .arkiv/project.db）。請改選「現有專案」，或使用其他路徑。")
         dest_root.mkdir(parents=True, exist_ok=True)
         dest_name = (body.dest_name or dest_root.name).strip() or dest_root.name
     else:

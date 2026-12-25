@@ -343,7 +343,7 @@
         >{$t('目前專案')}</button>
         <button
           class="facet" class:active={crossProject}
-          title={$t('同時搜尋所有已登記的專案（於「設定 → 專案」登記；免費版不適用）')}
+          title={$t('同時搜尋專案清單中的所有專案（在「設定 → 專案」新增；免費版不適用）')}
           on:click={() => setCrossProject(true)}
         >{$t('所有專案')}{#if projectCount}{' '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
@@ -365,7 +365,7 @@
     <div class="results">
       {#if crossProject && state === 'ok' && projectsQueried === 0}
         <div class="emptyresult">
-          {$t('尚未登記任何專案。請至')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('登記要一併搜尋的素材庫。')}
+          {$t('專案清單是空的。請至')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('新增要一併搜尋的素材庫。')}
         </div>
       {/if}
 

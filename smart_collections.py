@@ -318,7 +318,7 @@ DEFAULT_COLLECTIONS: List[Collection] = [
     ),
     Collection(
         key="unusable",
-        title="廢鏡 · 待汰",
+        title="可能無法使用",
         category="quality",
         tags=["模糊", "模糊畫面", "低解析度", "低解析", "不明物體", "屏幕", "電視"],
     ),
@@ -328,13 +328,13 @@ DEFAULT_COLLECTIONS: List[Collection] = [
     # Requires list_collections to feed the `tags` table into the classifier.
     Collection(
         key="a_roll",
-        title="A-roll · 主軸",
+        title="A-roll · 主要畫面",
         category="edit",
         tags=["a-roll"],
     ),
     Collection(
         key="b_roll",
-        title="B-roll · 輔助",
+        title="B-roll · 輔助畫面",
         category="edit",
         tags=["b-roll"],
     ),

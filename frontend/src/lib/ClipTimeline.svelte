@@ -57,7 +57,7 @@
 
 <div class="timeline">
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="lane" bind:this={lane} bind:clientWidth={width} title={$t('按一下即從該處播放，拖曳可設定 IN/OUT 範圍')}
+  <div class="lane" bind:this={lane} bind:clientWidth={width} title={$t('按一下就從該處播放，拖曳可設定 IN/OUT 範圍')}
     on:pointerdown={(e) => down(e, 'range')} on:pointermove={move} on:pointerup={up} on:pointercancel={() => (drag = null)}>
     {#if !frames || frames.length}
       <div class="pictures">
