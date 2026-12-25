@@ -4,7 +4,7 @@
   import Eyebrow from './Eyebrow.svelte'
   import Mono from './Mono.svelte'
   import Thumb from './Thumb.svelte'
-  import Waveform from './Waveform.svelte'
+  import ClipTimeline from './ClipTimeline.svelte'
   import { diagnosePlaybackFailure, playbackFailureMessage, proxyButtonLabel } from './streamDiag.js'
   import { onDestroy } from 'svelte'
   import { createInOutWriter } from './inoutWriter.js'
@@ -89,8 +89,10 @@
   }
   // Real audio waveform peaks (0..1) from the backend; null → flat fallback.
   export let peaks = null
+  export let frames = null // the clip's sampled pictures, timeline.js clipFrames(); null while they load
+  export let segments = null // transcript segments of the language on view, or null
   // The player element (video or audio) — bound so clicking a transcript line or
-  // the waveform seeks playback, and so the waveform playhead tracks currentTime.
+  // the timeline seeks playback, and so the timeline's playhead tracks currentTime.
   let playerEl = null
   let playProgress = 0 // 0..1 playhead position, driven by the player's timeupdate
   function seekTo(t) {
@@ -214,7 +216,7 @@
       outSec = op ?? null
     }
   }
-  // Debounced persist — waveform marker drags fire onTrim rapidly, so coalesce the
+  // Debounced persist — dragging a mark fires onTrim rapidly, so coalesce the
   // writes; marking the clip as touched locks out further auto-hydration.
   function _persistInOut() {
     _ioTouched = true
@@ -355,10 +357,14 @@
       case 'playRange': playRange(); break
     }
   }
-  // Waveform marker drag → set IN/OUT directly (no need to scrub the playhead there)
+  // The library knows a clip's length before the player does, and for a clip this
+  // browser cannot play the player never will.
+  $: clipSec = (media && media.sec) || mediaDuration
+  // A mark moved in the strip under the player → set IN/OUT directly (no need to
+  // scrub the playhead there)
   function onTrim(e) {
-    if (!mediaDuration) return
-    const t = e.detail.frac * mediaDuration
+    if (!clipSec) return
+    const t = e.detail.frac * clipSec
     freeze(t) // show the frame the marker sits on while it is being dragged
     if (e.detail.which === 'in') {
       inSec = t
@@ -367,6 +373,15 @@
       outSec = t
       if (inSec != null && inSec >= outSec) inSec = null
     }
+    _persistInOut()
+  }
+  // A stretch drawn in the strip: both marks at once, the picture follows the moving end.
+  function onRange(e) {
+    if (!clipSec) return
+    freeze(e.detail.at * clipSec)
+    inSec = e.detail.inFrac * clipSec
+    const out = e.detail.outFrac * clipSec
+    outSec = out - inSec < 1 / (media.fps || 25) ? null : out // drawn back to where it began
     _persistInOut()
   }
   function onLoadedMeta() {
@@ -399,8 +414,8 @@
     s = Math.max(0, Math.round(s))
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
   }
-  $: inFrac = inSec != null && mediaDuration ? inSec / mediaDuration : null
-  $: outFrac = outSec != null && mediaDuration ? outSec / mediaDuration : null
+  $: inFrac = inSec != null && clipSec ? inSec / clipSec : null
+  $: outFrac = outSec != null && clipSec ? outSec / clipSec : null
   // export args: include the trim window only when a real range is set
   $: trimArgs = (inSec != null || outSec != null) ? { in_s: inSec ?? 0, out_s: outSec ?? undefined } : null
   export let pathLabel = null // file path string; null → mock /vol/... path
@@ -946,6 +961,11 @@
     {/if}
   </div>
 
+  {#if clipSec && live && media.kind !== 'image'}
+    <ClipTimeline clip={media.id} {frames} {peaks} {segments} length={clipSec} progress={playProgress} {inFrac} {outFrac} playable={canSeek}
+      on:seek={(e) => seekFraction(e.detail)} on:trim={onTrim} on:range={onRange} on:clear={clearInOut} />
+  {/if}
+
   {#if seenLines.length || (!frameScenes && media.seen)}
     <div class="block seen" bind:offsetHeight={seenHeight} style:min-height={frameScenes ? null : `${seenKept}px`}>
       <div class="blockhead">
@@ -1021,7 +1041,7 @@
   </div>
 
   <!-- Below Rate/export: three tabs instead of one long scroll. Panes are hidden,
-       not unmounted, so the waveform, transcript edits and scroll state survive a
+       not unmounted, so transcript edits and scroll state survive a
        tab switch and the player's keyboard shortcuts keep working. -->
   <div class="tabs" role="tablist" aria-label={$t('檢視面板分頁')}>
     {#each INSP_TABS as [key, label]}
@@ -1171,7 +1191,7 @@
   <div class="pane" role="tabpanel" hidden={tab !== 'av'}>
   <div class="block">
     <div class="blockhead">
-      <Eyebrow>{$t('聲波')}</Eyebrow>
+      <Eyebrow>{$t('IN/OUT 範圍')}</Eyebrow>
       <Mono dim style="font-size:9.5px;">IN {_tcf(inSec)} · OUT {_tcf(outSec)}</Mono>
     </div>
     {#if useVideo || useAudio}
@@ -1179,7 +1199,6 @@
         {#each KEY_HINTS as [k, what]}<span class="kh"><kbd>{$t(k)}</kbd>{$t(what)}</span>{/each}
       </div>
     {/if}
-    <Waveform {peaks} progress={playProgress} {inFrac} {outFrac} on:seek={(e) => seekFraction(e.detail)} on:trim={onTrim} />
     {#if frameExact}
       <!-- frame-exact stepper: step one frame, mark at the exact frame boundary.
            The readout shows the frame rVFC confirms is actually on screen. -->

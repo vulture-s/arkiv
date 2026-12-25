@@ -339,7 +339,7 @@ export const matchLines = (q, ids, opts) => req(`/api/media/match-lines${qs({ q,
 // Grouped on the EXIF/sidecar shoot date, not the ingest date — see #291.
 export const getShootDateFacets = (opts) => req('/api/media/facets/shoot-date', opts)
 export const getMediaDetail = (id, opts) => req(`/api/media/${id}`, opts)
-export const getWaveform = (id, opts) => req(`/api/media/${id}/waveform`, opts)
+export const getWaveform = (id, opts) => req(`/api/media/${id}/waveform?bins=120`, opts)
 export const getScenes = (id, opts) => req(`/api/media/${id}/scenes`, opts)
 export const getMediaTags = (id, opts) => req(`/api/media/${id}/tags`, opts)
 

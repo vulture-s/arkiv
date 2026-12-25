@@ -243,7 +243,6 @@ export default {
   '標籤': 'Tags',
   '自動 {auto} · 手動 {manual}': '{auto} AUTO · {manual} MANUAL',
   '切換：AI 給的全部標籤 ⇄ 合併同義詞之後的標籤': 'Switch: every AI tag ⇄ tags with near-duplicates merged',
-  '聲波': 'Waveform',
   '（沒有說話聲）': '(no speech detected)',
   '場景時間軸': 'Scene timeline',
   '清晰度 {score}': 'focus {score}',

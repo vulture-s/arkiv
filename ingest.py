@@ -34,6 +34,7 @@ import collection_defs
 import color_profiles
 import config
 import db
+import filmstrip
 import frames as frm
 import mediatypes
 import smart_collections
@@ -772,6 +773,7 @@ def process_file(path: Path, skip_vision: bool, existing: Optional[Dict] = None,
         for frame in frame_data:
             if frame.get("thumbnail_path"):
                 frame["thumbnail_path"] = db.to_relative(frame["thumbnail_path"])
+        filmstrip.mark(frame_data)
         record["_frames"] = frame_data  # pass to caller for DB insert
 
         # Camera motion (optional, video only): per-scene pan/zoom/jitter,
@@ -2565,6 +2567,7 @@ def main():
                                     edit_position=fd.get("edit_position"),
                                     edit_reason=fd.get("edit_reason"),
                                     boundary_source=fd.get("boundary_source"),
+                                    looks_like=fd.get("looks_like"),
                                     _conn=conn,
                                 )
                                 if fd.get("camera_motion"):

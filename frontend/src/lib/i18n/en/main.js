@@ -149,7 +149,6 @@ export default {
   '可拖到剪輯軟體或 Finder': 'Drag to your NLE or Finder',
   '加入匯出選取': 'Add to export selection',
   '360 · 拖曳環視': '360 · drag to look around',
-  '點擊跳播 · 拖曳 IN/OUT 標記調整區間': 'Click to seek · drag the IN/OUT points to adjust the range',
   // ── routes/MainLive.svelte ──
   '本專案未登記，無法加入精選集 — 先到設定登記': 'This project is not registered and cannot be added to a bin. Register it in Settings first',
   '先選一個精選集或輸入新名稱': 'Pick a bin or enter a new name first',
@@ -323,4 +322,10 @@ export default {
   '原因寫在後端的執行記錄裡': 'see the backend log',
   '匯出整個素材庫的素材資料表（CSV，給 DaVinci Resolve 用）': 'Export the metadata CSV for the whole library (for DaVinci Resolve)',
   '匯出所選素材的資料表（CSV，給 DaVinci Resolve 用）': 'Export the metadata CSV for the selection (for DaVinci Resolve)',
+  '有對白 {n}': '{n} with dialogue',
+  '可用 {n}': '{n} good',
+  '無拍攝日期': 'No shoot date',
+  '點一下從該處播放，拖曳可設定 IN/OUT 範圍': 'Click to play from there; drag to set an IN/OUT range',
+  '橫條為有人說話的段落': 'The bars mark speech',
+  'IN/OUT 範圍': 'IN/OUT range',
 }

@@ -44,9 +44,10 @@ for (const theme of ['dark', 'light']) {
     assert.deepEqual(low, [])
   })
 
-  test(`${theme}: the selected card's frame stands out from the line round every card`, () => {
+  test(`${theme}: the selected clip's frame and the line under a day stand out from the page`, () => {
     const t = tokens(theme)
-    assert.ok(contrast(t.invert, t['card-line']) >= 3, `${t.invert} against ${t['card-line']}`)
+    assert.ok(contrast(t.invert, t.bg) >= 3, `${t.invert} against ${t.bg}`)
+    assert.ok(contrast(t.ink, t.bg) >= 3, `${t.ink} against ${t.bg}`)
   })
 }
 
@@ -65,14 +66,13 @@ test('--surface-3 is only the track of the thin progress bars, never behind text
   assert.deepEqual(uses.filter((l) => !/height: [1-4]px/.test(l.text)).map((l) => l.at), [])
 })
 
-test('the media grid paints no background; the lines between cards are drawn by the cards', () => {
-  // Its background used to show through the 1px gaps as the lines, and filled every
-  // cell without a card too: a dark brown slab in the light theme.
+test('the rows of clips paint no background: the end of a short row is just the page', () => {
+  // A background here once showed through the gaps as lines and filled every place
+  // without a card too: a dark brown slab in the light theme.
   const live = readFileSync(join(SRC, 'routes/MainLive.svelte'), 'utf8')
-  const rule = live.match(/\n {2}\.mediagrid \{([^}]*)\}/)
-  assert.ok(rule, '.mediagrid rule not found')
+  const rule = live.match(/\n {2}\.cliprow \{([^}]*)\}/)
+  assert.ok(rule, '.cliprow rule not found')
   assert.doesNotMatch(rule[1], /background/)
-  assert.match(live, /\.mediagrid :global\(\.card\) \{ box-shadow: 0 0 0 1px var\(--card-line\); \}/)
 })
 
 test('cyan is not a text colour outside the live and running marks', () => {

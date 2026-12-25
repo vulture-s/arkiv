@@ -30,6 +30,7 @@ import commands
 import config
 import corrections
 import db
+import filmstrip
 import framelines
 import media_delete
 import mediatypes
@@ -315,6 +316,7 @@ def list_media(
         for rec in records:
             rec["tags"] = tags_by_id.get(rec["id"], [])
         search_match.attach_descriptions(records)
+        filmstrip.attach(records)
         return {"items": records, "total": len(records), "search": True}
     # `camera:a7s3 tag:海邊 …` in the search box → typed filters (search_syntax).
     # `q` is narrowed to the free text; the filters become one SQL predicate that
@@ -499,6 +501,8 @@ def list_media(
         lines = search_match.attach_descriptions(items)
         if q:
             search_match.attach_matches(items, lines, semantic, q)
+        else:    # nothing was searched for, so there is no one picture to show
+            filmstrip.attach(items)
         resp = {"items": items, "total": total, "search": True}
         if parsed is not None:
             resp["parsed"] = parsed
@@ -529,8 +533,12 @@ def list_media(
         _resolve_record(rec)
         rec["tags"] = tags_by_id.get(rec["id"], [])
     search_match.attach_descriptions(records)
+    filmstrip.attach(records)
 
-    return {"items": records, "total": total, "search": False}
+    answer = {"items": records, "total": total, "search": False}
+    if offset == 0 and sort in ("shot_new", "shot_old"):
+        answer["days"] = db.get_shoot_day_totals(**filters)
+    return answer
 
 
 # Before /api/media/{media_id}, or that route takes "match-lines" for an id.
