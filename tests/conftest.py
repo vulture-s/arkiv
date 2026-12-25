@@ -287,6 +287,15 @@ def _no_real_vad_model(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_comparing_in_the_background(monkeypatch):
+    """Listing clips can start a thread that compares their pictures. It writes to the
+    library `config.DB_PATH` names when it gets its turn: this test's, just ahead of
+    the test itself, or the next one's. A test that wants it sets `_not_before` back."""
+    import filmstrip
+    monkeypatch.setattr(filmstrip, "_not_before", float("inf"))
+
+
+@pytest.fixture(autouse=True)
 def _isolate_install_meta(tmp_path, monkeypatch):
     """Keep the grandfather latch out of the developer's real home directory.
 
