@@ -1413,7 +1413,7 @@
   .del { font-size: 11px; padding: 4px 10px; width: 100%; color: var(--danger); border-color: var(--danger); }
   .del:hover { background: var(--danger); color: var(--danger-ink); }
   /* ancillary export disclosure (成品輔助) — visually secondary to the primary row */
-  .moreexp { appearance: none; background: none; border: none; padding: 4px 0; font: inherit; font-size: 10.5px; color: var(--quiet); cursor: pointer; }
+  .moreexp { appearance: none; background: none; border: none; padding: 4px 0; min-height: 24px; font: inherit; font-size: 10.5px; color: var(--quiet); cursor: pointer; }
   .moreexp:hover { color: var(--ink); }
   .exports.sub { margin-top: 6px; }
   .exp.ghost { font-size: 10.5px; color: var(--quiet); border-style: dashed; }
@@ -1431,23 +1431,23 @@
   .lutcanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; cursor: pointer; }
   .scrubbar {
     position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px;
-    padding: 14px 10px 8px; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent);
+    padding: 9px 10px 3px; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent);
   }
-  .scrubtrack { flex: 1; height: 14px; position: relative; cursor: pointer; touch-action: none; }
+  .scrubtrack { flex: 1; height: 24px; position: relative; cursor: pointer; touch-action: none; }
   .scrubtrack::before {
-    content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: rgba(243, 242, 238, 0.3);
+    content: ''; position: absolute; left: 0; right: 0; top: 11px; height: 2px; background: rgba(243, 242, 238, 0.3);
   }
-  .scrubfill { position: absolute; left: 0; top: 6px; height: 2px; background: #f3f2ee; pointer-events: none; }
+  .scrubfill { position: absolute; left: 0; top: 11px; height: 2px; background: #f3f2ee; pointer-events: none; }
   .scrubhead {
-    position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
+    position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
     background: #f3f2ee; pointer-events: none;
   }
-  .scrubtrack:hover::before, .scrubtrack.dragging::before { height: 4px; top: 5px; }
+  .scrubtrack:hover::before, .scrubtrack.dragging::before { height: 4px; top: 10px; }
   .lutpill { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
   .lutbtn { font-size: 10px; padding: 2px 8px; background: rgba(0,0,0,0.55); color: #f3f2ee; border-color: rgba(255,255,255,0.25); }
   .lutbtn.on { border-color: #e8b04a; color: #e8b04a; }
   .cprow { display: flex; gap: 6px; align-items: center; }
-  .cpsel { font: inherit; font-size: 11px; background: var(--surface-2); color: inherit; border: 1px solid var(--rule); padding: 1px 4px; max-width: 100%; }
+  .cpsel { font: inherit; font-size: 11px; background: var(--surface-2); color: inherit; border: 1px solid var(--rule); height: 24px; box-sizing: border-box; padding: 0 4px; max-width: 100%; }
   /* The native control bar renders light-on-white by default, which in this
      dark inspector reads as a broken white box rather than a play control
      (#420). `color-scheme` is what tells the engine to draw its own widgets
@@ -1475,17 +1475,19 @@
   .langtab {
     appearance: none; background: transparent; border: 1px solid var(--rule);
     font-family: var(--ak-mono); font-size: 9.5px; letter-spacing: 0.06em;
-    color: var(--ink-2); padding: 3px 8px; cursor: pointer; line-height: 1;
+    color: var(--ink-2); padding: 3px 8px; min-height: 24px; cursor: pointer; line-height: 1;
   }
   .langtab.on { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); font-weight: 700; }
   .langset {
     appearance: none; background: transparent; border: 1px dashed var(--rule-hi);
     font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--quiet); padding: 3px 8px; cursor: pointer; margin-left: 4px;
+    color: var(--quiet); padding: 3px 8px; min-height: 24px; cursor: pointer; margin-left: 4px;
   }
   .langset:hover { color: var(--ink); }
-  .lines { display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 1.5; padding-right: 4px; }
-  .line { display: flex; gap: 10px; }
+  /* Same 26px from line to line as before; the space between them now belongs to the
+     line, so a one-line sentence is 24px to click. */
+  .lines { display: flex; flex-direction: column; gap: 2px; margin: -3px 0; font-size: 12px; line-height: 1.5; padding-right: 4px; }
+  .line { display: flex; gap: 10px; padding: 3px 0; }
   .linetime { flex: 0 0 auto; min-width: 36px; font-family: var(--ak-mono); font-size: 10.5px; line-height: 18px; color: var(--quiet); }
   /* the sentence for the picture on screen */
   .line.now .linetime { color: var(--ink); }
@@ -1502,7 +1504,7 @@
   .corrchip {
     appearance: none; cursor: pointer; font-family: var(--ak-mono); font-size: 10.5px;
     background: var(--invert); color: var(--invert-ink); border: 1px solid var(--invert);
-    padding: 4px 8px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 4px 8px; min-height: 24px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .corrrefuse {
     font-size: 11px; color: var(--ink); background: var(--surface-2);
@@ -1518,15 +1520,15 @@
     font: inherit; font-size: 13px; background: var(--surface-2); color: var(--ink);
     border: 1px solid var(--rule-hi); padding: 5px 7px; width: 100%; box-sizing: border-box;
   }
-  .corrapply { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); }
+  .corrapply { display: flex; align-items: center; min-height: 24px; gap: 6px; font-size: 11px; color: var(--ink-2); }
   .correrr { font-size: 11px; color: var(--ink); border-left: 2px solid var(--invert); padding-left: 6px; word-break: break-all; }
   .corractions { display: flex; justify-content: flex-end; gap: 6px; }
   /* tags */
   .tagrow { display: flex; flex-wrap: wrap; gap: 5px; }
   .tagchip {
-    display: inline-flex; align-items: center; gap: 4px;
+    display: inline-flex; align-items: center; min-height: 24px; box-sizing: border-box;
     font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.03em;
-    padding: 2px 4px 2px 7px; border: 1px solid var(--rule-hi); color: var(--ink);
+    padding: 0 7px; border: 1px solid var(--rule-hi); color: var(--ink);
     background: var(--surface-2);
   }
   .tagchip.auto { border-style: dashed; border-color: var(--rule); color: var(--ink-2); }
@@ -1535,15 +1537,16 @@
   .tagtoggle {
     appearance: none; background: transparent; border: 1px solid var(--rule);
     font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.06em;
-    color: var(--ink-2); padding: 2px 6px; cursor: pointer;
+    color: var(--ink-2); padding: 2px 6px; min-height: 24px; cursor: pointer;
   }
   .tagtoggle:hover { color: var(--ink); border-color: var(--ink); }
   .tagchip .tagname { white-space: nowrap; }
   .tagx {
     appearance: none; background: transparent; border: none; cursor: pointer;
-    color: var(--ink-2); font-size: 13px; line-height: 1; padding: 0 2px;
+    color: var(--ink-2); font-size: 13px; line-height: 1; padding: 0; width: 24px; height: 24px; flex: 0 0 auto;
   }
-  .tagx:hover { color: var(--cyan); }
+  .tagchip .tagx { margin: -1px -8px -1px 0; } /* over the chip's own padding and border */
+  .tagx:hover { color: var(--ink); }
   .tagadd { display: flex; gap: 6px; margin-top: 8px; }
   .taginput { flex: 1; font-size: 11px; padding: 5px 8px; }
   .tagaddbtn { flex: 0 0 auto; padding: 5px 10px; }
@@ -1552,10 +1555,10 @@
   .person { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink); }
   .person .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ptime {
-    appearance: none; background: transparent; border: none; padding: 0; cursor: pointer;
+    appearance: none; background: transparent; border: none; padding: 0 4px; min-height: 24px; cursor: pointer;
     font-family: var(--ak-mono); font-size: 10px; color: var(--ink-2); text-decoration: underline dotted;
   }
-  .ptime:hover { color: var(--cyan); }
+  .ptime:hover { color: var(--ink); }
   .personbtn { margin-top: 8px; font-size: 10px; width: 100%; }
   .personadd { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .personrow { display: flex; gap: 6px; }

@@ -355,7 +355,7 @@
         {:else if state === 'loading'}
           <Mono dim style="font-size:10.5px;">{$t('搜尋中…')}</Mono>
         {:else if state === 'error'}
-          <Mono style="font-size:10.5px;color:var(--cyan);">{$t('錯誤：{error}', { error: err })}</Mono>
+          <Mono style="font-size:10.5px;color:var(--ink);">⚠ {$t('錯誤：{error}', { error: err })}</Mono>
         {:else}
           <Mono dim style="font-size:10.5px;">{$t('輸入查詢後按 Enter')}</Mono>
         {/if}
@@ -371,7 +371,7 @@
 
       {#if crossProject && fedErrors.length}
         <div class="fedbanner">
-          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--cyan);">⚠ {$t('{n} 專案查詢失敗', { n: fedErrors.length })}</Mono>
+          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--ink);">⚠ {$t('{n} 專案查詢失敗', { n: fedErrors.length })}</Mono>
           {#each fedErrors as e}
             <Mono dim style="font-size:10px;">· {e.project_name || e.project_path || '?'}: {e.error}</Mono>
           {/each}
@@ -477,7 +477,7 @@
   .queryrow { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
   .query { flex: 1; font-size: 20px; padding: 8px 4px; }
   .facets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .facet { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 5px 10px; background: transparent; color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; line-height: 1; }
+  .facet { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 5px 10px; min-height: 24px; background: transparent; color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; line-height: 1; }
   .facet:hover:not(.active):not(:disabled) { border-color: var(--rule-hi); }
   .facet.active { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
   .facet:disabled { cursor: default; opacity: 0.5; }
@@ -487,8 +487,8 @@
   .pickbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--rule-hi); background: var(--bg); }
   .binsel, .newbin { font-size: 12px; padding: 4px 6px; }
   .newbin { flex: 0 1 180px; }
-  .pickbox { position: absolute; top: 4px; left: 4px; z-index: 2; display: flex; }
-  .pickbox input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--invert); }
+  .pickbox { position: absolute; top: 2px; left: 2px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: pointer; }
+  .pickbox input { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: var(--invert); }
   .rgroup { margin-bottom: 16px; }
   .ghead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
   .gproj { font-size: 18px; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }

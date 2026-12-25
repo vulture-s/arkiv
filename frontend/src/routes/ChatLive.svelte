@@ -320,7 +320,7 @@
       {/each}
 
       {#if busy}
-        <div class="msg assistant"><Mono dim style="font-size:11px;color:var(--cyan);">● {$t('生成中…')}　<span style="opacity:0.6">{$t('Esc 中斷')}</span></Mono></div>
+        <div class="msg assistant"><Mono style="font-size:11px;color:var(--ink);">● {$t('生成中…')}　<span class="escnote">{$t('Esc 中斷')}</span></Mono></div>
       {/if}
     </div>
 
@@ -345,8 +345,9 @@
      this topbar already pushes with .grow. Keeping the two in sync matters more
      than saving the duplication: Esc is one gesture and should not look like
      two different controls depending on which screen you are on. */
-  .esc { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; white-space: nowrap; }
+  .esc { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; white-space: nowrap; min-height: 24px; }
   .esc:hover { color: var(--ink); }
+  .escnote { color: var(--quiet); }
   .body { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
   .convs { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
   .convhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--rule); }
@@ -390,7 +391,7 @@
   .exp {
     font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em;
     color: var(--quiet); text-decoration: none; padding: 3px 6px;
-    border: 1px solid var(--rule); line-height: 1.3;
+    border: 1px solid var(--rule); line-height: 1.3; min-height: 24px;
     background: transparent; cursor: pointer; appearance: none;
   }
   .exp:hover { color: var(--ink); border-color: var(--ink); }

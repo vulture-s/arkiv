@@ -438,8 +438,8 @@
         {/if}
 
         <div class="aggwrap">
-          <div class="aggrow"><Mono dim style="font-size:10px;text-transform:uppercase;">{$t('整體進度')}</Mono><Mono style="font-size:11px;font-weight:600;color:var(--cyan);">{pct}%</Mono></div>
-          <div class="aggbar"><div class="aggfill" style="width:{pct}%;"></div><div class="aggmark" style="left:{pct}%;"></div></div>
+          <div class="aggrow"><Mono dim style="font-size:10px;text-transform:uppercase;">{$t('整體進度')}</Mono><Mono style="font-size:11px;font-weight:600;color:var(--ink);">{pct}%</Mono></div>
+          <div class="aggbar"><div class="aggfill" style="width:{pct}%;"></div>{#if pct > 0}<div class="aggmark" style="left:{pct}%;"></div>{/if}</div>
           <div class="metrics">
             {#each metrics as [label, value]}
               <div class="metric">
@@ -465,7 +465,7 @@
           <div class="qrows">
             {#each rows as r (r.index)}
               <div class="qrow" class:done={r.status === 'done'} style="grid-template-columns:{cols};">
-                <Mono style="font-size:11.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{r.filename}</Mono>
+                <Mono style="font-size:11.5px;color:{r.status === 'done' ? 'var(--quiet)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{r.filename}</Mono>
                 {#each COLS as c}
                   {@const st = r.status === 'skipped' ? 'skipped' : colState(c.si, r)}
                   <span class="stage {st}">{stageText[st]}</span>
@@ -512,7 +512,7 @@
   .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
   .quiet { color: var(--quiet); }
-  .on { color: var(--cyan); }
+  .on { color: var(--ink); font-weight: 600; }
   .off { color: var(--quiet); }
   /* edge-state C1 — disconnect banner (B&W + dashed; not the red reserved for
      data-safety failures). ◇ glyph + ink top rule = the redesign's alert motif. */
@@ -550,10 +550,11 @@
   .empty { padding: 30px 0; }
   .qrow { display: grid; gap: 14px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--rule); }
   .qrow.qheadrow { align-items: baseline; padding: 6px 0 8px; }
-  .qrow.done { opacity: 0.55; }
   .qrows { flex: 1; overflow: auto; }
   .stage { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; padding: 2px 6px; width: fit-content; text-align: center; line-height: 1.1; color: var(--quiet); font-weight: 400; border: 1px solid var(--rule); }
   .stage.done { color: var(--ink); font-weight: 600; border-color: var(--ink); }
+  /* a finished file steps back by colour, not by fading its text */
+  .qrow.done .stage.done { color: var(--quiet); font-weight: 400; border-color: var(--rule); }
   .stage.running { color: var(--cyan); font-weight: 700; border-color: var(--cyan); }
   .stage.skipped { color: var(--quiet); border-style: dashed; }
   .pbar { position: relative; height: 3px; background: var(--surface-3); }

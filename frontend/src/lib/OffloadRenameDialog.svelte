@@ -92,7 +92,7 @@
   .sub { font-size: 12.5px; line-height: 1.55; color: var(--ink-2); margin-top: 6px; }
   .list { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .row { border: 1px solid var(--rule-hi); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-  .row.done { border-style: dashed; opacity: 0.75; }
+  .row.done { border-style: dashed; }
   .row.skipped { border-color: var(--danger); }
   .what { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .clip { font-family: var(--ak-mono); font-size: 12.5px; font-weight: 600; }

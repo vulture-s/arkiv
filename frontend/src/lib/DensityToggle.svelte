@@ -16,8 +16,8 @@
 <style>
   .vt { display: flex; border: 1px solid var(--rule); }
   .vbtn {
-    font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
-    padding: 4px 8px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1;
+    font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: var(--tb-track, 0.08em); text-transform: uppercase;
+    padding: 4px var(--tb-pad, 8px); background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1;
     height: var(--tb-h, auto); box-sizing: border-box; min-width: 24px;
   }
   .vbtn.active { background: var(--invert); color: var(--invert-ink); }

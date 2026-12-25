@@ -508,8 +508,8 @@
                     <option value="word">{scopeLabel.word}</option>
                     <option value="line">{scopeLabel.line}</option>
                   </select>
-                  <input class="vcb" type="checkbox" bind:checked={r.pre} title={$t('轉錄時先提醒模型有這個詞')} />
-                  <input class="vcb" type="checkbox" bind:checked={r.post} title={$t('把已存的逐字稿裡的錯字換掉')} />
+                  <label class="vcell" title={$t('轉錄時先提醒模型有這個詞')}><input class="vcb" type="checkbox" bind:checked={r.pre} aria-label={$t('轉錄前')} /></label>
+                  <label class="vcell" title={$t('把已存的逐字稿裡的錯字換掉')}><input class="vcb" type="checkbox" bind:checked={r.post} aria-label={$t('轉錄後')} /></label>
                   <button class="vx" on:click={() => removeRule(i)} title={$t('移除')} aria-label={$t('移除')}>✕</button>
                 </div>
               {/each}
@@ -816,7 +816,7 @@
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('後端')}</Mono>
                 {#if sys === 'loading'}<Mono dim style="font-size:12px;">{$t('檢查中…')}</Mono>
                 {:else if sys === 'ok'}<Mono style="font-size:12px;color:var(--ink);"><span class="livedot">●</span> {$t('已連線')}</Mono>
-                {:else}<Mono style="font-size:12px;color:var(--cyan);">{$t('連不上')}</Mono>{/if}
+                {:else}<Mono style="font-size:12px;color:var(--ink);">⚠ {$t('連不上')}</Mono>{/if}
               </div>
               {#if sys === 'ok' && stats}
                 <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('素材庫')}</Mono><Mono style="font-size:12px;color:var(--ink);">{$t('{n} 支素材 · {gb} GB', { n: stats.total, gb: Math.round((stats.total_size_mb || 0) / 1024) })}</Mono></div>
@@ -853,7 +853,7 @@
   .mhead { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--invert); padding: 0 24px; }
   .mtitle { display: flex; align-items: baseline; gap: 16px; }
   .mtitlebig { font-size: 22px; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
-  .mclose { font-family: var(--ak-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; background: transparent; border: none; color: var(--ink-2); cursor: pointer; padding: 0; }
+  .mclose { font-family: var(--ak-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; background: transparent; border: none; color: var(--ink-2); cursor: pointer; padding: 0; min-height: 24px; }
   .mclose:hover { color: var(--ink); }
   .mbody { display: grid; grid-template-columns: 200px 1fr; min-height: 0; overflow: hidden; }
   .mnav { border-right: 1px solid var(--rule); padding: 20px 0; display: flex; flex-direction: column; }
@@ -867,7 +867,7 @@
   .frow { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 16px; }
   .seg { display: flex; border: 1px solid var(--rule); width: fit-content; }
   .segsep { width: 1px; background: var(--rule); }
-  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; font-weight: 400; }
+  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; font-weight: 400; min-height: 24px; }
   .segbtn.on { background: var(--invert); color: var(--invert-ink); font-weight: 700; }
   .pend { font-family: var(--ak-mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); border: 1px dashed var(--rule-hi); padding: 2px 7px; width: fit-content; }
   .livedot { color: var(--cyan); font-size: 9px; }
@@ -875,9 +875,9 @@
   .setctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .setctl .ak-input { min-width: 220px; }
   .setctl .ak-input.num { min-width: 110px; }
-  .setmsg { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--cyan); }
-  .srctag { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); border: 1px solid var(--rule); padding: 1px 6px; }
-  .srctag.srcset { color: var(--cyan); border-color: var(--cyan); }
+  .setmsg { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--ink-2); }
+  .srctag { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); border: 1px solid var(--rule); padding: 1px 6px; justify-self: start; }
+  .srctag.srcset { color: var(--ink); border-color: var(--rule-hi); }
   .settbl { display: flex; flex-direction: column; border: 1px solid var(--rule); }
   .settbl-h, .settbl-r { display: grid; grid-template-columns: 1.6fr 1.4fr 0.7fr 32px; align-items: center; gap: 10px; padding: 7px 10px; }
   .settbl-h { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet-2); border-bottom: 1px solid var(--rule); }
@@ -887,7 +887,7 @@
   .setv { font-family: var(--ak-mono); font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .proxyctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .scalectl { display: flex; align-items: center; gap: 12px; }
-  .scalerange { width: 180px; accent-color: var(--invert); cursor: pointer; }
+  .scalerange { width: 180px; height: 24px; margin: 0; accent-color: var(--invert); cursor: pointer; }
 
   /* correction dictionary (Phase 9.6c) */
   .vrules { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
@@ -898,13 +898,15 @@
   .vin { font-family: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--rule); padding: 6px 9px; outline: none; }
   .vin:focus-visible, .vsel:focus-visible { border-color: var(--ink); }
   .vin:focus { border-color: var(--invert); }
+  .vin::placeholder { color: var(--quiet); opacity: 1; }
   .vsel { font-family: var(--ak-mono); font-size: 10.5px; color: var(--ink); background: transparent; border: 1px solid var(--rule); padding: 5px 4px; outline: none; }
-  .vcb { justify-self: center; accent-color: var(--invert); cursor: pointer; }
-  .vx { background: transparent; border: none; color: var(--quiet); cursor: pointer; font-size: 12px; padding: 4px; }
+  .vcell { display: flex; align-items: center; justify-content: center; min-height: 24px; cursor: pointer; }
+  .vcb { margin: 0; accent-color: var(--invert); cursor: pointer; }
+  .vx { background: transparent; border: none; color: var(--quiet); cursor: pointer; font-size: 12px; padding: 4px; min-width: 24px; min-height: 24px; }
   .vx:hover { color: var(--ink); }
   .vempty { font-size: 12px; color: var(--quiet); padding: 8px 2px; }
   .vctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-  .vchk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
+  .vchk { display: flex; align-items: center; min-height: 24px; gap: 6px; font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
   .vdiv { height: 1px; background: var(--rule); margin: 20px 0 16px; }
   .vresult { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 10px 12px; box-shadow: inset 0 0 0 1px var(--rule); }
   .vmsg { margin-top: 8px; }
@@ -919,7 +921,7 @@
   .pstarttitle { font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.3; }
   .pstartsub { font-size: 11.5px; color: var(--ink-2); margin-top: 4px; line-height: 1.5; }
   .pdetails { margin-top: 6px; max-width: 460px; font-size: 11px; color: var(--quiet); line-height: 1.5; }
-  .pdetails summary { cursor: pointer; font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); }
+  .pdetails summary { cursor: pointer; line-height: 24px; font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); }
   .pdetails div { margin-top: 4px; }
   .paddnote { font-size: 11px; color: var(--quiet); margin-top: 8px; line-height: 1.5; max-width: 520px; }
   /* G5 project registry table */
@@ -930,18 +932,18 @@
   .pname { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ppath { font-family: var(--ak-mono); font-size: 10.5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phealth { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--quiet-2); }
-  .phealth.ok { color: var(--cyan); }
+  .phealth.ok { color: var(--ink-2); }
   .paddrow { display: grid; grid-template-columns: 1.2fr 2fr 1.4fr; gap: 8px; margin-bottom: 12px; }
   .pactive { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
   .pactlabel { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--quiet-2); text-transform: uppercase; }
   .pactname { font-size: 13px; color: var(--ink); }
   .pactwarn { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--quiet-2); text-transform: uppercase; }
   .pacthint { font-size: 11px; color: var(--quiet); margin-bottom: 10px; line-height: 1.5; }
-  .prow.pcurrent .pname { color: var(--cyan); }
-  .pdot { color: var(--cyan); font-size: 9px; margin-left: 5px; vertical-align: middle; }
+  .prow.pcurrent .pname { font-weight: 600; }
+  .pdot { color: var(--ink); font-size: 9px; margin-left: 5px; vertical-align: middle; }
   .lic { margin-bottom: 8px; }
   .lictier { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   .liclabel { font-family: var(--ak-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--rule-hi); padding: 3px 8px; }
   .licdetail { font-size: 12.5px; color: var(--ink-2); }
-  .licprob { font-size: 12px; color: var(--cyan); margin-bottom: 8px; }
+  .licprob { font-size: 12px; color: var(--ink); margin-bottom: 8px; }
 </style>

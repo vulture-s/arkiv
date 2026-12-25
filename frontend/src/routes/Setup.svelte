@@ -198,7 +198,7 @@
   .stepn.done { color: var(--ink); border-color: var(--ink); }
   .stepn.active { background: var(--invert); color: var(--invert-ink); border: none; font-weight: 700; }
   .steptitle { font-size: 18px; letter-spacing: -0.02em; line-height: 1.1; }
-  .steptitle.dim { opacity: 0.55; }
+  .steptitle.dim { color: var(--quiet); }
   .stepnote { padding-top: 24px; border-top: 1px solid var(--rule); }
   .detail { padding: 40px 60px 30px; overflow: auto; display: flex; flex-direction: column; }
   .big { font-size: 56px; letter-spacing: -0.04em; line-height: 0.95; }

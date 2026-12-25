@@ -35,7 +35,7 @@
   {#if state === 'loading'}
     <Mono dim>loading…</Mono>
   {:else if state === 'error'}
-    <Mono style="color:var(--cyan);">ERROR: {err}</Mono>
+    <Mono>ERROR: {err}</Mono>
   {:else}
     <div class="grid">
       <div class="cell">

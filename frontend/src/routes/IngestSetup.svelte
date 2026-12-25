@@ -348,7 +348,7 @@
   .dialog { margin: 40px auto; width: min(1080px, calc(100vw - 32px)); border: 1px solid var(--rule-hi); background: var(--surface); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; max-height: calc(100dvh - 132px); }
   .dhead { display: flex; align-items: baseline; gap: 20px; padding: 22px 28px; border-bottom: 1px solid var(--rule); }
   .title { font-size: 28px; letter-spacing: -0.03em; line-height: 1; }
-  .esc { margin-left: auto; font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; }
+  .esc { margin-left: auto; font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; min-height: 24px; }
   .esc:hover { color: var(--ink); }
 
   .body { display: grid; grid-template-columns: 1fr 320px; min-height: 0; overflow: auto; }
@@ -370,7 +370,7 @@
   .preset { font-size: 10px; padding: 2px 8px; }
   .preset.add { font-weight: 600; }
   .optlabel { display: flex; flex-direction: column; gap: 1px; font-size: 12px; }
-  .seg { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; width: 46px; flex: 0 0 46px; padding: 5px 0; border: 1px solid var(--rule-hi); background: transparent; color: var(--quiet); cursor: pointer; }
+  .seg { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; width: 46px; flex: 0 0 46px; padding: 5px 0; min-height: 24px; border: 1px solid var(--rule-hi); background: transparent; color: var(--quiet); cursor: pointer; }
   .seg.on { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); font-weight: 700; }
 
   .pendrow, .estimated { display: flex; align-items: baseline; justify-content: space-between; }
@@ -382,7 +382,7 @@
   .mrow.skip { color: var(--quiet); }
   .estrow { display: flex; justify-content: space-between; align-items: baseline;
             gap: 8px; font-size: 11px; margin-top: 2px; }
-  .estrow.dim { opacity: .65; }
+  .estrow.dim { color: var(--quiet); }
   .estimated { margin-top: 10px; }
   .noticebox { margin-top: auto; border: 1px dashed var(--rule-hi); padding: 12px; line-height: 1.5; }
 

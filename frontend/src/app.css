@@ -5,8 +5,11 @@
 
    NOTE: the mockup's Google Fonts @import is intentionally removed —
    fonts are self-hosted via @fontsource (imported in main.js).
-   Token VALUES below are verbatim from the canonical baseline; do
-   not alter them (cyan stays #18b6dc, no gradients).
+   Token values come from the canonical baseline (cyan stays #18b6dc, no
+   gradients). Two differences: --quiet and --quiet-2 were raised so that
+   10-12px text in them reads at 4.5:1 or better on --bg, --surface and
+   --surface-2 (tests/tokens.test.mjs), and --card-line was added for the
+   media grid.
    ============================================================ */
 
 /* ---- base reset ---- */
@@ -81,10 +84,11 @@ body { margin: 0; padding: 0; min-height: 100%; }
   --surface-3: #1d1d20;
   --rule:      #26262a;
   --rule-hi:   #3a3a3f;
+  --card-line: #26262a;  /* the line round each card in the media grid */
   --ink:       #f3f2ee;
   --ink-2:     #b6b5b0;
-  --quiet:     #6a6a6d;
-  --quiet-2:   #4a4a4e;
+  --quiet:     #929296;
+  --quiet-2:   #808084;
   --invert:    #f3f2ee;  /* used for selected outline + GOOD rating fill */
   --invert-ink:#0a0a0c;
   /* The one destructive colour (delete / purge / failed). Was four hard-coded
@@ -103,10 +107,11 @@ body { margin: 0; padding: 0; min-height: 100%; }
   --surface-3: #ebe9e3;
   --rule:      #1c1a16;     /* light mode rules are dark (editorial) */
   --rule-hi:   #0a0a0c;
+  --card-line: #cdcac1;  /* lighter than --rule, or the selected card's frame disappears in it */
   --ink:       #0a0a0c;
   --ink-2:     #3a3833;
-  --quiet:     #7c7a73;
-  --quiet-2:   #a8a6a0;
+  --quiet:     #5a5852;
+  --quiet-2:   #6a6862;
   --invert:    #0a0a0c;
   --invert-ink:#f3f2ee;
   --danger:    #b3261e;
@@ -210,6 +215,9 @@ body { margin: 0; padding: 0; min-height: 100%; }
   display: inline-block; /* <a>/<span> are inline; needed for vertical padding */
   white-space: nowrap;
 }
+/* The small variants (3px 8px at 10-11px) came out 18-22px high. A <button>
+   centres its text by itself, so a floor is all they need. */
+button.ak-btn { min-height: 24px; }
 .ak-btn:hover { background: var(--surface-2); border-color: var(--ink); }
 .ak-btn--primary { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
 .ak-btn--primary:hover { background: var(--ink-2); border-color: var(--ink-2); color: var(--invert-ink); }
@@ -226,7 +234,16 @@ input.ak-input {
   width: 100%;
 }
 input.ak-input:focus { border-bottom-color: var(--ink); }
-input.ak-input::placeholder { color: var(--quiet); }
+input.ak-input::placeholder, textarea.ak-input::placeholder { color: var(--quiet); opacity: 1; }
+
+/* Same field, several lines. Element-qualified like the two others: without this
+   rule a <textarea class="ak-input"> was drawn by the browser. */
+textarea.ak-input {
+  font-family: var(--ak-mono); font-size: var(--fs-tiny); line-height: 1.5;
+  background: transparent; color: var(--ink); border: 1px solid var(--rule-hi); border-radius: 0;
+  padding: 6px 8px; width: 100%; box-sizing: border-box; outline: none;
+}
+textarea.ak-input:focus { border-color: var(--ink); }
 
 /* Dropdowns.
    The rule above is element-qualified (`input.ak-input`), so a

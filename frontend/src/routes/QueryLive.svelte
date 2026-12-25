@@ -21,6 +21,7 @@
     { key: 'semantic', ops: ['contains'], kind: 'text' },
     { key: 'transcript', ops: ['contains'], kind: 'text' },
     { key: 'tag', ops: ['contains', 'eq'], kind: 'text' },
+    { key: 'who', ops: ['contains'], kind: 'text' },
     { key: 'filename', ops: ['contains', 'eq'], kind: 'text' },
     { key: 'camera', ops: ['contains', 'eq'], kind: 'text' },
     { key: 'content_type', ops: ['contains', 'eq'], kind: 'text' },
@@ -29,14 +30,16 @@
     { key: 'media_type', ops: ['eq'], kind: 'enum', options: ['video', 'audio', 'image'] },
     { key: 'duration', ops: ['range'], kind: 'range' },
     { key: 'iso', ops: ['range'], kind: 'range' },
+    { key: 'shot', ops: ['range'], kind: 'daterange' },
     { key: 'date', ops: ['range'], kind: 'daterange' },
   ]
   const fieldMeta = (k) => FIELDS.find((f) => f.key === k) || FIELDS[0]
 
   $: fieldLabel = {
-    semantic: $t('語意相近'), transcript: $t('逐字稿'), tag: $t('標籤'), filename: $t('檔案名稱'),
+    semantic: $t('語意相近'), transcript: $t('逐字稿'), tag: $t('標籤'), who: $t('人物'), filename: $t('檔案名稱'),
     camera: $t('攝影機型號'), content_type: $t('內容類型'), lang: $t('語言'), rating: $t('評分'),
-    media_type: $t('媒體類型'), duration: $t('時長（秒）'), iso: 'ISO', date: $t('匯入日期'),
+    media_type: $t('媒體類型'), duration: $t('時長（秒）'), iso: 'ISO',
+    shot: $t('拍攝日期'), date: $t('匯入日期'),
   }
   $: opLabel = { contains: $t('包含'), eq: $t('等於'), range: $t('介於') }
   $: optLabel = {
@@ -243,7 +246,7 @@
   .matchrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .seg { display: flex; border: 1px solid var(--rule); width: fit-content; }
   .segsep { width: 1px; background: var(--rule); }
-  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; }
+  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; min-height: 24px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; }
   .segbtn.on { background: var(--invert); color: var(--invert-ink); font-weight: 700; }
   .clauses { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
   .clause { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -257,7 +260,7 @@
   .rangewrap { display: flex; align-items: center; gap: 8px; }
   .rangewrap .num { width: 110px; }
   .cx { background: transparent; border: 1px solid var(--rule); color: var(--quiet); cursor: pointer; width: 26px; height: 26px; line-height: 1; }
-  .cx:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+  .cx:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
   .cx:disabled { opacity: 0.4; cursor: default; }
   .addclause { margin-top: 4px; align-self: flex-start; font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; background: transparent; border: 1px dashed var(--rule-hi); color: var(--ink-2); padding: 6px 12px; cursor: pointer; }
   .addclause:hover { border-style: solid; }
