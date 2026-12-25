@@ -12,6 +12,7 @@
   import * as api from '../lib/api.js'
   import { pushToast } from '../lib/toast.js'
   import { modelRows, blockers, pullLine } from '../lib/setupWizard.js'
+  import { win } from '../lib/prefs.js'
   import { t, apiText } from '../lib/i18n.js'
 
   let setup = null
@@ -84,7 +85,7 @@
   ].map((s) => ({ ...s, status: s.n < step ? 'done' : s.n === step ? 'active' : 'pending' }))
 </script>
 
-<div class="wiz">
+<div class="wiz" class:narrow={$win.w <= 900}>
   <PageBar title={$t('首次設定')} home={false} back={false}>
     <button class="ak-btn" on:click={() => finish(true)}>{$t('略過，直接開始')}</button>
   </PageBar>
@@ -184,7 +185,7 @@
 </div>
 
 <style>
-  .wiz { height: 100vh; display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); }
+  .wiz { height: var(--win-h); display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); }
   .grow { flex: 1; }
   .body { display: grid; grid-template-columns: 320px 1fr; min-height: 0; }
   .stepper { border-right: 1px solid var(--rule); padding: 40px 32px; display: flex; flex-direction: column; }
@@ -209,11 +210,10 @@
   .mname { font-family: var(--ak-mono); font-size: 15px; font-weight: 600; }
   .dlbox { margin-top: 24px; padding: 14px 18px; border: 1px dashed var(--rule-hi); display: flex; align-items: center; gap: 14px; max-width: 900px; }
   .nav { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
-  @media (max-width: 900px) {
-    .body { grid-template-columns: 1fr; }
-    .stepper { display: none; }
-    .detail { padding: 24px 16px; }
-    .big { font-size: 40px; }
-    .models { grid-template-columns: 1fr; }
-  }
+  /* a class and not @media, which ignores the interface zoom */
+  .narrow .body { grid-template-columns: 1fr; }
+  .narrow .stepper { display: none; }
+  .narrow .detail { padding: 24px 16px; }
+  .narrow .big { font-size: 40px; }
+  .narrow .models { grid-template-columns: 1fr; }
 </style>

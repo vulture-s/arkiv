@@ -470,7 +470,7 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
   .main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .hero { padding: 24px 64px 18px; border-bottom: 1px solid var(--rule); }

@@ -866,10 +866,10 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); position: relative; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); position: relative; overflow: hidden; margin: 0 auto; }
   .scrim { position: absolute; inset: 0; background: rgba(10, 10, 12, 0.55); }
 
-  .modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(960px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 32px)); background: var(--bg); box-shadow: inset 0 0 0 1px var(--invert); display: grid; grid-template-rows: 56px 1fr; }
+  .modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(960px, calc(var(--win-w) - 32px)); height: min(640px, calc(var(--win-h) - 32px)); background: var(--bg); box-shadow: inset 0 0 0 1px var(--invert); display: grid; grid-template-rows: 56px 1fr; }
   .mhead { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--invert); padding: 0 24px; }
   .mtitle { display: flex; align-items: baseline; gap: 16px; }
   .mtitlebig { font-size: 22px; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
@@ -884,10 +884,10 @@
   .fstitle { font-size: 18px; letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); }
   .fsdesc { font-size: 11.5px; color: var(--quiet); margin-top: 3px; max-width: 460px; line-height: 1.5; }
   .frows { display: flex; flex-direction: column; gap: 12px; }
-  .frow { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 16px; }
+  .frow { display: grid; grid-template-columns: minmax(80px, 140px) 1fr; align-items: center; gap: 16px; }
   .seg { display: flex; border: 1px solid var(--rule); width: fit-content; }
   .segsep { width: 1px; background: var(--rule); }
-  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; font-weight: 400; min-height: 24px; }
+  .segbtn { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; background: transparent; color: var(--ink-2); border: none; cursor: pointer; line-height: 1; font-weight: 400; min-height: 24px; white-space: nowrap; }
   .segbtn.on { background: var(--invert); color: var(--invert-ink); font-weight: 700; }
   .pend { font-family: var(--ak-mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); border: 1px dashed var(--rule-hi); padding: 2px 7px; width: fit-content; }
   .livedot { color: var(--cyan); font-size: 9px; }
@@ -906,7 +906,7 @@
   .setk { font-family: var(--ak-mono); font-size: 11px; color: var(--ink-2); }
   .setv { font-family: var(--ak-mono); font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .proxyctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .scalectl { display: flex; align-items: center; gap: 12px; }
+  .scalectl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .scalerange { width: 180px; height: 24px; margin: 0; accent-color: var(--invert); cursor: pointer; }
 
   /* correction dictionary (Phase 9.6c) */
@@ -953,7 +953,10 @@
   .ppath { font-family: var(--ak-mono); font-size: 10.5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .phealth { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--quiet-2); }
   .phealth.ok { color: var(--ink-2); }
-  .paddrow { display: grid; grid-template-columns: 1.2fr 2fr 1.4fr; gap: 8px; margin-bottom: 12px; }
+  .paddrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .paddrow .vin { min-width: 0; flex: 1.2 1 130px; }
+  .paddrow .vin:nth-child(2) { flex: 2 1 220px; }
+  .paddrow .vin:nth-child(3) { flex: 1.4 1 150px; }
   .pactive { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
   .pactlabel { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--quiet-2); text-transform: uppercase; }
   .pactname { font-size: 13px; color: var(--ink); }

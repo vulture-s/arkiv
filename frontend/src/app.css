@@ -18,6 +18,14 @@ body { margin: 0; padding: 0; min-height: 100%; }
 #app { min-height: 100%; }
 
 :root {
+  /* ---------- The window, in the pixels a style is written in ----------
+     The interface zoom (lib/prefs.js) is CSS `zoom` on <html>, and it multiplies viewport
+     units too: at 120% a height of 100dvh is drawn a fifth taller than the window. Sizes
+     taken from the window use these two (tests/zoom.test.mjs). */
+  --ui-scale: 1;
+  --win-w: calc(100vw / var(--ui-scale));
+  --win-h: calc(100vh / var(--ui-scale));
+
   /* ---------- Type stack ---------- */
   --ak-display: 'Archivo Black', 'Helvetica Now Display Black', 'Neue Haas Grotesk Display Black', 'Inter', sans-serif;
   --ak-sans: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
@@ -72,6 +80,9 @@ body { margin: 0; padding: 0; min-height: 100%; }
      splash/about, hover-line <2px, ingest/progress indicators. */
   --cyan: #18b6dc;
   --cyan-quiet: #167a93;
+}
+@supports (height: 100dvh) {
+  :root { --win-h: calc(100dvh / var(--ui-scale)); }
 }
 
 /* ============================================================

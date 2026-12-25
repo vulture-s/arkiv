@@ -17,6 +17,7 @@
   import { keyAction, shuttleNext, KEY_HINTS } from './transport.js'
   import { t, apiText } from './i18n.js'
   import { readPref, writePref } from './prefStore.js'
+  import { win } from './prefs.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
   export let media
   export let theme = 'dark'
@@ -781,9 +782,12 @@
     const segText = startSeg != null && lines[startSeg] ? lines[startSeg][1] : null
     const r = selectionToFrom({ startSeg, endSeg, text: s.toString(), segText })
     if (!r.ok && r.reason === 'empty') { corr = null; return }
+    // a style's pixels: with the interface zoomed, engines answer in the window's instead
+    const root = document.documentElement
+    const k = root.getBoundingClientRect().width / root.offsetWidth || 1
     const rect = range.getBoundingClientRect()
-    const x = Math.max(8, Math.min(rect.left, window.innerWidth - POP_W - 8))
-    const pos = { x, top: rect.top, bottom: rect.bottom }
+    const x = Math.max(8, Math.min(rect.left / k, $win.w - POP_W - 8))
+    const pos = { x, top: rect.top / k, bottom: rect.bottom / k }
     corr = r.ok
       ? { stage: 'chip', from: r.from, seg: r.seg, ...pos }
       : { stage: 'refuse', reason: r.reason, ...pos }
@@ -792,8 +796,8 @@
   // bottom of a scrolling panel, so "above" is the common case for late lines).
   function popStyle(c) {
     const h = c.stage === 'form' ? 190 : 34
-    if (c.bottom + 6 + h <= window.innerHeight - 8) return `left:${c.x}px;top:${c.bottom + 6}px;`
-    return `left:${c.x}px;bottom:${Math.max(8, window.innerHeight - c.top + 6)}px;`
+    if (c.bottom + 6 + h <= $win.h - 8) return `left:${c.x}px;top:${c.bottom + 6}px;`
+    return `left:${c.x}px;bottom:${Math.max(8, $win.h - c.top + 6)}px;`
   }
   // WebKit finalises the selection after mouseup's handlers; read it a tick later.
   function onLinesMouseUp() { if (onCorrect) setTimeout(readSelection, 0) }
@@ -1404,7 +1408,7 @@
   .pane { display: contents; }
   .pane[hidden] { display: none; }
   .preview {
-    position: relative; aspect-ratio: 16 / 9; max-height: 42vh; max-height: 42dvh;
+    position: relative; aspect-ratio: 16 / 9; max-height: calc(var(--win-h) * 0.42);
     overflow: hidden; flex-shrink: 0; background: var(--surface-2);
     border-bottom: 1px solid var(--rule);
   }

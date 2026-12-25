@@ -87,7 +87,7 @@
 
 <style>
   .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
-  .modal { background: var(--bg); color: var(--ink); width: 760px; max-width: 100%; max-height: 90vh; padding: 20px; box-shadow: inset 0 0 0 1px var(--invert); display: flex; flex-direction: column; gap: 14px; }
+  .modal { background: var(--bg); color: var(--ink); width: 760px; max-width: 100%; max-height: calc(var(--win-h) * 0.9); padding: 20px; box-shadow: inset 0 0 0 1px var(--invert); display: flex; flex-direction: column; gap: 14px; }
   .title { font-family: var(--ak-mono); font-size: 14px; font-weight: 600; color: var(--danger); }
   .sub { font-size: 12.5px; line-height: 1.55; color: var(--ink-2); margin-top: 6px; }
   .list { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
