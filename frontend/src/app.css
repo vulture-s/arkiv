@@ -6,10 +6,9 @@
    NOTE: the mockup's Google Fonts @import is intentionally removed —
    fonts are self-hosted via @fontsource (imported in main.js).
    Token values come from the canonical baseline (cyan stays #18b6dc, no
-   gradients). Two differences: --quiet and --quiet-2 were raised so that
+   gradients). One difference: --quiet and --quiet-2 were raised so that
    10-12px text in them reads at 4.5:1 or better on --bg, --surface and
-   --surface-2 (tests/tokens.test.mjs), and --card-line was added for the
-   media grid.
+   --surface-2 (tests/tokens.test.mjs).
    ============================================================ */
 
 /* ---- base reset ---- */
@@ -95,7 +94,6 @@ body { margin: 0; padding: 0; min-height: 100%; }
   --surface-3: #1d1d20;
   --rule:      #26262a;
   --rule-hi:   #3a3a3f;
-  --card-line: #26262a;  /* the line round each card in the media grid */
   --ink:       #f3f2ee;
   --ink-2:     #b6b5b0;
   --quiet:     #929296;
@@ -118,7 +116,6 @@ body { margin: 0; padding: 0; min-height: 100%; }
   --surface-3: #ebe9e3;
   --rule:      #1c1a16;     /* light mode rules are dark (editorial) */
   --rule-hi:   #0a0a0c;
-  --card-line: #cdcac1;  /* lighter than --rule, or the selected card's frame disappears in it */
   --ink:       #0a0a0c;
   --ink-2:     #3a3833;
   --quiet:     #5a5852;

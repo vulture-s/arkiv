@@ -19,7 +19,8 @@ export const POOL_SORTS = [
   ['size_asc', t('容量 小→大')],
   ['rating', t('評分')],
 ]
-export const DEFAULT_POOL_SORT = 'date'
+// The page is divided by shoot day in the two shoot-date orders, so it opens in one.
+export const DEFAULT_POOL_SORT = 'shot_new'
 const KEY = 'arkiv.poolsort'
 const VALID = new Set(POOL_SORTS.map(([k]) => k))
 

@@ -4,7 +4,7 @@
      duration_s(number), size_mb(number), width/height/fps, has_audio, lang,
      thumbnail_path(abs fs path → /thumbnails/<basename>), rating(null), tags[]. -->
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { createExportGuard, downloadedMsg } from '../lib/exportFeedback.js'
   import * as api from '../lib/api.js'
   import { fetchSidecar } from '../lib/sidecar.js'
@@ -13,6 +13,9 @@
   import TopBar from '../lib/TopBar.svelte'
   import PoolSidebar from '../lib/PoolSidebar.svelte'
   import MediaCard from '../lib/MediaCard.svelte'
+  import DayHead from '../lib/DayHead.svelte'
+  import { clipFrames } from '../lib/timeline.js'
+  import { SLOT_PX, slotsIn, pictureHeight, layOut, pictures, byDay, clipLength } from '../lib/clipRows.js'
   import Rating from '../lib/Rating.svelte'
   import FilterRow from '../lib/FilterRow.svelte'
   import ViewToggle from '../lib/ViewToggle.svelte'
@@ -75,6 +78,11 @@
   const PAGE = 500
   let total = 0
   let moreParams = null
+  // Totals of each shoot day, by date: the server's count of everything the request
+  // matched, so a day that is only half loaded still says how much there is. null when
+  // the list is not in shoot-date order, and then it is not divided by day.
+  let dayTotals = null
+  const keepDays = (r) => { dayTotals = r.days ? new Map(r.days.map((d) => [d.shot_date, d])) : null }
   let loadingMore = false
   let stats = null
   let registryProjects = null // /api/projects rows; null = not loaded / unreachable
@@ -139,9 +147,9 @@
 
   const fmtDur = (s) => {
     s = Math.round(s || 0)
-    const m = Math.floor(s / 60), ss = s % 60
+    if (!s) return '—' // a still, or a length nobody read
     const p = (n) => String(n).padStart(2, '0')
-    return `00:${p(m)}:${p(ss)}`
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`
   }
   // Library total for the toolbar: 482931 s says nothing, 134 h 8 min does.
   $: totalDur = (sec) => {
@@ -150,7 +158,12 @@
     const m = Math.round(s / 60)
     return m < 60 ? $t('{m} 分', { m }) : $t('{h} 小時 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
   }
-  const fmtSize = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`)
+  const fmtSize = (mb) => (
+    mb == null ? '—'
+      : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB`
+        : mb >= 1 || !mb ? `${Math.round(mb)} MB`
+          : `${Math.max(1, Math.round(mb * 1024))} KB`
+  )
   // What the header says after the library name. A list, not one string: when the
   // row is short the last items drop out whole (see .stats), and the tooltip still
   // has all of them.
@@ -190,12 +203,14 @@
       name: it.filename || `#${it.id}`,
       kind,
       rating: ratingToUi(it.rating),
-      dur: fmtDur(it.duration_s),
+      dur: fmtDur(kind === 'image' ? 0 : it.duration_s),
+      sec: kind === 'image' ? 0 : it.duration_s || 0,
       size: fmtSize(it.size_mb),
       // 拍攝日，不是入庫日。null 就讓它是 null —— 卡片上不顯示，好過顯示
       // 一個沒人驗證過的日期。/api/media 一直有回這個欄位，只是沒人用。
       shot: it.shot_date || null,
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
+      strip: (it.strip || []).map(api.thumbUrlFromPath), // its pictures, when it has more than one
       line: it.description || '',
       _raw: it,
     };
@@ -312,7 +327,11 @@
       // The sidebar counts and "N / total" come from stats/total, not from items —
       // refresh them too, or the library still claims the deleted clips.
       total = Math.max(0, total - gone.size)
-      if (gone.size) api.getStats().then((st) => { stats = st }).catch(() => {})
+      if (gone.size) {
+        api.getStats().then((st) => { stats = st }).catch(() => {})
+        const gen = viewGen.current
+        if (dayTotals) api.getMedia({ ...moreParams, limit: 1 }).then((r) => viewGen.apply(gen, () => keepDays(r))).catch(() => {})
+      }
       if (confirmDel.kind === 'single' && selectedId === ids[0]) selectedId = null
       clearPicks()
       confirmDel = null
@@ -475,6 +494,7 @@
         deepLinkSubset = false
         applyShotYearFacets(f)
         items = (m.items || []).map(toCard)
+        keepDays(m)
         total = m.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, ...shotArgs() })
         liveTags = (tagRows || []).map((x) => ({ name: x.name, count: x.count }))
@@ -506,12 +526,16 @@
     // back, or a page of the old view gets stapled onto whatever replaced it.
     const gen = viewGen.current
     loadingMore = true
+    // A clip a link opened stands ahead of its place, so it is no part of the pages read
+    // so far: counting it would skip the clip after them.
+    const ahead = items.find((x) => x.ahead)
     try {
-      const r = await api.getMedia({ ...moreParams, offset: items.length })
+      const r = await api.getMedia({ ...moreParams, offset: items.length - (ahead ? 1 : 0) })
       viewGen.apply(gen, () => {
         const seen = new Set(items.map((x) => x.id))
-        const more = (r.items || []).map(toCard).filter((x) => !seen.has(x.id))
-        items = [...items, ...more]
+        const page = (r.items || []).map(toCard)
+        if (ahead && page.some((x) => x.id === ahead.id)) ahead.ahead = false // now it is
+        items = [...items, ...page.filter((x) => !seen.has(x.id))]
         total = r.total ?? total
       })
     } catch (e) {
@@ -524,10 +548,8 @@
   }
 
   // E1 — click a Smart Collection → show its members directly. /api/collections
-  // already returns every member with id/filename/thumb/duration_s (classified
-  // over the FULL library server-side), so build cards straight from those —
-  // no /api/media re-fetch, no first-N cap (Codex review P2).
-  const fmtDurS = (s) => fmtDur(s)
+  // already returns every member (classified over the FULL library server-side), so
+  // there is no first-N cap (Codex review P2).
   let activeCollection = null
   // 機型 quick-browse: toggle a camera filter. Camera browse operates on the
   // full library, so if we're in a collection/search subset, reset to the full
@@ -595,7 +617,7 @@
   // Derived pool highlight — kept in sync with activeRating so the sidebar and
   // the toolbar rating buttons never disagree.
   $: activePool = activeRating || 'all'
-  function onCollectionClick(col) {
+  async function onCollectionClick(col) {
     // Clicking the active collection toggles back to the full library, matching
     // onCameraClick / onPoolClick. Without this there is no way out of a
     // collection except picking a different filter — and with the sidebar row now
@@ -613,35 +635,26 @@
     activeShotYear = null
     activeShotDate = null
     deepLinkSubset = false // the collection is now what makes this a subset
-    // This writer is synchronous — the members are already in hand from
-    // /api/collections — so without claiming a generation it would be the one path a
-    // slow in-flight search could still overwrite a moment later.
-    beginView()
+    const gen = beginView()
     activeCollection = col.key
-    items = (col.items || []).map((it) => ({
-      id: it.id,
-      name: it.filename || `#${it.id}`,
-      kind: 'video',
-      // Through the same converter the normal grid uses. This used to be a
-      // hardcoded 'none', which made every rated clip look unrated the moment you
-      // opened a collection — data appearing to vanish, on what this release turns
-      // into a primary browse path.
-      rating: ratingToUi(it.rating),
-      dur: fmtDurS(it.duration_s),
-      size: '—',
-      thumb: it.thumb || null, // already a root-relative /thumbnails/<name> path
-      line: it.description || '',
-      _raw: it,
-    }))
-    // Collections arrive fully classified server-side (no cap) → nothing more to page.
-    total = items.length
+    // Collections arrive fully classified server-side (no cap) → nothing to page.
     moreParams = null
-    selectedId = items.length ? items[0].id : null
-    // This path has its data in hand, so it owns `state` too. Previously it inherited
-    // whatever the in-flight request had left behind, which was invisible only because
-    // that request would later set 'ok' itself — now that a superseded response is
-    // correctly suppressed, not claiming 'ok' here leaves the grid stuck on "loading…".
-    state = 'ok'
+    dayTotals = null
+    state = 'loading'
+    // A member comes with one picture and its sentence. The rest of the clip (its other
+    // pictures, size, camera, shoot date) is asked for, a page at a time; without an
+    // answer the members are still there to browse.
+    const members = col.items || []
+    const pages = []
+    for (let i = 0; i < members.length; i += PAGE) pages.push(members.slice(i, i + PAGE).map((it) => it.id).join(','))
+    const answers = await Promise.all(pages.map((ids) => api.getMedia({ ids, limit: PAGE }).catch(() => null)))
+    viewGen.apply(gen, () => {
+      const whole = new Map(answers.flatMap((r) => r?.items || []).map((it) => [it.id, it]))
+      items = members.map((it) => toCard(whole.get(it.id) || { ...it, thumbnail_path: it.thumb }))
+      total = items.length
+      selectedId = items.length ? items[0].id : null
+      state = 'ok'
+    })
   }
 
   // D — live sidebar derived data.
@@ -787,6 +800,7 @@
       // query used to repaint the grid while the box already read the second one.
       viewGen.apply(gen, () => {
         items = (r.items || []).map(toCard)
+        keepDays(r)
         total = r.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, query, ...shotArgs() })
         selectedId = items.length ? items[0].id : null
@@ -836,6 +850,7 @@
         applyShotYearFacets(f)
         deepLinkSubset = true
         items = (m.items || []).map(toCard)
+        keepDays(m)
         // A deep-link ?ids= subset is exactly the returned rows — no further pages.
         total = items.length
         moreParams = null
@@ -860,12 +875,21 @@
   let linkStart = null
   $: if (linkStart && selected && selected.id !== linkStart.id) linkStart = null
   $: startAt = selected && selected.at != null ? { id: selected.id, t: selected.at, soft: true } : linkStart
+  // The list goes to the clip a link opened, among what was shot that day. Not before the
+  // width is known: until then every clip has a row of its own.
+  let goTo = null
+  $: if (goTo != null && gridW) goToLinked()
+  async function goToLinked() {
+    goTo = null
+    await tick()
+    document.querySelector('.clips .card.selected')?.scrollIntoView({ block: 'center' })
+  }
   async function selectFromParam() {
     const sel = readSelParam()
     if (sel == null) return
     const startT = parseStartParam(readHashParam('t'))
     const open = () => {
-      selectedId = sel
+      selectedId = goTo = sel
       linkStart = startT == null ? null : { id: sel, t: startT }
     }
     if (items.find((m) => m.id === sel)) { open(); return }
@@ -875,7 +899,7 @@
     try {
       const d = await api.getMediaDetail(sel)
       if (d && d.id != null) {
-        viewGen.apply(gen, () => { items = [toCard(d), ...items]; open() })
+        viewGen.apply(gen, () => { items = [{ ...toCard(d), ahead: true }, ...items]; open() })
       }
     } catch (e) { /* unknown id → keep default selection */ }
   }
@@ -931,6 +955,30 @@
     if (activeCamera && camCategory(m._raw && m._raw.camera_model) !== activeCamera) return false
     return true
   })
+  // How the clips are laid out: see clipRows.js. A search shows the one picture that
+  // matched, so it keeps the wider cards of one picture each; so does a list in which
+  // no clip has a second one.
+  let gridW = 0
+  let samplebarH = 0 // it stays at the top too; a day's heading stops below it
+  $: slotPx = (visible.some((m) => m.strip.length) ? SLOT_PX : DENSITY_PX)[$gridDensity]
+  $: slots = slotsIn(gridW, slotPx)
+  // The small size is there to see many clips at once: one picture each.
+  $: widest = $gridDensity === 's' ? 1 : slots
+  $: days = dayTotals ? byDay(visible) : [{ date: null, clips: visible }]
+  // One heading that says nothing but "no shoot date" is not worth its place.
+  $: headed = dayTotals && days.some((d) => d.date)
+  $: narrowed = !!(activeRating || activeCamera || activeFilter !== 'all') // in the browser only
+  $: dayFacts = (day) => {
+    const all = !narrowed && dayTotals.get(day.date)
+    const here = !all || day.clips.length >= all.clips // every clip of the day is on the page
+    const good = here ? day.clips.filter((m) => m.rating === 'good').length : all.good
+    return [
+      $t('{n} 支', { n: here ? day.clips.length : all.clips }),
+      totalDur(here ? day.clips.reduce((sum, m) => sum + m.sec, 0) : all.seconds),
+      all && all.spoken && $t('有對白 {n}', { n: all.spoken }),
+      good && $t('可用 {n}', { n: good }),
+    ].filter(Boolean)
+  }
   // The selection only ever covers clips on screen. The pool / rating / type /
   // camera filters narrow `visible` in the browser without replacing the view, so
   // beginView() never sees them — this drops any pick they hide, so a bulk action
@@ -957,7 +1005,7 @@
   $: inspectorMedia = selected
     ? {
         id: selected.id, name: selected.name, kind: selected.kind,
-        dur: selected.dur, size: selected.size,
+        dur: selected.dur, sec: selected.sec, size: selected.size,
         fps: selected._raw.fps ? Math.round(selected._raw.fps) : null,
         // Precise, unrounded fps for frame-exact IN/OUT. Rounding 23.976→24
         // would drift frame boundaries over a long clip, so keep the raw value
@@ -1037,7 +1085,7 @@
   $: canCorrect = !!selected && (!tdLive || !viewLang || !!(_viewedRow && _viewedRow.active))
 
   // Real audio waveform peaks (0..1) from the backend ffmpeg endpoint — fetched
-  // per clip, passed to the inspector's <Waveform>. Replaces the old mock sin bars.
+  // per clip, for the strip under the player.
   let wavePeaks = null
   let waveId = null
   async function fetchWaveform(id) {
@@ -1469,7 +1517,7 @@
 
       <div class="gridwrap">
         {#if sampleInfo?.loaded && stats?.total}
-          <div class="samplebar">
+          <div class="samplebar" bind:offsetHeight={samplebarH}>
             <Mono dim>{$t('範例素材 · {n} 支 CC-BY 示範片 — 換成你自己的素材時可移除', { n: sampleInfo.media_ids?.length || 4 })}</Mono>
             <button class="ak-btn sm" on:click={removeSampleAction} disabled={removingSample}>
               {removingSample ? $t('移除中…') : $t('移除範例')}
@@ -1566,25 +1614,31 @@
             </tbody>
           </table>
         {:else}
-          <div class="mediagrid" style="--card-min:{DENSITY_PX[$gridDensity]}px">
-            {#each visible as m (m.id)}
-              <MediaCard
-                {m}
-                {theme}
-                thumbUrl={m.thumb}
-                selected={m.id === selectedId}
-                hover={m.id === hoverId}
-                selectable={true}
-                dragOut={canDragOut()}
-                checked={pickedSet.has(m.id)}
-                picking={picked.length > 0}
-                compact={$gridDensity === 's'}
-                watch={asker.watch}
-                on:toggle={(e) => togglePick(e.detail)}
-                on:click={() => (selectedId = m.id)}
-                on:mouseenter={() => (hoverId = m.id)}
-                on:mouseleave={() => (hoverId = null)}
-              />
+          <div class="clips" bind:clientWidth={gridW} style="--slots:{slots};--picture-h:{pictureHeight(gridW, slots)}px;--dayhead-top:{sampleInfo?.loaded && stats?.total ? samplebarH : 0}px">
+            {#each days as day (day.clips[0].id)}
+              {#if headed}<DayHead date={day.date} facts={dayFacts(day)} />{/if}
+              <div class="cliprow" class:small={$gridDensity === 's'}>
+                {#each layOut(day.clips, widest) as { m, n } (m.id)}
+                  <MediaCard
+                    {m}
+                    {theme}
+                    shown={pictures(m, n)}
+                    fact={poolSort.startsWith('size') ? m.size : clipLength(m.sec)}
+                    selected={m.id === selectedId}
+                    hover={m.id === hoverId}
+                    selectable={true}
+                    dragOut={canDragOut()}
+                    checked={pickedSet.has(m.id)}
+                    picking={picked.length > 0}
+                    compact={$gridDensity === 's'}
+                    watch={asker.watch}
+                    on:toggle={(e) => togglePick(e.detail)}
+                    on:click={() => (selectedId = m.id)}
+                    on:mouseenter={() => (hoverId = m.id)}
+                    on:mouseleave={() => (hoverId = null)}
+                  />
+                {/each}
+              </div>
             {/each}
           </div>
         {/if}
@@ -1609,6 +1663,8 @@
         videoSrc={inspVideoSrc}
         fps={inspectorMedia ? inspectorMedia.fpsExact : null}
         peaks={inspPeaks}
+        frames={detailLive && clipFrames(detailLive, api.thumbUrlFromPath)}
+        segments={_displaySegs}
         pathLabel={inspPath}
         transcriptLines={inspTranscript}
         {startAt}
@@ -1746,18 +1802,13 @@
     padding: 8px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2);
   }
   .samplebar .ak-btn.sm { padding: 3px 10px; font-size: 11px; }
-  /* G9: prototype card width = 198px (runtime-measured from the 1400px design canvas).
-     repeat(4,1fr) ballooned cards on wide windows (310px @1920) and squeezed them on
-     narrow (168px @1280). auto-fill holds the design rhythm and reflows column count;
-     auto-fill (not auto-fit) so a sparse last row keeps card size instead of stretching. */
-  /* --card-min: S / M / L from the density toggle (prefs DENSITY_PX; M = 198). */
-  .mediagrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 198px), 1fr)); gap: 1px; padding: 22px; }
-  /* Every card draws its own line into the 1px gutter. The grid used to be filled
-     with --rule instead, which on paper is a dark brown slab: it showed wherever
-     there was no card, and the selected card's black frame was lost in it. */
-  .mediagrid :global(.card) { box-shadow: 0 0 0 1px var(--card-line); }
-  /* --rule-hi is black on paper, the same as the selected frame. */
-  .artboard[data-theme='light'] .mediagrid :global(.card.hover:not(.selected)) { outline-color: var(--quiet-2); }
+  /* A clip spans one slot per picture (MediaCard), so every full row ends flush. */
+  .clips { margin: 0 22px; }
+  .cliprow {
+    display: grid; grid-template-columns: repeat(var(--slots, 5), minmax(0, 1fr));
+    gap: 18px 14px; padding: 16px 0 22px;
+  }
+  .cliprow.small { row-gap: 12px; padding: 14px 0 18px; }
 
   /* G1 list view — design 01a: 16:9 thumbs at 110px, mono throughout, values in
      the quiet tone with only the filename at full ink, selection as a 2px left bar
