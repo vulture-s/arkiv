@@ -102,7 +102,7 @@ def retranscribe_all(
             "[retranscribe-all] 部分素材這台機器處理不了:\n%s",
             mediaprobe.format_report(probe_result))
     if not _retranscribe_guard.acquire():  # refuse concurrent batch runs (mirrors embed M8)
-        raise HTTPException(409, "批次重新轉錄正在進行中，請於完成後再試")
+        raise HTTPException(409, "批次重新轉錄正在進行中，請在完成後再試")
     # fable-audit 2026-07-12 (#11): this batch runs whisper IN-PROCESS over the
     # whole library — it must also hold the shared H3 ingest slot, or a concurrent
     # /api/ingest loads a second whisper → double-whisper OOM. The background
@@ -110,7 +110,7 @@ def retranscribe_all(
     # guard before bailing so a later retry isn't wrongly rejected.
     if not _acquire_ingest_slot():
         _retranscribe_guard.release()
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     _retranscribe_guard.reset_progress(
         total=len(targets), done=0, failed=0, current=None, running=True, backup=None,
     )

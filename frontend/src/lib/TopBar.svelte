@@ -21,7 +21,7 @@
   $: narrow = $shell.layout === 'narrow'
 
   // Tooltip on ◐: which theme is on, in the words the settings page uses.
-  $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('跟隨系統') }[$themePref] || $themePref
+  $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('使用系統設定') }[$themePref] || $themePref
 
   let searchEl
   // Enter → ranked search screen; SearchLive reads ?q= (+ ?all=1) on mount, so the
@@ -55,7 +55,7 @@
   <div class="logo">
     {#if panels}
       <button class="ptoggle" class:on={$shell.poolMode !== 'hidden'} aria-pressed={$shell.poolMode !== 'hidden'}
-        title={$t('側欄')} aria-label={$t('側欄')} on:click={togglePool}>◧</button>
+        title={$t('側邊欄')} aria-label={$t('側邊欄')} on:click={togglePool}>◧</button>
     {/if}
     <ArkivLogo size={16} />
     {#if !narrow}<Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>{/if}
@@ -88,11 +88,11 @@
   <div class="actions">
     <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>{$t('＋ 匯入')}</button>
     <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 向素材庫提問')}>{$t('對話')}</button>
-    <button class="ak-btn" on:click={() => push('/offload')} title={$t('收卡 · 記憶卡 → 備份')}>{$t('收卡')}</button>
+    <button class="ak-btn" on:click={() => push('/offload')} title={$t('過卡 · 記憶卡 → 備份')}>{$t('過卡')}</button>
     <div class="vrule"></div>
     {#if panels}
       <button class="ak-btn ptoggle-r" class:on={$shell.inspOpen} aria-pressed={$shell.inspOpen}
-        title={$t('檢視面板')} aria-label={$t('檢視面板')} on:click={toggleInspector}>◨</button>
+        title={$t('資訊面板')} aria-label={$t('資訊面板')} on:click={toggleInspector}>◨</button>
     {/if}
     <button class="ak-btn" title={$t('主題：{name}', { name: themeName })} on:click={cycleTheme}>◐</button>
     <button class="ak-btn" title={$t('設定')} on:click={() => push('/settings')}>···</button>

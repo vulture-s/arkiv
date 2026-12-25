@@ -100,7 +100,7 @@ def sample_seed(
     # holds it, refuse (free our own guard first so a later retry isn't rejected).
     if not _acquire_ingest_slot():
         _sample_guard.release()
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     _sample_guard.reset_progress(
         running=True, ok=False, returncode=None, message="loading…", clips=len(names),
     )
@@ -140,7 +140,7 @@ def sample_prebuilt_load(
     # can't interleave writes with the freshness-check → seed (same discipline as
     # /api/sample/seed).
     if not _acquire_ingest_slot():
-        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         res = sample_prebuilt.load_prebuilt()
     finally:

@@ -37,8 +37,8 @@ export function createCopyTracker() {
       case 'log':
         return ev.line || null
       case 'registered':
-        if (ev.error) { problems.push(tr('專案登記失敗：{error}', { error: ev.error })); return tr('✗ 專案登記失敗：{error}', { error: ev.error }) }
-        return tr('✓ 已登記新專案「{name}」', { name: ev.name })
+        if (ev.error) { problems.push(tr('無法加入專案清單：{error}', { error: ev.error })); return tr('✗ 無法加入專案清單：{error}', { error: ev.error }) }
+        return tr('✓ 已將新專案「{name}」加入專案清單', { name: ev.name })
       case 'done':
         sawDone = true
         summary = ev.summary || null
@@ -53,7 +53,7 @@ export function createCopyTracker() {
 
   function outcome() {
     if (!sawDone) {
-      const msg = tr('複製已中斷，未收到完成訊號，結果可能不完整。請檢查目的專案')
+      const msg = tr('複製已中斷，未收到完成訊號，結果可能不完整。請檢查目的地專案。')
       return { kind: 'error', msg: problems.length ? tr('{msg}（{problems}）', { msg, problems: problems.join(tr('；')) }) : msg }
     }
     const s = summary || {}

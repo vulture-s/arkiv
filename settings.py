@@ -105,7 +105,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "transcription.default_language": {
             "group": "transcription",
-            "label": "預設的轉錄語言（留空即為中文，不自動偵測）",
+            "label": "預設的轉錄語言（留空則為中文，不自動偵測）",
             "type": "str",
             "default": lambda: "",
         },
@@ -118,7 +118,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "vision.base_url": {
             "group": "vision",
-            "label": "畫面描述使用的模型伺服器網址，OpenAI 相容（留空即使用 Ollama）",
+            "label": "畫面描述使用的模型伺服器網址，OpenAI 相容（留空則使用 Ollama）",
             "type": "str",
             "default": lambda: config.VISION_BASE_URL,
         },
@@ -133,7 +133,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # --- Export defaults ---
         "export.default_dir": {
             "group": "export",
-            "label": "預設匯出資料夾（僅在透過 API 匯出素材資料表且未指定位置時使用）",
+            "label": "預設匯出資料夾（僅在透過 API 匯出中繼資料 CSV 且未指定位置時使用）",
             "type": "str",
             "default": lambda: "",
         },
@@ -191,7 +191,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # clip has no proxy instead of implying the next ingest will make one.
         "ingest.proxies": {
             "group": "ingest",
-            "label": "播放用 proxy：auto 為瀏覽器無法播放的檔案自動建立；never 為不建立，僅能使用可直接播放原始檔的環境",
+            "label": "播放用 proxy：auto 會為瀏覽器無法播放的檔案自動建立；never 不建立，只能用可直接播放原始檔的 macOS App 或 Safari 播放",
             "type": "str",
             "choices": list(config.PROXIES_MODES),
             "default": lambda: config.PROXIES_MODE,

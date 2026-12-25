@@ -75,7 +75,7 @@
       <div
         class="pick"
         class:on={checked}
-        title={$t('加入匯出選取')}
+        title={$t('選取此素材')}
         on:click|stopPropagation={() => dispatch('toggle', m.id)}
       >{checked ? '✓' : ''}</div>
     {/if}

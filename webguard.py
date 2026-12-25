@@ -93,7 +93,7 @@ def _assert_export_dest_safe(dest: Path) -> None:
     raise HTTPException(
         403,
         "匯出位置必須在允許的資料夾內（桌面、文件、下載、影片或暫存資料夾；"
-        "若已設定 ARKIV_EXPORT_ROOTS，則僅以該設定為準）",
+        "若已設定 ARKIV_EXPORT_ROOTS，則只以該設定為準）",
     )
 
 
@@ -304,7 +304,7 @@ def _extra_root_problem(entry: str) -> str:
     that got into the DB some other way is still filtered at use."""
     p = Path(entry).expanduser()
     if not p.is_absolute():
-        return "並非完整路徑（必須以磁碟機代號或 \\\\伺服器\\共用資料夾 開頭）：{0}".format(entry)
+        return "不是完整路徑（必須以磁碟機代號或 \\\\伺服器\\共用資料夾 開頭）：{0}".format(entry)
     if _is_bare_local_root(p, _windows_network_drives()):
         return "不可將整個本機磁碟加入允許清單：{0}".format(entry)
     return ""
@@ -415,7 +415,7 @@ def ingest_forbidden_message(target) -> str:
 INGEST_FORBIDDEN_KEY = (
         "此資料夾不在 arkiv 允許匯入的範圍內：{path}\n"
         "若為 NAS 或網路資料夾：在 Windows 請先對應為網路磁碟機（例如 Z:）；"
-        "在 Mac 請先於 Finder 連線伺服器，掛載於 /Volumes 後即可匯入。"
+        "在 Mac 請先在 Finder 連線至伺服器，出現在 /Volumes 後即可匯入。"
         "其他位置（包含 Windows 的外接硬碟與記憶卡）請至「設定 → 匯入 → 額外允許的資料夾」加入資料夾路徑。"
         "\n預設允許的範圍：目前素材庫的資料夾、桌面、文件、影片、圖片資料夾，以及已連線的網路磁碟。"
         "進階用法：環境變數 ARKIV_INGEST_ROOTS 可取代整份預設清單。"

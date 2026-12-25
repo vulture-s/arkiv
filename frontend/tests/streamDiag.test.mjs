@@ -129,7 +129,7 @@ test('a proxies-off 409 shows the endpoint\'s explanation, not the codec line', 
 
 test('a proxies-off 409 relabels the button to the one clip it builds', async () => {
   const d = await diagnosePlaybackFailure('/api/stream/1', reply(409, disabledBody))
-  assert.equal(proxyButtonLabel(d), '僅為這支素材建立 proxy')
+  assert.equal(proxyButtonLabel(d), '僅為此素材建立 proxy')
 })
 
 test('an ordinary 409 keeps its wording and its button', async () => {

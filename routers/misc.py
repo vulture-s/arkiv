@@ -67,8 +67,9 @@ class ClientLogRequest(BaseModel):
 # tests and the frontend agree on the code without either re-typing the prose.
 PROXIES_DISABLED_CODE = "proxies_disabled"
 PROXIES_DISABLED_MESSAGE = (
-    "此素材庫已停用 proxy（ingest.proxies = never），因此這支素材沒有可在瀏覽器播放的版本。"
-    "請使用能直接播放原始檔的環境（macOS App 或 Safari）、僅為這支素材建立 proxy，或執行 `ingest.py --regenerate-proxies` 為整個素材庫建立。"
+    "此素材庫已停用 proxy（ingest.proxies = never），因此此素材沒有可在瀏覽器播放的版本。"
+    "請改用能直接播放原始檔的 macOS App 或 Safari，或只為此素材建立 proxy；"
+    "若要為整個素材庫建立，請執行 `ingest.py --regenerate-proxies`。"
 )
 
 
@@ -259,9 +260,9 @@ def embed_rebuild(request: Request, background_tasks: BackgroundTasks, _tok: dic
     if not total:
         return {"message": "尚無素材可建立索引", "queued": 0}
     if not _embed_guard.acquire():  # audit M8: refuse concurrent rebuilds
-        raise HTTPException(409, "語意搜尋索引正在重建，請於完成後再試")
+        raise HTTPException(409, "語意搜尋索引正在重建，請在完成後再試")
     background_tasks.add_task(_rebuild_embeddings)
-    return {**api_msg("已開始重建語意搜尋索引（{n} 筆素材，於背景執行）", n=total), "queued": total}
+    return {**api_msg("已開始重建語意搜尋索引（{n} 支素材，在背景執行）", n=total), "queued": total}
 
 
 @router.get("/api/embed/status")

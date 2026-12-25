@@ -14,7 +14,7 @@ test('request failure blocks saving and says why', () => {
   const s = vocabLoadState(null, new Error('arkiv API 503 on /api/corrections'))
   assert.deepEqual(s.rules, [])
   assert.equal(s.canSave, false)
-  assert.match(s.msg, /讀取失敗/)
+  assert.match(s.msg, /無法讀取/)
   assert.match(s.msg, /503/)
 })
 

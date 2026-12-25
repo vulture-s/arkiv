@@ -55,7 +55,7 @@ export function selectionToFrom(sel) {
     return { ok: false, reason: tr('選取的文字不在此段落內，請重新選取') }
   }
   if (from.length > MAX_FROM) {
-    return { ok: false, reason: tr('選取範圍過長（{n} 字）。請選取一個詞或較短的文字，最多 {max} 字', { n: from.length, max: MAX_FROM }) }
+    return { ok: false, reason: tr('選取範圍過長（{n} 字）。請選取一個詞或較短的文字，最多 {max} 字。', { n: from.length, max: MAX_FROM }) }
   }
   return { ok: true, from, seg: startSeg }
 }
@@ -81,7 +81,7 @@ export function describeLearn(res, applyRequested) {
     const a = res && res.applied
     if (!a) parts.push(tr('（未回報改寫結果）'))
     else if (!a.media_updated) parts.push(tr('素材庫的逐字稿中沒有符合的文字，未修改'))
-    else parts.push(tr('已修改 {n} 支素材，共 {hits} 處（可於「設定 → 進階 → 批次套用」還原）', { n: a.media_updated, hits: a.total_hits }))
+    else parts.push(tr('已修改 {n} 支素材，共 {hits} 處（可在「設定 → 進階 → 批次套用」還原）', { n: a.media_updated, hits: a.total_hits }))
   } else {
     parts.push(tr('未修改既有逐字稿'))
   }

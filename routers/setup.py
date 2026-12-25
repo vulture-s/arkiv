@@ -82,7 +82,7 @@ def _friendly(e: Exception) -> str:
     print("[setup] model pull failed: " + raw[:500], flush=True)
     low = raw.lower()
     if "repositorynotfound" in low or "file does not exist" in low or "not found" in low:
-        return "找不到此模型。若曾以環境變數指定模型名稱，請確認名稱正確"
+        return "找不到此模型。若曾以環境變數指定模型名稱，請確認名稱正確。"
     if any(k in low for k in ("connection", "timed out", "timeout", "name resolution", "unreachable")):
         return "無法連線至下載伺服器，請確認網路後重試"
     if "no space" in low or "disk" in low:
@@ -141,8 +141,8 @@ def setup_models_pull(
         items = [i for i in items if i["name"] in wanted]
     if not items:
         if not st["ollama"]["running"] and any(not m["present"] for m in st["ollama"]["models"]):
-            raise HTTPException(409, "Ollama 未執行，無法下載其模型。請先安裝並開啟 Ollama")
-        return {"queued": 0, "message": "所有模型均已就緒"}
+            raise HTTPException(409, "Ollama 未執行，無法下載其模型。請先安裝並開啟 Ollama。")
+        return {"queued": 0, "message": "所有模型都已就緒"}
     if not _pull.acquire():
         raise HTTPException(409, "模型下載已在進行中")
     for i in items:

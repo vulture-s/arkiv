@@ -131,7 +131,7 @@ def drag_source(
             err = (r.stderr or "").strip()[:200]
             _unlink(tmp)
         else:
-            raise ApiError(500, "無法擷取子片段：{error}", error=err)
+            raise ApiError(500, "無法擷取 IN/OUT 片段：{error}", error=err)
         os.replace(str(tmp), str(dst))
     os.utime(str(dst), None)  # a re-drag keeps it out of the next sweep
     return {"path": str(dst), "kind": "subclip", "keyframe_cut": not accurate,

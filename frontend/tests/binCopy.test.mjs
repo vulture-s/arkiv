@@ -45,7 +45,7 @@ test('registration refusal makes the run an error', () => {
     { type: 'done', summary: { copied: 1, skipped: [], dest: 'P2', mode: 'copy', index_skipped_busy: false } },
   ])
   assert.equal(outcome.kind, 'error')
-  assert.match(outcome.msg, /登記失敗/)
+  assert.match(outcome.msg, /無法加入專案清單/)
 })
 
 test('stream that ends without done is an error, not silence', () => {

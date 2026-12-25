@@ -19,7 +19,7 @@ const fileOf = (text, size = text.length) => ({ size, text: async () => text })
 
 test('a picked file becomes a record, or a sentence a person can act on', async () => {
   assert.deepEqual(await readLicenceFile(fileOf('{"key":"K"}')), { key: 'K' })
-  await assert.rejects(readLicenceFile(fileOf('not json')), /並非 arkiv 授權檔（不是 JSON 格式）/)
+  await assert.rejects(readLicenceFile(fileOf('not json')), /不是 arkiv 授權檔（不是 JSON 格式）/)
   await assert.rejects(readLicenceFile(fileOf('{}', 20000)), /檔案過大/)
   await assert.rejects(readLicenceFile(null), /未選擇檔案/)
 })
@@ -31,5 +31,5 @@ test('a rejection reads as a next step; unknown reasons and other errors pass th
   assert.match(rejectReason(rej('signature does not match')), /簽章不符/)
   assert.match(rejectReason(rej('licence was signed with an unknown key')), /更新至最新版本/)
   assert.equal(rejectReason(rej('something new')), 'something new')
-  assert.equal(rejectReason(new Error('此檔案並非 arkiv 授權檔（不是 JSON 格式）')), '此檔案並非 arkiv 授權檔（不是 JSON 格式）')
+  assert.equal(rejectReason(new Error('此檔案不是 arkiv 授權檔（不是 JSON 格式）')), '此檔案不是 arkiv 授權檔（不是 JSON 格式）')
 })

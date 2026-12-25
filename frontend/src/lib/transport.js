@@ -54,8 +54,8 @@ export const KEY_HINTS = [
   ['空白鍵', '播放'], // i18n-ignore key, translated at render in Inspector
   ['J K L', '倒轉／停止／快轉'], // i18n-ignore key, translated at render in Inspector
   ['← →', '逐格'], // i18n-ignore key, translated at render in Inspector
-  ['I O', '設定 IN／OUT'], // i18n-ignore key, translated at render in Inspector
-  ['⇧I ⇧O', '跳至 IN／OUT'], // i18n-ignore key, translated at render in Inspector
+  ['I O', '設定 IN/OUT'], // i18n-ignore key, translated at render in Inspector
+  ['⇧I ⇧O', '跳至 IN/OUT'], // i18n-ignore key, translated at render in Inspector
   ['/', '播放 IN→OUT'], // i18n-ignore key, translated at render in Inspector
   ['⌥X', '清除'], // i18n-ignore key, translated at render in Inspector
 ]

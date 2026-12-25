@@ -53,7 +53,7 @@
   $: tierLine = !entitlement
     ? null
     : entitlement.grandfathered
-      ? $t('此安裝已永久解除專案數量上限')
+      ? $t('此電腦上的 arkiv 已永久解除專案數量上限')
       : entitlement.pro
         ? $t('Pro · 無限專案')
         : $t('{used} / {limit} 個免費專案', { used: entitlement.projects_used, limit: entitlement.free_project_limit })

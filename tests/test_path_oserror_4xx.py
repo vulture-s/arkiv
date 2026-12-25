@@ -68,7 +68,7 @@ def test_path_access_message_keeps_the_system_reason():
 
     msg = health.path_access_message(_win1326(), "加入")
     assert "使用者名稱或密碼不正確" in msg
-    assert "登入" in msg and msg.endswith("再返回此處加入。")
+    assert "登入" in msg and msg.endswith("再回到這裡加入。")
     # An OSError built without strerror still yields a readable reason.
     assert "boom" in health.path_access_message(OSError("boom"))
 

@@ -48,14 +48,14 @@ WHOLE_FILES = ["setup_check.py", "color_profiles.py"]
 # _friendly → item["message"]; health._file_manager_name / the action verbs →
 # path_access params, which the frontend translates as words).
 EXTRA = [
-    "找不到此模型。若曾以環境變數指定模型名稱，請確認名稱正確",
+    "找不到此模型。若曾以環境變數指定模型名稱，請確認名稱正確。",
     "無法連線至下載伺服器，請確認網路後重試",
     "磁碟空間不足",
     "檔案總管",
     "檔案管理員",
     "匯入",
     "匯出",
-    "收卡",
+    "過卡",
     "加入",
 ]
 
