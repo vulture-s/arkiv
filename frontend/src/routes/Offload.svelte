@@ -499,11 +499,11 @@
 
 <style>
   /* error red — the LOCKED exception to the B&W palette, failures only */
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
 
   /* Fit the window (was a fixed 1080 × 820: at 900px wide the Start button was off-screen). */
-  .dialog { margin: 40px auto; width: min(1080px, calc(100vw - 32px)); border: 1px solid var(--rule-hi); background: var(--surface); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; max-height: calc(100dvh - 132px); }
+  .dialog { margin: 40px auto; width: min(1080px, calc(var(--win-w) - 32px)); border: 1px solid var(--rule-hi); background: var(--surface); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; max-height: calc(var(--win-h) - 132px); }
   .dhead { display: flex; align-items: baseline; gap: 20px; padding: 22px 28px; border-bottom: 1px solid var(--rule); }
   .title { font-size: 28px; letter-spacing: -0.03em; line-height: 1; }
   .esc { margin-left: auto; font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; min-height: 24px; }

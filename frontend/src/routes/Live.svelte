@@ -63,7 +63,7 @@
 </div>
 
 <style>
-  .live { padding: var(--s-12); min-height: 100vh; display: flex; flex-direction: column; gap: var(--s-3); }
+  .live { padding: var(--s-12); min-height: var(--win-h); display: flex; flex-direction: column; gap: var(--s-3); }
   .title { font-size: var(--fs-display-sm); margin: var(--s-2) 0 var(--s-6); color: var(--ink); }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-6); max-width: 900px; }
   .cell { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); box-shadow: inset 0 0 0 1px var(--rule); }

@@ -382,7 +382,7 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
   .body { display: grid; grid-template-columns: 260px 1fr; min-height: 0; overflow: hidden; }
   .side { border-right: 1px solid var(--rule); padding: 18px 16px; overflow: auto; }

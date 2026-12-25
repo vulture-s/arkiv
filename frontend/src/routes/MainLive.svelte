@@ -1679,7 +1679,7 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; position: relative; display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); position: relative; display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); overflow: hidden; margin: 0 auto; }
   /* Column widths come from prefs.js `shell` (window width → shellLayout.js).
      Children are placed explicitly so a hidden panel (0-width column, element
      not rendered) can't pull the grid into its slot. */

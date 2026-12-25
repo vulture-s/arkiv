@@ -187,8 +187,8 @@
     display: flex; align-items: center; justify-content: center; z-index: 1000;
   }
   .modal {
-    background: var(--bg); color: var(--ink); width: 560px; max-width: 92vw;
-    max-height: 80vh; padding: 18px; box-shadow: inset 0 0 0 1px var(--invert);
+    background: var(--bg); color: var(--ink); width: 560px; max-width: calc(var(--win-w) * 0.92);
+    max-height: calc(var(--win-h) * 0.8); padding: 18px; box-shadow: inset 0 0 0 1px var(--invert);
     display: flex; flex-direction: column; gap: 12px; overflow: hidden;
   }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

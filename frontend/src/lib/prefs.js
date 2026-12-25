@@ -62,7 +62,11 @@ function readScale() {
 export const uiScale = writable(readScale())
 persist(uiScale, SCALE_KEY)
 uiScale.subscribe((v) => {
-  try { document.documentElement.style.zoom = String(v) } catch { /* SSR / no DOM */ }
+  try {
+    const st = document.documentElement.style
+    st.zoom = String(v)
+    st.setProperty('--ui-scale', String(v)) // app.css: --win-w, --win-h
+  } catch { /* SSR / no DOM */ }
 })
 
 // ── Responsive shell (pool sidebar / inspector) ──────────────────────────────
@@ -86,14 +90,15 @@ function readPanels() {
 export const panelPref = writable(readPanels())
 persist(panelPref, PANELS_KEY, JSON.stringify)
 
-const winWidth = writable(typeof window === 'undefined' ? 0 : window.innerWidth)
+const winSize = writable(typeof window === 'undefined' ? [0, 0] : [window.innerWidth, window.innerHeight])
 if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => winWidth.set(window.innerWidth))
+  window.addEventListener('resize', () => winSize.set([window.innerWidth, window.innerHeight]))
 }
 
-export const shell = derived([winWidth, uiScale, panelPref], ([$w, $s, $p]) =>
-  shellLayout($w / ($s || 1), $p),
-)
+/** The window in the pixels a style is written in: its size ÷ the zoom ({w, h}). */
+export const win = derived([winSize, uiScale], ([$n, $s]) => ({ w: $n[0] / $s, h: $n[1] / $s }))
+
+export const shell = derived([win, panelPref], ([$win, $p]) => shellLayout($win.w, $p))
 shell.subscribe((s) => {
   try {
     const st = document.documentElement.style
