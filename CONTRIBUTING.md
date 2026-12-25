@@ -259,7 +259,7 @@ from `main` by tag:
 4. The tag-triggered `release.yml` workflow builds the `.app`/`.dmg` on a macOS-arm runner. It
    **stamps the version from the tag**, so the bundle can't drift from the tag; signs +
    notarizes if the Apple secrets are configured (else builds unsigned — the app already ships
-   with a documented right-click→Open Gatekeeper step); and uploads the `.dmg` as a workflow
+   with a documented first-launch Gatekeeper step); and uploads the `.dmg` as a workflow
    artifact.
 5. In parallel, `release-windows` builds the Windows `.exe`/`.msi` on `windows-latest` and
    uploads them as a workflow artifact. Both legs stamp the version identically. Neither leg
@@ -287,7 +287,7 @@ against ~520 MB, all of it inside the installer. It runs in parallel with the ma
 the `publish` job writes to the GitHub Release, so there is a single writer and a single
 `body` (action-gh-release replaces it wholesale). Windows builds are **unsigned**:
 SmartScreen shows "Windows protected your PC" once, the same shape as the unsigned macOS
-right-click → Open step. Authenticode signing can follow the existing all-or-nothing Apple
+first-launch step. Authenticode signing can follow the existing all-or-nothing Apple
 preflight pattern when a certificate exists.
 
 Rollback = the prior tag's artifact; delete the GitHub Release (and tag) if a release is bad.

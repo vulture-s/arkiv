@@ -135,7 +135,7 @@ const STEPS: [number, number, string][] = [
     <div class="real">
       <div><span class="m">01</span><span>The installer bundles the Python backend and ML packages, but <b style="color:var(--ink)">you install FFmpeg and Ollama yourself</b> and download the AI models (~18 GB, once). Step-by-step: <a href={`${base}/quickstart-mac.html`}>macOS</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a>.</span></div>
       <div><span class="m">02</span><span>macOS builds are <b style="color:var(--ink)">Apple Silicon only</b>; Windows is x64. Linux runs from source or Docker.</span></div>
-      <div><span class="m">03</span><span>Installers are <b style="color:var(--ink)">not code-signed yet</b>: right-click → Open the first time on macOS; Windows shows SmartScreen once.</span></div>
+      <div><span class="m">03</span><span>Installers are <b style="color:var(--ink)">not code-signed yet</b>: macOS blocks the first launch until you click Open Anyway in System Settings → Privacy &amp; Security (macOS 14 or earlier: right-click → Open); Windows shows SmartScreen once.</span></div>
       <div><span class="m">04</span><span>On Windows without an NVIDIA GPU, set <span class="mono">ARKIV_WHISPER_DEVICE=cpu</span>; transcription works but takes several times longer. Apple Silicon uses MLX.</span></div>
     </div>
   </div>
