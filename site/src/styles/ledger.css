@@ -34,9 +34,9 @@
 .lg-q a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:2px}
 .lg-a{max-width:68ch;font-size:16px;line-height:1.75;color:var(--ink-2)}
 .lg-a > * + *{margin-top:12px}
-.lg-a b,.lg-a strong{color:var(--ink);font-weight:600}
-.lg-a ul,.lg-a ol{padding-left:1.25em}
-.lg-a li + li{margin-top:6px}
+:where(.lg-a) b,:where(.lg-a) strong{color:var(--ink);font-weight:600}
+:where(.lg-a) ul,:where(.lg-a) ol{padding-left:1.25em}
+:where(.lg-a) li + li{margin-top:6px}
 .lg-a code{font-family:var(--ak-mono);font-size:.86em;color:var(--ink);background:var(--surface-2);border:1px solid var(--rule);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
 .lg-sub{font-size:13.5px;color:var(--ink-2);font-weight:600;margin-bottom:-4px}
 .lg-a pre{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;overflow-x:auto}

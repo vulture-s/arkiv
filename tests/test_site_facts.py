@@ -81,7 +81,7 @@ def test_model_download_total_matches_the_wizard():
 
 
 def test_wizard_picture_shows_the_models_the_wizard_asks_for():
-    row = _one(r"\{\[(\['whisper.*?)\]\.map", "site/src/components/Features.astro")
+    row = _one(r"\{\[(\['whisper.*?)\]\.map", "site/src/pages/features.astro")
     shown = {name: float(size) for name, size in re.findall(r"\['([^']+)', '([\d.]+) GB', \d+\]", row)}
     whisper = [size for name, size in shown.items() if name.startswith("whisper")]
     assert whisper == [_whisper_gb()]

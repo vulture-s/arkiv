@@ -2,7 +2,8 @@
 import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import Tour from '../components/Tour.astro';
-import Features from '../components/Features.astro';
+import Download from '../components/Download.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <Base title="arkiv · 用 AI 建立你的本地影音素材庫" description="以本地 AI 模型建立的影音素材庫，為小型影視團隊與個人創作者而做。收工後的過片、挑選毛片、分類場景、轉錄字幕批量處理：有畫面的分析畫面，有聲音的轉錄成逐字稿。不依賴雲端服務，免費且商用不受限。" share="本地 AI 影音素材庫。過片、挑毛片、分類場景、轉錄字幕批量處理。免費、商用不受限、原始碼公開。" current="home">
 
@@ -16,17 +17,97 @@ import Features from '../components/Features.astro';
   [18.4, 21.0, '一鍵匯出 EDL、FCPXML、SRT'],
 ]} />
 
-<Features />
+<section>
+  <div class="wrap">
+    <h2>收工之後</h2>
+    <!-- 中文段落寫成單行，理由見 Hero.astro。 -->
+    <p class="sub">arkiv 是一個以本地 AI 模型為架構、提供小型影視團隊、個人創作者的影音素材庫。<br>主要任務是解決<wbr>影像工作者<wbr>在拍攝工作結束之後<wbr>需要人工大量過片、挑選毛片、分類場景、轉錄字幕等大量重複性的工作。<br>核心的架構以影視工業的 <b>DIT 工作流程</b>靠攏，也就是收檔、編號、校驗、建索引。</p>
+    <p class="sub"><b>大型劇組團隊設有 DIT 崗位專門做這些任務，但在小型團隊裡，收工後的過檔才是噩夢的開始。</b><br>arkiv 在技術上利用本地的 AI 模型以及固化的流程，可以批量地索引素材，不依賴雲端服務，安全、無衍生費用。</p>
+    <ol class="flow">
+      <li><h3>收工</h3><p>拍完了，手上是一張記憶卡、上百支檔名看不出內容的素材。</p></li>
+      <li><h3>收檔</h3><p>先轉存：一張卡同時拷到多顆硬碟，每個檔都做 hash 比對，拷到一半中斷可以接著跑，結束時每顆碟各留一份 ASC MHL 校驗清單。<b>它從不刪除來源卡。</b><a href={`${base}/features.html#offload`}>看轉存怎麼跑</a></p></li>
+      <li><h3>看與聽</h3><p>聲音轉成逐字稿，點一句就跳到那一句真正的位置。視覺模型逐場景寫描述與標籤，沒有對白的空景也搜得到。<a href={`${base}/features.html#scenes`}>看場景時間軸</a></p></li>
+      <li><h3>找</h3><p>用口語搜，比對的是畫面內容和逐字稿的意思，中文、日文、英文都可以。GOOD、REV、N·G 直接標在素材上，Smart Pool 自動分成待審、可用、不用。<a href={`${base}/features.html#search`}>看搜尋和評等</a></p></li>
+      <li><h3>交出去</h3><p>在波形上逐格標 IN／OUT，挑好的交給 Resolve、其他剪輯軟體，或讓 AI 助手來查。<a href={`${base}/features.html#in-out`}>看怎麼標 IN／OUT</a></p></li>
+    </ol>
+    <p class="flow-more">另外還有校正字典、多語逐字稿、字幕顯示時間規則、YouTube 章節、轉存自動歸檔、攝影日報、監看資料夾、素材庫助手、精選集、拖進剪輯軟體、360 素材、Log 素材還原。<a href={`${base}/features.html`}>看全部功能</a></p>
+  </div>
+</section>
 
 <section>
   <div class="wrap">
     <h2>實際運作規模</h2>
     <div class="proof">
-      <div class="big">1,506 支</div>
-      <p>
-      一部產線製作教學片的真實拍攝素材，已完成完整索引，其中 <b style="color:var(--ink-2)">1,161 支為無對白 B-roll</b>。單張 RTX 4070，索引覆蓋率 100%。
-    </p>
+      <div class="big">1,506 支，1,161 支沒有對白</div>
+      <p>一部產線製作教學片的真實拍攝素材，已完成完整索引。這 1,161 支是 B-roll，從頭到尾沒有一句對白，<b style="color:var(--ink-2)">只靠逐字稿搜尋的工具，在這個庫裡只看得到兩成</b>。單張 RTX 4070，索引覆蓋率 100%。<a href={`${base}/cases.html#broll-share`}>看這個案例</a></p>
     </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>交給誰</h2>
+    <ul class="flow">
+      <li><h3>DaVinci Resolve</h3><p>不離開 Resolve 就能搜素材庫，勾選的結果一鍵匯入 Media Pool，依攝影機自動分 bin，評等變成 clip color，場景描述變成時間軸 marker。Resolve 21.1 起，外掛需要付費的 Studio 版；免費版可以從桌面 App 把素材拖進去。<a href={`${base}/how-it-works.html#resolve`}>Resolve 外掛怎麼運作</a></p></li>
+      <li><h3>時間軸檔</h3><p>匯出 EDL、FCPXML、SRT。時間碼用攝影機本身的時間碼加上你標的 IN 點，relink 回原始檔落在同一格。<a href={`${base}/how-it-works.html#timecode`}>時間碼怎麼算</a></p></li>
+      <li><h3>AI 助手</h3><p>透過 MCP，AI 助手可以查你的素材庫。所有工具都是唯讀的，只給文字資料，影片不經過 MCP；你自己設定之後才會開。<a href={`${base}/how-it-works.html#mcp`}>MCP 給了什麼</a></p></li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>素材不離開你的硬碟</h2>
+    <p class="sub plain">轉錄在你的電腦上做；看畫面、建索引和素材庫助手，用的都是你電腦上的 Ollama。<br>例外都要你自己設定：把 Ollama 或看圖模型的位址改到別台機器，或是開了 MCP 並接上雲端模型。<br><a href={`${base}/privacy.html`}>隱私說明</a></p>
+  </div>
+</section>
+
+<section id="real">
+  <div class="wrap">
+    <h2>系統需求與注意事項</h2>
+    <div class="real">
+      <div><span class="m">01</span><span>安裝檔<b style="color:var(--ink)">已內含 Python 後端與 ML 套件</b>，但<b style="color:var(--ink)">仍需自行安裝 FFmpeg 與 Ollama</b>，供抽幀、向量運算與視覺分析使用；另外要下載約 18 GB 的 AI 模型，只需要一次。</span></div>
+      <div><span class="m">02</span><span>macOS 版<b style="color:var(--ink)">僅支援 Apple Silicon</b>，未提供 Intel 版本。</span></div>
+      <div><span class="m">03</span><span>安裝檔<b style="color:var(--ink)">尚未經數位簽章</b>。macOS 首次開啟請使用「右鍵 → 打開」，Windows 會顯示一次 SmartScreen 提示，後續開啟不再出現。</span></div>
+      <div><span class="m">04</span><span>視覺分析仰賴 GPU 加速。<b>Windows 無 NVIDIA 顯示卡時，轉錄預設走 CUDA 會直接失敗</b>，需將環境變數 <span class="mono">ARKIV_WHISPER_DEVICE</span> 設為 <span class="mono">cpu</span>；設定後可運作，但處理時間以數倍計。Apple Silicon 走 MLX，不受此限。</span></div>
+    </div>
+    <Download lang="zh" />
+    <p class="hero-alt">安裝步驟（英文）：<a href={`${base}/quickstart-mac.html`}>Mac</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a><br><a href={`${base}/limits.html`}>哪些設備能跑</a></p>
+  </div>
+</section>
+
+<section id="tiers">
+  <div class="wrap">
+    <h2>免費版與 Pro</h2>
+    <table class="tiers">
+      <thead>
+        <tr><th></th><th>免費</th><th class="pro">Pro</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>全部索引與搜尋功能</td><td><b>✓</b></td><td class="pro"><b>✓</b></td></tr>
+        <tr><td>商業使用</td><td><b>✓</b></td><td class="pro"><b>✓</b></td></tr>
+        <tr><td>專案數</td><td><b>3 個</b><br><span class="future">1.1.0 前已在使用的安裝：不限</span></td><td class="pro"><b>無限</b></td></tr>
+        <tr><td>跨專案聚合搜尋</td><td><b>—</b><br><span class="future">1.1.0 前已在使用的安裝：保留</span></td><td class="pro"><b>✓</b></td></tr>
+        <tr class="price"><td>價格</td><td><b class="amt">NT$0</b></td><td class="pro"><b class="amt">NT$3,000</b><span class="once">一次買斷</span></td></tr>
+      </tbody>
+    </table>
+    <!-- 購買框沿用「實際運作規模」的 .proof 形式（Hevin 2026-10-05 指定）。 -->
+    <div class="proof buy-box">
+      <div class="buy-main">
+        <div>
+          <div class="big">NT$3,000 <span class="buy-unit">arkiv Pro</span></div>
+          <p>一次買斷、終身有效，無訂閱。<b style="color:var(--ink-2)">專案數不限，可以跨專案一起搜尋</b>；維護期間的更新不另收費。</p>
+        </div>
+        <a class="btn buy" href="https://wafflehouse.com.tw/product/arkiv-pro/">購買 Pro</a>
+      </div>
+      <ul class="buy-terms">
+        <li>按「購買 Pro」會到 Waffle House 的商店結帳，由立凡科技有限公司銷售。付款後 48 小時內，以 Email 寄送具名授權檔。</li>
+        <li>收到後，在 App 的「設定 → Projects → 授權」按「匯入授權檔」選取即可啟用（1.8.0 起）。</li>
+        <li>可以先用免費版試過再決定。數位內容交付後恕不退款，詳見<a href="https://github.com/vulture-s/arkiv/blob/main/docs/pro-addon-license.md">授權條款</a>。</li>
+        <li>紀錄片、非營利、檔案保存與公共教育類製作，可循<a href="https://github.com/vulture-s/arkiv/blob/main/PUBLIC-INTEREST.md">公益方案</a>免費申請。</li>
+      </ul>
+    </div>
+    <p class="tier-note">免費額度自 <b style="color:var(--ink)">1.1.0</b> 起生效，<b style="color:var(--ink)">只對新安裝</b>。<b style="color:var(--ink)">在 1.1.0 之前已在使用的安裝，永久保留無限專案數與跨專案聚合兩項功能</b>，這項承諾已寫入軟體：素材庫在初次使用時就記錄了版本，判定依該紀錄而非事後推測。1.0.0 及更早的版本完全不執行此額度。</p>
   </div>
 </section>
 
@@ -76,52 +157,6 @@ import Features from '../components/Features.astro';
         購買 arkiv 的功能本身（無論以產品、服務、函式庫或外掛形式提供），則構成競爭。
         條文為 <a href="https://github.com/vulture-s/arkiv/blob/main/LICENSE">PolyForm Perimeter 1.0.1 加附加條款</a>。
       </p>
-    </div>
-  </div>
-</section>
-
-<section id="tiers">
-  <div class="wrap">
-    <h2>免費版與 Pro</h2>
-    <table class="tiers">
-      <thead>
-        <tr><th></th><th>免費</th><th class="pro">Pro</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>全部索引與搜尋功能</td><td><b>✓</b></td><td class="pro"><b>✓</b></td></tr>
-        <tr><td>商業使用</td><td><b>✓</b></td><td class="pro"><b>✓</b></td></tr>
-        <tr><td>專案數</td><td><b>3 個</b><br><span class="future">1.1.0 前已在使用的安裝：不限</span></td><td class="pro"><b>無限</b></td></tr>
-        <tr><td>跨專案聚合搜尋</td><td><b>—</b><br><span class="future">1.1.0 前已在使用的安裝：保留</span></td><td class="pro"><b>✓</b></td></tr>
-        <tr class="price"><td>價格</td><td><b class="amt">NT$0</b></td><td class="pro"><b class="amt">NT$3,000</b><span class="once">一次買斷</span></td></tr>
-      </tbody>
-    </table>
-    <!-- 購買框沿用「實際運作規模」的 .proof 形式（Hevin 2026-10-05 指定）。 -->
-    <div class="proof buy-box">
-      <div class="buy-main">
-        <div>
-          <div class="big">NT$3,000 <span class="buy-unit">arkiv Pro</span></div>
-          <p>一次買斷、終身有效，無訂閱。<b style="color:var(--ink-2)">專案數不限，可以跨專案一起搜尋</b>；維護期間的更新不另收費。</p>
-        </div>
-        <a class="btn buy" href="https://wafflehouse.com.tw/product/arkiv-pro/">購買 Pro</a>
-      </div>
-      <ul class="buy-terms">
-        <li>由立凡科技有限公司銷售，付款後以 Email 寄送具名授權檔；在 App 的「設定 → Projects → 授權」按「匯入授權檔」選取即可啟用（1.8.0 起）。</li>
-        <li>數位內容交付後恕不退款，詳見<a href="https://github.com/vulture-s/arkiv/blob/main/docs/pro-addon-license.md">授權條款</a>。</li>
-        <li>紀錄片、非營利、檔案保存與公共教育類製作，可循<a href="https://github.com/vulture-s/arkiv/blob/main/PUBLIC-INTEREST.md">公益方案</a>免費申請。</li>
-      </ul>
-    </div>
-    <p class="tier-note">免費額度自 <b style="color:var(--ink)">1.1.0</b> 起生效，<b style="color:var(--ink)">只對新安裝</b>。<b style="color:var(--ink)">在 1.1.0 之前已在使用的安裝，永久保留無限專案數與跨專案聚合兩項功能</b>，這項承諾已寫入軟體：素材庫在初次使用時就記錄了版本，判定依該紀錄而非事後推測。1.0.0 及更早的版本完全不執行此額度。</p>
-  </div>
-</section>
-
-<section id="real">
-  <div class="wrap">
-    <h2>系統需求與注意事項</h2>
-    <div class="real">
-      <div><span class="m">01</span><span>安裝檔<b style="color:var(--ink)">已內含 Python 後端與 ML 套件</b>，但<b style="color:var(--ink)">仍需自行安裝 FFmpeg 與 Ollama</b>，供抽幀、向量運算與視覺分析使用；另外要下載約 18 GB 的 AI 模型，只需要一次。</span></div>
-      <div><span class="m">02</span><span>macOS 版<b style="color:var(--ink)">僅支援 Apple Silicon</b>，未提供 Intel 版本。</span></div>
-      <div><span class="m">03</span><span>安裝檔<b style="color:var(--ink)">尚未經數位簽章</b>。macOS 首次開啟請使用「右鍵 → 打開」，Windows 會顯示一次 SmartScreen 提示，後續開啟不再出現。</span></div>
-      <div><span class="m">04</span><span>視覺分析仰賴 GPU 加速。<b>Windows 無 NVIDIA 顯示卡時，轉錄預設走 CUDA 會直接失敗</b>，需將環境變數 <span class="mono">ARKIV_WHISPER_DEVICE</span> 設為 <span class="mono">cpu</span>；設定後可運作，但處理時間以數倍計。Apple Silicon 走 MLX，不受此限。</span></div>
     </div>
   </div>
 </section>
