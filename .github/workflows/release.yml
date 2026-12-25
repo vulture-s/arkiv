@@ -3,7 +3,7 @@ name: Release
 # Tag-triggered macOS (Apple Silicon) release. Builds the self-contained .app/.dmg and
 # attaches it to a GitHub Release. Signing + notarization are CONDITIONAL: they run only
 # when the Apple secrets are configured (see below), otherwise the build is UNSIGNED
-# (the app already ships with a documented right-click -> Open Gatekeeper step). Because
+# (the app already ships with a documented first-launch Gatekeeper step). Because
 # this is tag/dispatch-triggered, it never gates normal PRs.
 #
 # workflow_dispatch = an unsigned dry-run of the whole pipeline (no tag, no secrets needed).
@@ -204,7 +204,7 @@ jobs:
         if: steps.signcfg.outputs.signing == 'none'
         env:
           CI: "true"
-          APPLE_SIGNING_IDENTITY: "-"   # ad-hoc; unnotarized (documented right-click->Open on download)
+          APPLE_SIGNING_IDENTITY: "-"   # ad-hoc; unnotarized (documented first-launch step on download)
         run: cargo tauri build
 
       # Upload only. Publishing to the Release happens ONCE, in the `publish`
@@ -229,7 +229,7 @@ jobs:
   # ── Windows (x86_64) ─────────────────────────────────────────────────────
   # Mirrors the macOS job above. UNSIGNED for now: there is no Authenticode
   # certificate, so SmartScreen shows a "more info -> run anyway" prompt on
-  # first launch, the same shape as the unsigned macOS right-click -> Open step.
+  # first launch, the same shape as the unsigned macOS first-launch step.
   # A conditional signing leg can be added later on the HAS_APPLE_CERT pattern.
   release-windows:
     runs-on: windows-latest
@@ -484,6 +484,6 @@ jobs:
             arkiv ${{ needs.release.outputs.version }} — macOS (Apple Silicon) + Windows (x64).
 
             Both builds are unsigned:
-            - **macOS**: right-click -> Open once to clear Gatekeeper (see `docs/quickstart-mac.md`).
+            - **macOS**: the first launch is blocked. Dismiss the warning, then System Settings -> Privacy & Security -> **Open Anyway** (macOS 14 or earlier: right-click -> Open). See `docs/quickstart-mac.md`.
             - **Windows**: SmartScreen shows "Windows protected your PC" -> **More info** -> **Run anyway** (see `docs/quickstart-windows.md`).
 

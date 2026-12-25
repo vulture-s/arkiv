@@ -54,7 +54,7 @@ ollama pull qwen2.5:14b     # chat / RAG
    admin/GPO deployment; it installs per-machine and does ask for elevation.)
 2. **First launch only**: Windows SmartScreen shows *"Windows protected your
    PC"*. Click **More info** → **Run anyway**. This is the unsigned-installer
-   warning, the same thing macOS does with right-click → Open; it does not come
+   warning, the same kind macOS shows on its first launch; it does not come
    back afterwards.
 3. Launch **arkiv** from the Start menu.
 
