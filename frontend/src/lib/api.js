@@ -212,11 +212,12 @@ export const listConversations = (limit = 50, opts) =>
 export const getChatHistory = (id, limit = 200, opts) =>
   req(`/api/chat/history/${id}${qs({ limit })}`, opts)
 
-// POST /api/ingest/scan {path} — quick scan, no processing. Returns
-// {total, new, manifest:{video,audio,unsupported,total_size_mb}, files:[…]}.
+// POST /api/ingest/scan {path, recursive, refresh} — quick scan, no processing; the two
+// options mean what they mean for the import. Returns {total, new, in_subfolders,
+// manifest:{video,audio,unsupported,total_size_mb}, files:[…]}.
 // Powers the setup dialog's MANIFEST panel. Requires ingest_write.
-export const scanMedia = (path, opts) =>
-  req('/api/ingest/scan', { method: 'POST', body: { path }, ...opts })
+export const scanMedia = (path, { recursive = false, refresh = false } = {}, opts) =>
+  req('/api/ingest/scan', { method: 'POST', body: { path, recursive, refresh }, ...opts })
 
 // GET /api/ingest/engines (brick 4) — real transcription picker options:
 // {whisper_modes:[{mode,name}], default_mode, languages:[{code,label}]}.

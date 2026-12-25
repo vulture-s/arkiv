@@ -1023,6 +1023,7 @@ def retranscribe_media(
         raise HTTPException(409, "匯入或轉錄正在進行中，請於完成後再試")
     try:
         import transcribe as tr
+        tr.use_saved_quality()
         with progress.capture(lambda ev: transcribe_jobs.update(media_id, **ev)):
             text, lang, segments, words = tr.transcribe(media_path, language=body.language)
     except Exception as e:
@@ -1160,61 +1161,8 @@ def activate_transcript(
     return {"ok": True, "active_lang": body.lang}
 
 
-@router.post("/api/media/{media_id}/retry-vision")
-def retry_vision(
-    media_id: int,
-    _tok: dict = Depends(require_scopes("ingest_write")),
-):
-    """Retry vision analysis on frames with empty descriptions.
-    Two-phase fallback: primary model → lighter fallback model."""
-    rec = db.get_record_by_id(media_id)
-    if not rec:
-        raise HTTPException(404, "找不到")
-    frames = db.get_frames(media_id)
-    empty_frames = [f for f in frames if not f.get("description")]
-    if not empty_frames:
-        return {"ok": True, "message": "所有影格均已有描述", "patched": 0}
-
-    import vision as vis
-    frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
-
-    # Per-clip claim, not a process-wide one: two different clips may legitimately
-    # be retried at once, but the same clip twice would have both runs writing the
-    # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
-    if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
-        raise HTTPException(409, "此素材正在重新分析畫面")
-    try:
-        # The sink is bound here and nowhere else: `vision.describe_frames` reports
-        # into whatever context it happens to run in, and knows nothing about jobs,
-        # ids, or HTTP. That is what keeps its signature unchanged.
-        with progress.capture(lambda ev: vision_jobs.update(media_id, **ev)):
-            # Phase 1: try primary vision model
-            results = vis.describe_frames(frame_paths)
-            failed = [i for i, r in enumerate(results) if r.get("error") or not r.get("description")]
-
-            # Phase 2: fallback to lighter model for failed frames. Config-driven
-            # (unified with ingest.py) and skipped gracefully when the fallback
-            # model isn't installed, instead of 404-ing once per failed frame.
-            if failed and config.VISION_FALLBACK_MODEL and vis.model_available(config.VISION_FALLBACK_MODEL):
-                fallback_model = config.VISION_FALLBACK_MODEL
-                vision_jobs.update(media_id, phase="fallback", done=0, total=len(failed))
-                # round-5 #50: pass the fallback model straight through to
-                # _call_vision. The old vis.VISION_MODEL global-swap was dead
-                # (_call_vision re-read the model from settings) — and being a
-                # module global it also raced across concurrent retry-vision calls.
-                # Threading the arg fixes both.
-                retry_paths = [frame_paths[i] for i in failed]
-                retry_results = vis.describe_frames(retry_paths, model=fallback_model)
-                for idx, retry_r in zip(failed, retry_results):
-                    if retry_r.get("description") and not retry_r.get("error"):
-                        results[idx] = retry_r
-    except Exception:
-        # A crash must clear the claim, or this clip can never be retried again
-        # without restarting the server.
-        vision_jobs.finish(media_id, state="error")
-        raise
-
-    # Write results to DB
+def _save_descriptions(media_id, empty_frames, results) -> int:
+    """Write what the model said about each frame. Returns how many got a description."""
     patched = 0
     with db.get_conn() as conn:
         for f, vr in zip(empty_frames, results):
@@ -1266,6 +1214,63 @@ def retry_vision(
             "UPDATE media SET frame_tags=?, editability_score=COALESCE(?, editability_score) WHERE id=?",
             (frame_tags_json, editability_score, media_id),
         )
+    return patched
+
+
+@router.post("/api/media/{media_id}/retry-vision")
+def retry_vision(
+    media_id: int,
+    _tok: dict = Depends(require_scopes("ingest_write")),
+):
+    """Retry vision analysis on frames with empty descriptions.
+    Two-phase fallback: primary model → lighter fallback model."""
+    rec = db.get_record_by_id(media_id)
+    if not rec:
+        raise HTTPException(404, "找不到")
+    frames = db.get_frames(media_id)
+    empty_frames = [f for f in frames if not f.get("description")]
+    if not empty_frames:
+        return {"ok": True, "message": "所有影格均已有描述", "patched": 0}
+
+    import vision as vis
+    frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
+
+    # Per-clip claim, not a process-wide one: two different clips may legitimately
+    # be retried at once, but the same clip twice would have both runs writing the
+    # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
+    if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
+        raise HTTPException(409, "此素材正在重新分析畫面")
+    try:
+        # The sink is bound here and nowhere else: `vision.describe_frames` reports
+        # into whatever context it happens to run in, and knows nothing about jobs,
+        # ids, or HTTP. That is what keeps its signature unchanged.
+        with progress.capture(lambda ev: vision_jobs.update(media_id, **ev)):
+            # Phase 1: try primary vision model
+            results = vis.describe_frames(frame_paths)
+            failed = [i for i, r in enumerate(results) if r.get("error") or not r.get("description")]
+
+            # Phase 2: fallback to lighter model for failed frames. Config-driven
+            # (unified with ingest.py) and skipped gracefully when the fallback
+            # model isn't installed, instead of 404-ing once per failed frame.
+            if failed and config.VISION_FALLBACK_MODEL and vis.model_available(config.VISION_FALLBACK_MODEL):
+                fallback_model = config.VISION_FALLBACK_MODEL
+                vision_jobs.update(media_id, phase="fallback", done=0, total=len(failed))
+                # round-5 #50: pass the fallback model straight through to
+                # _call_vision. The old vis.VISION_MODEL global-swap was dead
+                # (_call_vision re-read the model from settings) — and being a
+                # module global it also raced across concurrent retry-vision calls.
+                # Threading the arg fixes both.
+                retry_paths = [frame_paths[i] for i in failed]
+                retry_results = vis.describe_frames(retry_paths, model=fallback_model)
+                for idx, retry_r in zip(failed, retry_results):
+                    if retry_r.get("description") and not retry_r.get("error"):
+                        results[idx] = retry_r
+        patched = _save_descriptions(media_id, empty_frames, results)
+    except Exception:
+        # A crash must clear the claim, or this clip can never be retried again
+        # without restarting the server, and no other library can be opened.
+        vision_jobs.finish(media_id, state="error")
+        raise
 
     still_empty = sum(1 for vr in results if not vr.get("description") or vr.get("error"))
     vision_jobs.finish(media_id, patched=patched, still_empty=still_empty,

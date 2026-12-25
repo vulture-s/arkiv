@@ -12,6 +12,7 @@ server.py's ROOT for locating ingest.py. Imports auth/bins/projects/offload/stat
 config/pathres — no server import, no cycle.
 """
 import os
+import threading
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -212,6 +213,27 @@ def remove_bin_item(bin_id: str, body: BinItemRef, _tok: dict = Depends(require_
     return _bin_detail_payload(b)
 
 
+# Copies in flight, for the check before the desktop app restarts this server.
+_copies_lock = threading.Lock()
+_copies = 0
+
+
+def copy_running() -> bool:
+    with _copies_lock:
+        return _copies > 0
+
+
+def _counted(stream):
+    global _copies
+    with _copies_lock:
+        _copies += 1
+    try:
+        yield from stream
+    finally:
+        with _copies_lock:
+            _copies -= 1
+
+
 @router.post("/api/bins/{bin_id}/copy")
 def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_scopes("videos_write"))):
     """Copy a bin's reachable clips into a project (existing or brand-new), then
@@ -374,4 +396,4 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
             "index_skipped_busy": index_skipped_busy,
         }}, ensure_ascii=False) + "\n"
 
-    return StreamingResponse(_stream(), media_type="application/x-ndjson")
+    return StreamingResponse(_counted(_stream()), media_type="application/x-ndjson")

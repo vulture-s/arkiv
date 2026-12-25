@@ -42,6 +42,7 @@
   import { t, apiText } from '../lib/i18n.js'
   import { nextTagQuery, activeTagOf } from '../lib/tagQuery.js'
   import { POOL_SORTS, loadPoolSort, savePoolSort, nextColumnSort, columnArrow } from '../lib/poolSort.js'
+  import { localTime } from '../lib/localTime.js'
 
   $: theme = $resolvedTheme
   let state = 'loading' // loading | ok | error
@@ -191,7 +192,7 @@
   $: shortCells = (m) => [
     fmtRes(m), m.size,
     m.shot && $t('拍攝 {date}', { date: fmtDate(m.shot) }),
-    m._raw?.processed_at && $t('匯入 {date}', { date: fmtDate(m._raw.processed_at) }),
+    m._raw?.processed_at && $t('匯入 {date}', { date: fmtDate(localTime(m._raw.processed_at)) }),
   ].filter(Boolean)
 
   // backend rating value (good/ng/review/null) → UI value (good/ng/rev/none).
@@ -1613,7 +1614,7 @@
                   <td class="mono">{m.size}</td>
                   <!-- 拍攝日讀不到就顯示「—」，不 fallback 到入庫日（理由見 toCard 的 shot） -->
                   <td class="mono">{fmtDate(m.shot)}</td>
-                  <td class="mono">{fmtDate(m._raw?.processed_at)}</td>
+                  <td class="mono">{fmtDate(localTime(m._raw?.processed_at))}</td>
                   {/if}
                 </tr>
               {/each}

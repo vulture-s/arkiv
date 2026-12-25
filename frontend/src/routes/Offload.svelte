@@ -53,6 +53,7 @@
   let pTotal = 0
   let pDone = 0
   let pFailed = 0
+  let pConflicts = 0 // same name, other content: waits for a new name
   let conflictToasted = false
   let recent = [] // [{name, status, mibs}] — last handful of files, failed flagged; mibs = copy MiB/s (#537)
   let summary = null // {dst: {verified_files, failed_files, mhl_path, status}}
@@ -162,7 +163,7 @@
     const missing = blockers({ needDst: true, needPreview: true })
     if (missing.length) { pushToast($t('無法開始複製，尚缺：{list}', { list: missing.join($t('、')) }), 'error'); return }
     err = ''; phase = 'running'; stopped = false
-    curDst = ''; pTotal = 0; pDone = 0; pFailed = 0; recent = []; summary = null; doneCode = null; conflictToasted = false
+    curDst = ''; pTotal = 0; pDone = 0; pFailed = 0; pConflicts = 0; recent = []; summary = null; doneCode = null; conflictToasted = false
     stage = ''; stageFiles = 0
     card = ''; renameRows = []; renameOpen = false; renameBusy = ''; doneEvent = null
     runSrc = src.trim(); runHeic = includeHeic
@@ -190,11 +191,12 @@
             // last event of drive 1 is phase:mhl_verify, so leaving it set makes
             // drive 2's copy render as "Verifying MHL manifest" until drive 2
             // emits a phase of its own — a stuck label over live file progress.
-            curDst = ev.dst; pTotal = ev.total; pDone = 0; pFailed = 0
+            curDst = ev.dst; pTotal = ev.total; pDone = 0; pFailed = 0; pConflicts = 0
             stage = ''; stageFiles = 0
           } else if (ev.type === 'file') {
             pDone++
-            if (ev.status === 'failed' || ev.status === 'needs_rename') pFailed++
+            if (ev.status === 'failed') pFailed++
+            else if (ev.status === 'needs_rename') pConflicts++ // nothing failed: it waits for a name
             recent = [{ name: ev.name, status: ev.status, reason: ev.reason, mibs: ev.copy_mib_s ?? null }, ...recent].slice(0, 8)
             // reason:'conflict' = a DIFFERENT file with this name is already on the
             // backup drive (e.g. a second card's C0001). It was NOT overwritten.
@@ -395,7 +397,7 @@
           <div class="empty"><Mono dim>{phase === 'previewing' ? $t('讀取中…') : $t('填寫來源後按「預覽」（僅讀取，不複製）')}</Mono></div>
         {:else if phase === 'preview'}
           <Eyebrow>{$t('整理結果')} · {preview.organize || $t('沿用原本的資料夾結構')}</Eyebrow>
-          <Mono dim style="font-size:10px;">{base(preview.src)} · {$t('{n} 個檔案', { n: preview.count })}{preview.count >= 200 ? ' · ' + $t('顯示前 200') : ''}</Mono>
+          <Mono dim style="font-size:10px;">{base(preview.src)} · {$t('{n} 個檔案', { n: preview.count })}{preview.files.length < preview.count ? ' · ' + $t('顯示前 {n} 個', { n: preview.files.length }) : ''}</Mono>
           <div class="rowsbox">
             {#each preview.files as f}
               <div class="prow">
@@ -411,7 +413,7 @@
           <Eyebrow>{phase === 'running' ? $t('複製中 · 校驗與 MHL') : (stopped ? $t('收卡已停止') : (card === 'incomplete' ? $t('收卡不完整') : anyFailed ? $t('收卡失敗') : $t('收卡完成')))}</Eyebrow>
           {#if curDst}<Mono dim style="font-size:10px;">→ {curDst}</Mono>{/if}
           <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' && summary ? 100 : pct}%;"></div></div>
-          <Mono dim style="font-size:10.5px;">{$t('{n} 個檔案', { n: pTotal ? `${pDone}/${pTotal}` : pDone })}{pFailed ? ' · ' + $t('{n} 個失敗', { n: pFailed }) : ''}</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('{n} 個檔案', { n: pTotal ? `${pDone}/${pTotal}` : pDone })}{pFailed ? ' · ' + $t('{n} 個失敗', { n: pFailed }) : ''}{pConflicts ? ' · ' + $t('{n} 個同名衝突', { n: pConflicts }) : ''}</Mono>
           {#if stage === 'mhl_write' || stage === 'mhl_verify'}
             <div class="stagerow">
               <span class="spin"></span>

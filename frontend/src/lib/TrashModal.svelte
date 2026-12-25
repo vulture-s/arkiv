@@ -8,6 +8,7 @@
   import Mono from './Mono.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import { t } from './i18n.js'
+  import { localTime } from './localTime.js'
   export let open = false
   const dispatch = createEventDispatcher()
 
@@ -86,7 +87,7 @@
     confirmPurgeExpired = true
   }
 
-  const fmt = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '—')
+  const fmt = (s) => localTime(s).slice(0, 16) || '—'
   // Esc on the window (the modal's keydown stops propagation, so the backdrop
   // never saw it). While the purge confirm is up, Esc belongs to that dialog.
   function onWinKey(e) {

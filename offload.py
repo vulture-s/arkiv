@@ -205,6 +205,7 @@ def preview_layout(src, organize=None, include_heic=True, limit=0):
     if not src_root.exists():
         raise FileNotFoundError("source missing: {0}".format(src_root))
     files, not_copied = _scan_sources(src_root, include_heic=include_heic)
+    total = len(files)  # `limit` cuts the list that is shown, not the number of files
     if limit and limit > 0:
         files = files[:limit]
     meta_map = _probe_camera_meta_batch(files) if organize else {}  # one exiftool spawn
@@ -217,7 +218,7 @@ def preview_layout(src, organize=None, include_heic=True, limit=0):
         except OSError:
             size_mb = None
         out.append({"source": str(f), "rel": rel, "size_mb": size_mb})
-    return {"src": str(src_root), "count": len(out), "organize": organize or None, "files": out,
+    return {"src": str(src_root), "count": total, "organize": organize or None, "files": out,
             "not_copied": not_copied, "left_on_card": _left_on_card(not_copied)}
 
 
@@ -451,6 +452,29 @@ def _refuse_destination_on_source(src, dsts):
                 "copy on the card. Nothing was written; pick a folder on another drive.".format(dst, src))
 
 
+def _new_dst():
+    """What the state knows of a destination nothing was copied to yet."""
+    return {
+        "status": "pending",
+        "verified_files": 0,
+        "failed_files": 0,
+        "mhl_path": None,
+    }
+
+
+def _new_file_dst():
+    """What the state knows of one file on such a destination."""
+    return {
+        "status": "pending",
+        "attempts": 0,
+        "bytes_copied": 0,
+        "src_hash": None,
+        "dst_hash": None,
+        "partial": None,
+        "error": None,
+    }
+
+
 def _state_template(source, dsts, hash_algo, retry_limit, include_heic, chunk_size, skip_photos=False):
     return {
         "version": STATE_VERSION,
@@ -462,12 +486,7 @@ def _state_template(source, dsts, hash_algo, retry_limit, include_heic, chunk_si
         "chunk_size": chunk_size,
         "files": [],
         "destinations": {
-            str(Path(dst).expanduser().resolve(strict=False)): {
-                "status": "pending",
-                "verified_files": 0,
-                "failed_files": 0,
-                "mhl_path": None,
-            }
+            str(Path(dst).expanduser().resolve(strict=False)): _new_dst()
             for dst in dsts
         },
     }
@@ -505,15 +524,7 @@ def _build_file_records(source_files, dsts):
                 "source": str(src_file),
                 "size": src_file.stat().st_size,
                 "destinations": {
-                    str(Path(dst).expanduser().resolve(strict=False)): {
-                        "status": "pending",
-                        "attempts": 0,
-                        "bytes_copied": 0,
-                        "src_hash": None,
-                        "dst_hash": None,
-                        "partial": None,
-                        "error": None,
-                    }
+                    str(Path(dst).expanduser().resolve(strict=False)): _new_file_dst()
                     for dst in dsts
                 },
             }
@@ -616,6 +627,13 @@ def _assert_state_matches_source(state, source_files, src_root):
 
 def _ensure_file_records(state, source_files, dsts, organize=None):
     if state.get("files"):
+        # A second backup drive added after an interrupted run: the state on disk
+        # has no entry for it, and the copy loop looks one up per file.
+        for dst in dsts:
+            key = str(Path(dst).expanduser().resolve(strict=False))
+            state["destinations"].setdefault(key, _new_dst())
+            for entry in state["files"]:
+                entry["destinations"].setdefault(key, _new_file_dst())
         return state
     state["files"] = []
     rel_seen = {}  # rel → source, only meaningful under --organize (mirror can't collide)
@@ -644,15 +662,7 @@ def _ensure_file_records(state, source_files, dsts, organize=None):
                 "mtime_ns": mtime_ns,
                 "sample": _content_sample(src_file),
                 "destinations": {
-                    str(Path(dst).expanduser().resolve(strict=False)): {
-                        "status": "pending",
-                        "attempts": 0,
-                        "bytes_copied": 0,
-                        "src_hash": None,
-                        "dst_hash": None,
-                        "partial": None,
-                        "error": None,
-                    }
+                    str(Path(dst).expanduser().resolve(strict=False)): _new_file_dst()
                     for dst in dsts
                 },
             }
@@ -993,6 +1003,11 @@ def _copy_single_file(src_path, dst_root, rel_path, file_state, hash_algo, retry
         _save_state(state_path, state)
         return False
 
+    # The limit is per run. An interrupted run goes on counting where it stopped, but
+    # a file that used up its tries starts over: the count is kept in the state, so
+    # without this every later run skipped the file without touching it.
+    if file_state["attempts"] >= retry_limit:
+        file_state["attempts"] = 0
     for attempt in range(file_state["attempts"] + 1, retry_limit + 1):
         file_state["attempts"] = attempt
         file_state["status"] = "copying"
