@@ -16,6 +16,10 @@
   /** Show the pool / inspector toggles — only screens that have those panels. */
   export let panels = false
 
+  // The app's smallest window is 900 wide. What gives way there is the version (also in 設定 → 系統)
+  // and the shortcut hint, not the search box: it was down to two letters in English.
+  $: narrow = $shell.layout === 'narrow'
+
   // Tooltip on ◐: which theme is on, in the words the settings page uses.
   $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('跟隨系統') }[$themePref] || $themePref
 
@@ -47,14 +51,14 @@
   onDestroy(() => window.removeEventListener('keydown', onGlobalKey))
 </script>
 
-<div class="topbar">
+<div class="topbar" class:narrow>
   <div class="logo">
     {#if panels}
       <button class="ptoggle" class:on={$shell.poolMode !== 'hidden'} aria-pressed={$shell.poolMode !== 'hidden'}
         title={$t('側欄')} aria-label={$t('側欄')} on:click={togglePool}>◧</button>
     {/if}
     <ArkivLogo size={16} />
-    <Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>
+    {#if !narrow}<Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>{/if}
   </div>
 
   <div class="search">
@@ -69,7 +73,7 @@
     />
     {#if query}
       <button class="sclear" title={$t('清除搜尋')} aria-label={$t('清除搜尋')} on:click={clearSearch}>✕</button>
-    {:else}
+    {:else if !narrow}
       <Mono dim style="font-size:10px;letter-spacing:0.06em;white-space:nowrap;">⌘K</Mono>
     {/if}
     <!-- Scope: 此庫 searches the open library (in the grid, on the main screen);
@@ -112,23 +116,23 @@
      rule drawn by .search sat 1px on the other side of the same boundary and the
      lines never met. Same side as the body = one continuous line. */
   .logo {
-    padding-left: 16px; display: flex; align-items: center; gap: 12px;
+    padding: 0 16px; display: flex; align-items: center; gap: 12px;
     height: 100%; border-right: 1px solid var(--rule);
   }
   .search {
     display: flex; align-items: center; gap: 14px;
     padding: 0 16px; height: 100%;
   }
-  .searchinput { flex: 1; font-size: 13px; font-family: var(--ak-sans); border-bottom: none; }
+  .searchinput { flex: 1; font-size: 13px; font-family: var(--ak-sans); border-bottom: none; text-overflow: ellipsis; }
   .allproj {
     font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
-    padding: 4px 8px; background: transparent; color: var(--ink-2);
+    padding: 4px 8px; min-height: 24px; background: transparent; color: var(--ink-2);
     border: 1px solid var(--rule-hi); cursor: pointer; line-height: 1; white-space: nowrap;
   }
   .scope { display: flex; }
   .scope .allproj + .allproj { border-left: none; }
   .sclear {
-    font-family: var(--ak-mono); font-size: 11px; line-height: 1; padding: 3px 5px;
+    font-family: var(--ak-mono); font-size: 11px; line-height: 1; padding: 3px 5px; min-width: 24px; min-height: 24px;
     background: transparent; color: var(--quiet); border: 1px solid transparent; cursor: pointer;
   }
   .sclear:hover { color: var(--ink); border-color: var(--rule-hi); }
@@ -138,7 +142,7 @@
     height: 100%; border-left: 1px solid var(--rule);
   }
   .ptoggle {
-    font-family: var(--ak-mono); font-size: 13px; line-height: 1; padding: 3px 5px;
+    font-family: var(--ak-mono); font-size: 13px; line-height: 1; padding: 3px 4px; min-width: 24px; min-height: 24px;
     background: transparent; color: var(--quiet); border: 1px solid transparent; cursor: pointer;
   }
   .ptoggle:hover, .ptoggle.on { color: var(--ink); }
@@ -146,4 +150,7 @@
   .ptoggle-r { color: var(--quiet); }
   .ptoggle-r.on { color: var(--ink); }
   .vrule { width: 1px; height: 18px; background: var(--rule); margin: 0 4px; }
+  .narrow .search { gap: 8px; padding: 0 12px; }
+  .narrow .allproj { padding: 4px 6px; letter-spacing: 0.02em; }
+  .narrow .actions { gap: 6px; padding: 0 12px; }
 </style>

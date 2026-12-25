@@ -153,6 +153,7 @@ export default {
   // ── routes/MainLive.svelte ──
   '本專案未登記，無法加入精選集 — 先到設定登記': 'This project is not registered and cannot be added to a bin. Register it in Settings first',
   '先選一個精選集或輸入新名稱': 'Pick a bin or enter a new name first',
+  '工具': 'Tools',
   '精選集': 'Bins',
   '已加入「{name}」（共 {n} 支）': 'Added to “{name}” ({n} clips)',
   '加入精選集失敗: {error}': 'Failed to add to bin: {error}',
@@ -240,8 +241,10 @@ export default {
   '容量': 'Size',
   '依拍攝日期排序（再按一次反向；沒有拍攝日期的排最後）': 'Sort by shoot date (click again to reverse; clips without a shoot date go last)',
   '拍攝日期': 'Shoot date',
+  '拍攝 {date}': 'Shot {date}',
   '依匯入日期排序（再按一次反向）': 'Sort by ingest date (click again to reverse)',
   '匯入日期': 'Ingest date',
+  '匯入 {date}': 'Ingested {date}',
   '顯示 {shown} / {total} 支': 'Showing {shown} / {total}',
   '載入中…': 'Loading…',
   '載入更多 (+{n})': 'Load more (+{n})',

@@ -118,6 +118,8 @@
     background: rgba(10, 10, 12, 0.7); color: #f3f2ee;
     border: 1px solid rgba(243, 242, 238, 0.5);
   }
+  /* 24px to click; the box itself stays 18 so it doesn't cover the picture */
+  .pick::before { content: ''; position: absolute; inset: -4px; }
   .pick { opacity: 0; transition: opacity 80ms linear; }
   .card:hover .pick, .card.picking .pick, .pick.on { opacity: 1; }
   .pick.on { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); font-weight: 700; }
@@ -126,7 +128,7 @@
     font-family: var(--ak-mono); font-size: 11.5px; color: var(--ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .name.ng { text-decoration: line-through; opacity: 0.5; }
+  .name.ng { text-decoration: line-through; color: var(--quiet); }
   .line {
     word-spacing: 0.02px; /* at 0 WebKit swallows the space in front of a bold word */
     font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow: hidden;

@@ -332,7 +332,7 @@
                   <Mono style="font-size:10px;font-weight:600;">{$t('✗ 還沒建索引：當時另一個匯入正在跑。檔案已經放好，但目的專案還搜不到，請稍後到目的專案再匯入一次')}</Mono>
                 {/if}
                 {#if copySummary.skipped.length}
-                  <Mono style="font-size:10px;color:var(--cyan);">{$t('略過 {n}：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>
+                  <Mono style="font-size:10px;color:var(--ink);">{$t('略過 {n}：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>
                 {/if}
               </div>
             {/if}
@@ -396,8 +396,8 @@
   .detail { padding: 18px 40px; overflow: auto; }
   .dhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
   .dname { font-size: 22px; letter-spacing: -0.03em; color: var(--ink); }
-  .renamebtn { padding: 3px 7px; opacity: 0.6; }
-  .renamebtn:hover { opacity: 1; }
+  .renamebtn { padding: 3px 7px; color: var(--quiet); }
+  .renamebtn:hover { color: var(--ink); }
   .renameinput { font-size: 18px; padding: 4px 8px; min-width: 220px; }
   .empty { padding: 40px 16px; font-family: var(--ak-mono); font-size: 11px; color: var(--quiet); text-align: center; letter-spacing: 0.05em; }
   .empty a, .detail a { color: var(--ink-2); }
@@ -410,7 +410,7 @@
   .rbadge { text-align: right; }
   .badge { font-family: var(--ak-mono); font-size: 9.5px; letter-spacing: 0.05em; padding: 2px 6px; border: 1px solid var(--rule); white-space: nowrap; }
   .badge.ok { color: var(--ink-2); border-color: var(--rule-hi); }
-  .badge.warn { color: var(--cyan); border-color: var(--cyan); }
+  .badge.warn { color: var(--ink); border: 1px dashed var(--rule-hi); }
   .badge.bad { color: var(--danger); border-color: var(--danger); }
   .raction { display: flex; justify-content: flex-end; }
   .xbtn { padding: 3px 8px; }
@@ -418,7 +418,7 @@
   .danger:hover { background: var(--danger); color: var(--danger-ink); }
   .copypanel { border: 1px solid var(--rule-hi); background: var(--surface-2); padding: 12px 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
   .cprow { display: flex; align-items: center; gap: 12px; }
-  .radio { display: flex; align-items: center; gap: 5px; font-family: var(--ak-mono); font-size: 11px; color: var(--ink-2); cursor: pointer; }
+  .radio { display: flex; align-items: center; min-height: 24px; gap: 5px; font-family: var(--ak-mono); font-size: 11px; color: var(--ink-2); cursor: pointer; }
   .radio input { cursor: pointer; accent-color: var(--invert); }
   .cplog { max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--rule); padding: 6px 8px; font-family: var(--ak-mono); font-size: 10px; line-height: 1.5; color: var(--ink-2); }
   .cplogline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

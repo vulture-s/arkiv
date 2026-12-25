@@ -96,9 +96,8 @@
     <div class="col">
       {#each projects as p (p.id)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div class="proj" class:active={p.active} class:switchable={onProject && !p.active && p.path && !switching}
+        <div class="proj" class:active={p.active} class:switchable={onProject && !p.active && p.path && !switching} class:away={!!p.health}
           title={onProject && !p.active && p.path ? $t('切換到「{name}」', { name: p.name }) : ''}
-          style="opacity:{p.health ? 0.6 : 1};"
           on:click={() => onProject && !p.active && p.path && onProject(p)}>
           <div class="projrow">
             <span class="projname" class:activename={p.active}>{p.name}</span>
@@ -138,6 +137,22 @@
       {/each}
     </div>
   </section>
+
+  {#if live}
+    <!-- The pages that work on the library but had no way in from it: the query page
+         could only be opened from the search page, the bins page only once a bin
+         existed. Links, so they can be reached by keyboard and opened in a tab. -->
+    <section>
+      <Eyebrow style="margin-bottom:10px;">{$t('工具')}</Eyebrow>
+      <div class="col">
+        <a class="poolrow linkrow" href="#/bins">
+          <span class="ellip">{$t('精選集')}</span>
+          {#if liveBins && liveBins.length}<Mono dim style="font-size:10px;flex:0 0 auto;">{liveBins.length}</Mono>{/if}
+        </a>
+        <a class="poolrow linkrow" href="#/query-live"><span class="ellip">{$t('條件查詢')}</span></a>
+      </div>
+    </section>
+  {/if}
 
   {#if liveShotYears && liveShotYears.length}
     <section>
@@ -281,6 +296,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
   }
   .projname.activename { font-weight: 600; color: var(--ink); }
+  .proj.away .projname { color: var(--quiet); }
   .poolrow {
     display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
     padding: 4px 10px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
@@ -289,6 +305,8 @@
   .clickpool { border-left: 2px solid transparent; }
   .clickpool:hover { color: var(--ink); }
   .poolrow.activepool { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
+  .linkrow { border-left: 2px solid transparent; text-decoration: none; }
+  .linkrow:hover { color: var(--ink); }
   .collrow { border-left: 2px solid transparent; }
   .collrow:hover { color: var(--ink); }
   .collrow.activecoll { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
@@ -299,11 +317,11 @@
   .caret { display: inline-block; width: 11px; color: var(--quiet); font-size: 9px; }
   .dayrow {
     border-left: 2px solid transparent; padding-left: 26px;
-    font-family: var(--ak-mono); font-size: 11px;
+    font-family: var(--ak-mono); font-size: 11px; line-height: 16px;
   }
   .dayrow:hover { color: var(--ink); }
   .dayrow.activeday { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
-  .daymore { margin-top: 2px; margin-bottom: 4px; padding-left: 26px; }
+  .daymore { margin-top: 0; padding-left: 28px; }
   .camrow { border-left: 2px solid transparent; }
   .camrow:hover { color: var(--ink); }
   .camrow.activecam { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
@@ -315,7 +333,7 @@
   .tagsec { flex-shrink: 0; }
   .tags { display: flex; flex-wrap: wrap; gap: 4px; }
   .tag {
-    font-family: var(--ak-mono); font-size: 10.5px; padding: 3px 6px;
+    font-family: var(--ak-mono); font-size: 10.5px; line-height: 16px; padding: 3px 6px;
     border: 1px solid var(--rule); color: var(--ink-2); cursor: pointer; white-space: nowrap;
   }
   .tagcount { color: var(--quiet); }
@@ -326,8 +344,8 @@
   .tag.activetag { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
   .tag.activetag :global(.tagcount) { color: inherit; opacity: 0.7; }
   .moretag {
-    display: inline-block; margin-top: 8px; font-family: var(--ak-mono);
-    font-size: 10.5px; color: var(--quiet); cursor: pointer;
+    display: inline-block; margin-top: 4px; padding: 4px 8px 4px 0; font-family: var(--ak-mono);
+    font-size: 10.5px; line-height: 16px; color: var(--quiet); cursor: pointer;
   }
   .moretag:hover { color: var(--ink); }
   .spacer { flex: 1; }
@@ -338,13 +356,15 @@
   .switchable { cursor: pointer; }
   .switchable:hover .projname { text-decoration: underline; }
   .addlib {
-    margin-top: 6px; padding: 3px 0; background: none; border: 0; text-align: left;
-    font: inherit; font-size: 11px; color: inherit; opacity: 0.7; cursor: pointer;
+    margin-top: 4px; padding: 0; min-height: 24px; background: none; border: 0; text-align: left;
+    font: inherit; font-size: 11px; color: var(--quiet); cursor: pointer;
   }
-  .addlib:hover:not(:disabled) { opacity: 1; }
+  .addlib:hover:not(:disabled) { color: var(--ink); }
   .addlib:disabled { cursor: default; opacity: 0.4; }
   .projx { flex: 0 0 auto; margin-left: auto; background: none; border: none; padding: 0 2px; cursor: pointer;
-    color: var(--ink-2); font-size: 10px; line-height: 1; opacity: 0; }
+    color: var(--ink-2); font-size: 10px; line-height: 1; opacity: 0; position: relative; }
+  /* 24px to click, without making the row higher for a mark that shows on hover */
+  .projx::before { content: ''; position: absolute; inset: -7px; }
   .proj:hover .projx, .projx:focus-visible { opacity: 0.7; }
   .projx:hover { opacity: 1; color: var(--danger); }
   .projx:disabled { cursor: default; opacity: 0; }

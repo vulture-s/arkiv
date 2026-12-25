@@ -151,8 +151,30 @@
     return m < 60 ? $t('{m} 分', { m }) : $t('{h} 小時 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
   }
   const fmtSize = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`)
+  // What the header says after the library name. A list, not one string: when the
+  // row is short the last items drop out whole (see .stats), and the tooltip still
+  // has all of them.
+  $: headStats = !stats
+    ? [$t('載入中…')]
+    : subsetTotal !== null
+      ? [$t('{n} / {total} 支', { n: subsetTotal, total: stats.total }), $t('篩選中')]
+      : [$t('{n} 支', { n: stats.total }), totalDur(stats.total_duration_s), fmtSize(stats.total_size_mb || 0)]
+  // Width of the middle column. It depends on the window, on the UI scale and on
+  // which panels are open, so it is measured, not derived from a breakpoint.
+  let centerW = 0
+  $: tight = centerW > 0 && centerW < 620 // toolbar: narrower buttons, still two rows
+  $: shortList = centerW > 0 && centerW < 740 // list: the last columns move under the name
+  $: shortBar = centerW > 0 && centerW < 700 // bar for picked clips: no group labels, still two rows
   // date columns for list view (拍攝日 shot_date／匯入日 processed_at) — YYYY-MM-DD slice
   const fmtDate = (iso) => (iso ? String(iso).slice(0, 10) : '—')
+  const fmtRes = (m) => (m._raw?.width && m._raw?.height ? `${m._raw.width}×${m._raw.height}` : '')
+  // The short list's second line: the values of the columns that are not shown.
+  // A value nobody read is left out, the date keeps saying which date it is.
+  $: shortCells = (m) => [
+    fmtRes(m), m.size,
+    m.shot && $t('拍攝 {date}', { date: fmtDate(m.shot) }),
+    m._raw?.processed_at && $t('匯入 {date}', { date: fmtDate(m._raw.processed_at) }),
+  ].filter(Boolean)
 
   // backend rating value (good/ng/review/null) → UI value (good/ng/rev/none).
   const ratingToUi = (r) => (r === 'review' ? 'rev' : r || 'none')
@@ -1357,82 +1379,90 @@
     </div>
     {/if}
 
-    <main class="center">
+    <main class="center" class:tight bind:clientWidth={centerW}>
       <div class="toolrow">
         <div class="tr-main">
           <!-- One line: the library name already sits in the sidebar's PROJECTS list
                and the top-bar logo; a 28px display title here cost a whole row. -->
-          <div class="proj" title={projectName}>
+          <div class="proj" title={[projectName, ...headStats].join(' · ')}>
             <span class="projname">{projectName}</span>
-            <Mono dim style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">
-              · {#if stats && subsetTotal !== null}{$t('{n} / {total} 支', { n: subsetTotal, total: stats.total })} · {$t('篩選中')}{:else if stats}{$t('{n} 支', { n: stats.total })} · {totalDur(stats.total_duration_s)} · {fmtSize(stats.total_size_mb || 0)}{:else}{$t('載入中…')}{/if}
-            </Mono>
+            <span class="stats">{#each headStats as s}<span>· {s}</span>{/each}</span>
           </div>
-          <FilterRow bind:activeFilter bind:activeRating />
-          {#if view !== 'list'}<DensityToggle />{/if}
-          <ViewToggle bind:view />
+          <div class="tr-end">
+            <a
+              class="ak-btn tbtn"
+              href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
+              title={$t('排名檢視（分數＋摘要）')}
+            >{$t('排名 →')}</a>
+            <!-- List view sorts from its column headers; the grid has none, and the
+                 short list hides some of them, so both keep the menu. -->
+            {#if view !== 'list' || shortList}
+              <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
+                      title={$t('排序（搜尋結果依相關度；沒有拍攝日期的排最後）')} aria-label={$t('排序')}>
+                {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
+              </select>
+            {/if}
+            <button
+              class="ak-btn tbtn metacsv"
+              on:click={() => exportMetadataCsv(null)}
+              disabled={!!exportBusy}
+              aria-busy={exportBusy === 'csv:all'}
+              title={$t('匯出整個素材庫的素材資料表（CSV，給 DaVinci Resolve 用）')}
+            >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
+            <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、可還原）')}>{$t('回收桶')}</button>
+          </div>
         </div>
         <div class="tr-sub">
-          <a
-            class="ak-btn tbtn"
-            href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
-            title={$t('排名檢視（分數＋摘要）')}
-          >{$t('排名 →')}</a>
+          <FilterRow bind:activeFilter bind:activeRating />
           <div class="tr-end">
-          <!-- List view sorts from its column headers; the grid has none, so it keeps the menu. -->
-          {#if view !== 'list'}
-            <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
-                    title={$t('排序（搜尋結果依相關度；沒有拍攝日期的排最後）')} aria-label={$t('排序')}>
-              {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
-            </select>
-          {/if}
-          <button
-            class="ak-btn tbtn metacsv"
-            on:click={() => exportMetadataCsv(null)}
-            disabled={!!exportBusy}
-            aria-busy={exportBusy === 'csv:all'}
-            title={$t('匯出整個素材庫的素材資料表（CSV，給 DaVinci Resolve 用）')}
-          >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
-          <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、可還原）')}>{$t('回收桶')}</button>
+            {#if view !== 'list'}<DensityToggle />{/if}
+            <ViewToggle bind:view />
           </div>
         </div>
       </div>
 
       {#if picked.length}
-        <div class="exportbar">
-          <Mono style="font-size:11px;letter-spacing:0.04em;">{$t('已選 {n} 支', { n: picked.length })}</Mono>
-          <div class="expbtns">
-            <span class="barlabel">{$t('評分')}</span>
-            {#each ['good', 'rev', 'ng', 'none'] as r}
-              <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
-                      title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: RATE_LABELS[r] })}
-              >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
-            {/each}
-            <div class="barvrule"></div>
-            <span class="barlabel">{$t('時間軸')}</span>
-            {#each EXPORT_FMTS as fmt}
-              <button class="ak-btn expbtn" on:click={() => exportTimeline(fmt)}
-                      disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
-              >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
-            {/each}
-            <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的資料表（CSV，給 DaVinci Resolve 用）')}
-                    disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
-            >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
-            <div class="barvrule"></div>
-            <span class="barlabel">{$t('精選集')}</span>
-            <select class="ak-input binsel" bind:value={targetBinId} disabled={!projectRegName}
-                    title={projectRegName ? '' : $t('本專案未登記，無法加入精選集')}>
-              <option value="">{$t('選精選集…')}</option>
-              {#each binList as b}<option value={b.id}>{b.name}（{b.item_count}）</option>{/each}
-            </select>
-            <input class="ak-input binnew" placeholder={$t('新精選集…')} bind:value={newBinName} disabled={!projectRegName}
-                   on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
-            <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
-                    title={projectRegName ? $t('加入跨庫精選集') : $t('這個素材庫還沒登記，先到 設定 → 專案 登記')}>{$t('加入精選集')}</button>
-            <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
-            <div class="barvrule"></div>
-            <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選（移至回收桶，可還原）')}>{$t('刪除')}</button>
-            <button class="ak-btn expbtn clear" on:click={clearPicks}>{$t('清除')}</button>
+        <div class="exportbar" class:short={shortBar}>
+          <div class="bargroups">
+            <div class="bargroup">
+              <Mono style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">{$t('已選 {n} 支', { n: picked.length })}</Mono>
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('評分')}>
+              <span class="barlabel">{$t('評分')}</span>
+              {#each ['good', 'rev', 'ng', 'none'] as r}
+                <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
+                        title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: RATE_LABELS[r] })}
+                >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
+              {/each}
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('時間軸')}>
+              <span class="barlabel">{$t('時間軸')}</span>
+              {#each EXPORT_FMTS as fmt}
+                <button class="ak-btn expbtn" on:click={() => exportTimeline(fmt)}
+                        disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
+                >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
+              {/each}
+              <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的資料表（CSV，給 DaVinci Resolve 用）')}
+                      disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
+              >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('精選集')}>
+              <span class="barlabel">{$t('精選集')}</span>
+              <select class="ak-input binsel" bind:value={targetBinId} disabled={!projectRegName}
+                      title={projectRegName ? '' : $t('本專案未登記，無法加入精選集')}>
+                <option value="">{$t('選精選集…')}</option>
+                {#each binList as b}<option value={b.id}>{b.name} · {b.item_count}</option>{/each}
+              </select>
+              <input class="ak-input binnew" placeholder={$t('新精選集…')} bind:value={newBinName} disabled={!projectRegName}
+                     on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
+              <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
+                      title={projectRegName ? $t('加入跨庫精選集') : $t('這個素材庫還沒登記，先到 設定 → 專案 登記')}>{$t('加入精選集')}</button>
+              <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
+            </div>
+            <div class="bargroup">
+              <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選（移至回收桶，可還原）')}>{$t('刪除')}</button>
+              <button class="ak-btn expbtn clear" on:click={clearPicks}>{$t('清除')}</button>
+            </div>
           </div>
         </div>
       {/if}
@@ -1471,7 +1501,7 @@
             </div>
           </div>
         {:else if state === 'error'}
-          <div class="msg"><Mono style="color:var(--cyan);">{$t('錯誤：{error}', { error: err })}</Mono></div>
+          <div class="msg"><Mono>{$t('錯誤：{error}', { error: err })}</Mono></div>
         {:else if readyState === 'ready' && stats?.total === 0}
           <div class="msg readypanel">
             <Eyebrow>{$t('素材庫是空的')}</Eyebrow>
@@ -1490,11 +1520,13 @@
                 <th class="c-thumb"></th>
                 <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
                 <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
-                <th>{$t('解析度')}</th>
+                {#if !shortList}<th>{$t('解析度')}</th>{/if}
                 <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依時長排序（再按一次反向）')}>{$t('時長')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
+                {#if !shortList}
                 <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依容量排序（再按一次反向）')}>{$t('容量')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>
                 <th><button class="sorth" class:on={columnArrow('shot', poolSort)} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次反向；沒有拍攝日期的排最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', poolSort)}</span></button></th>
                 <th><button class="sorth" class:on={columnArrow('date', poolSort)} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', poolSort)}</span></button></th>
+                {/if}
               </tr>
             </thead>
             <tbody>
@@ -1509,19 +1541,26 @@
                     <input
                       type="checkbox"
                       class="lpick"
+                      title={$t('加入匯出選取')}
+                      aria-label={$t('加入匯出選取')}
                       checked={pickedSet.has(m.id)}
                       on:click|stopPropagation={() => togglePick(m.id)}
                     />
                     {#if m.thumb}<img src={m.thumb} alt="" />{:else}<div class="lthumbph" class:audio={m.kind === 'audio'}></div>{/if}
                   </td>
-                  <td class="c-name" title={m.name}>{m.name}</td>
+                  <td class="c-name" title={m.name}>
+                    <span class="lname">{m.name}</span>
+                    {#if shortList}<span class="lsub">{#each shortCells(m) as c}<span>{c}</span>{/each}</span>{/if}
+                  </td>
                   <td><Rating value={m.rating} /></td>
-                  <td class="mono">{m._raw?.width && m._raw?.height ? `${m._raw.width}×${m._raw.height}` : '—'}</td>
+                  {#if !shortList}<td class="mono">{fmtRes(m) || '—'}</td>{/if}
                   <td class="mono">{m.dur}</td>
+                  {#if !shortList}
                   <td class="mono">{m.size}</td>
                   <!-- 拍攝日讀不到就顯示「—」，不 fallback 到入庫日（理由見 toCard 的 shot） -->
                   <td class="mono">{fmtDate(m.shot)}</td>
                   <td class="mono">{fmtDate(m._raw?.processed_at)}</td>
+                  {/if}
                 </tr>
               {/each}
             </tbody>
@@ -1656,29 +1695,35 @@
   }
   .pooldim {
     position: absolute; inset: 0; z-index: 19; border: 0; padding: 0; margin: 0;
-    background: color-mix(in srgb, var(--bg) 55%, transparent); cursor: pointer;
+    background: var(--bg); opacity: 0.55; cursor: pointer;
   }
   .center { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-  /* Row 1 is the design's tool row (01 / 01a): title + stats left, kind/rating
-     filters + view toggle right. Row 2 holds what the design doesn't draw but the
-     app needs — pool search, 排名, CSV, 回收桶 — as a quieter utility line. Both
-     wrap on a narrow window instead of clipping (the artboard is overflow:hidden).
+  /* Row 1: which library this is, and what to do with all of it (ranked search,
+     sort, CSV, trash). Row 2: what the grid shows (kind, rating) and how (card
+     size, grid / list). With the filters on row 1 the title had 130px left at
+     1440 and the whole bar took three rows at 1120. Both rows can still wrap
+     rather than clip (the artboard is overflow:hidden).
      Every control is --tb-h tall so they share a baseline. */
   .toolrow { --tb-h: 26px; display: flex; flex-direction: column; gap: 10px; padding: 14px 22px 10px; border-bottom: 1px solid var(--rule); }
   .tr-main, .tr-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
   .tr-main { gap: 10px 14px; }
+  /* A narrow middle column (both panels open at 1100-1280): the same buttons with
+     less air. FilterRow, DensityToggle and ViewToggle read these three. */
+  .tight .toolrow { --tb-pad: 6px; --tb-track: 0.02em; --tb-gap: 2px; }
+  .tight .tr-end { gap: 8px 6px; }
+  .tight .tbtn { padding: 0 8px; letter-spacing: 0.04em; }
+  .tight .poolsort { padding: 0 20px 0 7px; letter-spacing: 0; background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%; }
   /* Right-hand groups wrap as a unit and stay on the right edge. */
-  .tr-end { display: flex; align-items: center; gap: 8px 10px; margin-left: auto; }
-  /* flex-basis 0 + ellipsis: the title block gives up width first, so the filters
-     and view toggle stay on the title's line in a 780px center column. */
-  /* The name keeps its width (up to 60% of the block); the stats line after it
-     is what ellipsizes when the filters crowd the row. */
-  .proj { flex: 1 1 0; min-width: 150px; overflow: hidden; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-  .proj :global(*) { overflow: hidden; text-overflow: ellipsis; }
-  .projname { font-family: var(--ak-sans); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); flex: 0 0 auto; max-width: 60%; }
-  .proj :global(.ak-mono), .proj > :global(:last-child) { flex: 1 1 auto; min-width: 0; }
-  /* min-width so the search shrinks then WRAPS rather than collapsing the buttons
-     off-screen. */
+  .tr-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 10px; margin-left: auto; }
+  /* The title block takes what the buttons leave. The name keeps its width (up to
+     60% of the block); of the stats after it, the ones that don't fit wrap to a
+     second line that is cut off: a whole value goes, never half of one. */
+  .proj { flex: 1 1 0; min-width: 110px; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .projname { font-family: var(--ak-sans); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+  .stats {
+    flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 6px; height: 16px; overflow: hidden;
+    font-family: var(--ak-mono); font-size: 11px; line-height: 16px; letter-spacing: 0.04em; color: var(--quiet);
+  }
   .tbtn { font-size: 10px; height: var(--tb-h); box-sizing: border-box; padding: 0 12px; display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; }
   /* A <select> is not covered by input.ak-input, so WKWebView drew its own rounded
      control; square it off to match the buttons beside it. */
@@ -1706,7 +1751,13 @@
      narrow (168px @1280). auto-fill holds the design rhythm and reflows column count;
      auto-fill (not auto-fit) so a sparse last row keeps card size instead of stretching. */
   /* --card-min: S / M / L from the density toggle (prefs DENSITY_PX; M = 198). */
-  .mediagrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 198px), 1fr)); gap: 1px; padding: 22px; background: var(--rule); }
+  .mediagrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 198px), 1fr)); gap: 1px; padding: 22px; }
+  /* Every card draws its own line into the 1px gutter. The grid used to be filled
+     with --rule instead, which on paper is a dark brown slab: it showed wherever
+     there was no card, and the selected card's black frame was lost in it. */
+  .mediagrid :global(.card) { box-shadow: 0 0 0 1px var(--card-line); }
+  /* --rule-hi is black on paper, the same as the selected frame. */
+  .artboard[data-theme='light'] .mediagrid :global(.card.hover:not(.selected)) { outline-color: var(--quiet-2); }
 
   /* G1 list view — design 01a: 16:9 thumbs at 110px, mono throughout, values in
      the quiet tone with only the filename at full ink, selection as a 2px left bar
@@ -1714,7 +1765,7 @@
   .medialist { width: 100%; border-collapse: collapse; font-family: var(--ak-mono); font-size: 11px; }
   .medialist thead th {
     position: sticky; top: 0; z-index: 1; background: var(--bg);
-    text-align: left; padding: 10px 7px 8px; border-bottom: 1px solid var(--rule);
+    text-align: left; padding: 5px 7px 3px; border-bottom: 1px solid var(--rule);
     font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
     color: var(--quiet); font-weight: 400; white-space: nowrap;
   }
@@ -1724,7 +1775,7 @@
      there (fixed width) so switching the active column doesn't shift labels. */
   .sorth {
     font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
-    background: none; border: none; padding: 0; margin: 0; cursor: pointer;
+    background: none; border: none; padding: 0; margin: 0; cursor: pointer; min-height: 24px;
     display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
   }
   .sorth:hover, .sorth.on { color: var(--ink); }
@@ -1732,19 +1783,33 @@
   .medialist tbody tr { cursor: pointer; border-bottom: 1px solid var(--rule); }
   .medialist tbody tr:hover { background: var(--surface); }
   .medialist tbody tr.sel { background: var(--surface); box-shadow: inset 2px 0 0 var(--invert); }
-  .medialist tbody tr.ng { opacity: 0.55; }
-  .medialist tbody tr.ng td.c-name { text-decoration: line-through; }
+  /* N·G steps back by its picture and a struck-out name; fading the whole row took
+     its text down to 2:1. */
+  .medialist tbody tr.ng .c-thumb img, .medialist tbody tr.ng .lthumbph { opacity: 0.45; }
+  .medialist tbody tr.ng .lname { color: var(--quiet); text-decoration: line-through; }
   .medialist td { padding: 7px; vertical-align: middle; white-space: nowrap; color: var(--quiet); }
   /* max-width:0 + width:100% lets the name column absorb the slack and ellipsize,
      so the date columns stay on screen at 1400px instead of being cut off. */
-  .medialist td.c-name { color: var(--ink); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; }
+  .medialist td.c-name { color: var(--ink); font-size: 11.5px; max-width: 0; width: 100%; }
+  .lname { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .lsub { display: flex; flex-wrap: wrap; column-gap: 10px; margin-top: 3px; font-size: 10.5px; color: var(--quiet); }
   /* The design has no checkbox column — a column of its own pushed the thumbnails
      27px right of the 22px line the title and toolbar sit on. The box rides on the
      thumbnail's top-left corner instead (as on a grid card) and shows on hover, when
      checked, or while anything is picked, so multi-select stays one click away. */
   .c-thumb { width: 110px; position: relative; }
-  .medialist td.c-thumb .lpick { position: absolute; top: 11px; left: 26px; z-index: 1; margin: 0; opacity: 0; }
-  .medialist tr:hover .lpick, .medialist .lpick:checked, .medialist.picking .lpick { opacity: 1; }
+  /* The input is the 24px target, the box in it is drawn like a card's. */
+  .medialist td.c-thumb .lpick {
+    position: absolute; top: 8px; left: 23px; z-index: 1; margin: 0; opacity: 0;
+    appearance: none; -webkit-appearance: none; width: 24px; height: 24px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; background: none; border: none;
+  }
+  .lpick::before {
+    content: ''; width: 18px; height: 18px; box-sizing: border-box; border: 1px solid rgba(243, 242, 238, 0.5);
+    background: rgba(10, 10, 12, 0.7); font: 700 11px/16px var(--ak-mono); text-align: center;
+  }
+  .lpick:checked::before { content: '✓'; background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
+  .medialist tr:hover .lpick, .medialist .lpick:checked, .medialist .lpick:focus-visible, .medialist.picking .lpick { opacity: 1; }
   .medialist td.c-thumb img, .medialist td.c-thumb .lthumbph {
     width: 110px; height: 62px; object-fit: cover; display: block; background: var(--surface-2);
   }
@@ -1756,21 +1821,28 @@
   .readyactions { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
   .readyactions .ak-btn { text-decoration: none; }
   .loadmore { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px 22px; border-top: 1px solid var(--rule); }
-  .exportbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    padding: 9px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2);
+  .exportbar { padding: 9px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2); }
+  /* A group stays in one piece when the bar wraps. The rule between two groups hangs in the gap
+     on the left of the second one: at the start of a row that is outside the box and clipped, so
+     no row begins or ends with a stray rule. The 3px keep the focus outline from being clipped. */
+  .bargroups { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: -3px; padding: 3px; overflow: hidden; }
+  .bargroup { display: flex; align-items: center; gap: 6px; position: relative; min-height: 24px; }
+  .bargroup + .bargroup::before {
+    content: ''; position: absolute; left: -12px; top: 4px; bottom: 4px; width: 1px; background: var(--rule-hi);
   }
-  .expbtns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .expbtn { font-size: 10px; padding: 5px 10px; text-decoration: none; }
-  .expbtn.clear { opacity: 0.7; }
+  .short .barlabel { display: none; }
+  .short .expbtn { padding: 5px 8px; }
+  .expbtn { font-size: 10px; padding: 5px 10px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; box-sizing: border-box; }
+  .expbtn.clear { color: var(--quiet); }
   .expbtn:disabled { opacity: 0.4; cursor: default; }
   /* B11: other exports dim while one runs; the running one stays legible */
   .expbtn[aria-busy='true'] { opacity: 1; cursor: progress; }
   .metacsv:disabled { opacity: 0.4; cursor: default; }
   .metacsv[aria-busy='true'] { opacity: 1; cursor: progress; }
   .barlabel { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--quiet); }
-  .barvrule { width: 1px; height: 16px; background: var(--rule-hi); margin: 0 4px; }
-  .binsel, .binnew { font-size: 10px; padding: 4px 6px; }
+  .binsel, .binnew { font-size: 10px; min-height: 24px; box-sizing: border-box; }
+  .binnew { padding: 4px 6px; }
+  .binsel { padding: 4px 20px 4px 6px; }
   .binnew { width: 110px; }
   .binsel:disabled, .binnew:disabled { opacity: 0.4; }
 </style>
