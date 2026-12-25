@@ -14,7 +14,8 @@
 #   B002_C0014 552.9 564.2  C003_C0001 79.4 95.3    C003_C0003 98.3 116.6   C003_C0004 116.8 134.8
 #   C003_C0006 140.0 158.4  C003_C0008 468.4 485.4  C003_C0009 531.3 552.7
 # Published pictures: arkiv v1.10.0, scene descriptions by Qwen3-VL-8B (2026-12-25).
-import base64, io, re, sys, urllib.parse
+import base64, io, json, re, sys, urllib.parse, urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
@@ -23,6 +24,7 @@ from playwright.sync_api import sync_playwright
 SITE = Path(__file__).resolve().parents[1]
 BASE = sys.argv[1].rstrip('/')
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else SITE / 'public/img/hero'
+VERSION = json.load(urllib.request.urlopen(f'{BASE}/api/version'))['version']
 QUERY = {'zh': '兩個人站在橋上', 'en': 'two people on a bridge'}
 LOCALE = {'zh': 'zh-TW', 'en': 'en'}
 FIRST = 'A001_C0002.mp4'   # the caption under the picture is about this clip: stop if it is not on top
@@ -80,8 +82,14 @@ def share(browser, lang, headline, shot):
     return Image.open(io.BytesIO(png)).convert('RGB')
 
 
-def save(im, path):
+def save(im, path, what):
+    """The picture, and next to it the note on where it comes from that every picture on the site has."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    note = {'prompt': f'ORIGIN: {what}. Real arkiv v{VERSION} web UI (not generated), headless Chrome at 2x, made by '
+                      'site/scripts/make-hero-shots.py; no retouching. Footage: Tears of Steel, (CC) Blender Foundation | '
+                      'mango.blender.org, CC BY 3.0.',
+            'createdAt': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}
+    path.with_name(f'{path.name}.json').write_text(json.dumps(note, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     im.save(path, 'WEBP', quality=86, method=6) if path.suffix == '.webp' else im.save(path, 'JPEG', quality=86, optimize=True)
     print(f'{path.name}: {im.width}x{im.height}, {path.stat().st_size // 1024} KB')
 
@@ -92,9 +100,11 @@ with sync_playwright() as p:
     for lang, headline in zip(QUERY, headlines, strict=True):
         im, e = search(browser, lang, WIDE)
         print(lang, e)
-        save(crop(im, e['left'] - 24, e['top'] - 8, e['right'] + 24, e['bottom'] + 1), OUT / f'search-{lang}.webp')
-        save(share(browser, lang, headline, OUT / f'search-{lang}.webp'), OUT / f'share-{lang}.jpg')
+        save(crop(im, e['left'] - 24, e['top'] - 8, e['right'] + 24, e['bottom'] + 1), OUT / f'search-{lang}.webp', f'crop of a search for “{QUERY[lang]}”')
+        save(share(browser, lang, headline, OUT / f'search-{lang}.webp'), OUT / f'share-{lang}.jpg',
+             f'the home page headline next to search-{lang}.webp')
         im, e = search(browser, lang, PHONE)
         print(lang, e)
-        save(crop(im, e['left'] - 12, e['top'] - 8, e['text'] + 8, e['bottom'] + 1), OUT / f'search-{lang}-phone.webp')
+        save(crop(im, e['left'] - 12, e['top'] - 8, e['text'] + 8, e['bottom'] + 1), OUT / f'search-{lang}-phone.webp',
+             f'crop of a search for “{QUERY[lang]}”, for phones')
     browser.close()
