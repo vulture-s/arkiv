@@ -45,7 +45,7 @@ export default {
 
   // lib/vocabLoad.js
   '無法讀取字典（{err}）。為避免覆寫既有規則，已暫停儲存，請重新整理後再試。': 'The dictionary could not be loaded ({err}). Saving is paused so that existing rules are not overwritten. Reload the page and try again.',
-  '⚠ {err}。目前畫面顯示的不是原有規則；儲存將改寫字典，舊檔保留為 corrections.json.bak，無法解析的原始檔另存為 corrections.json.corrupt-<時間>，後續儲存不會覆寫該檔。': '⚠ {err}. The rules shown here are not the original ones. Saving rewrites the dictionary; the old file is kept as corrections.json.bak, and the original that could not be read is saved as corrections.json.corrupt-<time>, which later saves do not overwrite.',
+  '⚠ {err}。目前畫面顯示的不是原有規則；儲存會改寫字典，舊檔保留為 corrections.json.bak，無法解析的原始檔另存為 corrections.json.corrupt-<時間>，之後儲存不會覆寫該檔。': '⚠ {err}. The rules shown here are not the original ones. Saving rewrites the dictionary; the old file is kept as corrections.json.bak, and the original that could not be read is saved as corrections.json.corrupt-<time>, which later saves do not overwrite.',
 
   // lib/Inspector.svelte
   '從最接近的編碼關鍵影格（I-frame）開始擷取，開頭可能多出數個影格': 'Starts at the nearest I-frame, so a few extra frames may appear at the start',
@@ -303,7 +303,7 @@ export default {
   '預估時間': 'Estimated',
   '依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。': 'Based on the actual duration of {probed}/{of} clips. It mainly counts picture analysis (which follows the number of frames, not files) and does not include transcription. If the import exceeds the limit or makes no progress for {stall}, it stops and reports the reason; clips already in the library are kept.',
   '提醒': 'Notice',
-  '檔案在此電腦上處理，不會上傳。只有將 AI 模型指定至其他伺服器時，畫面與逐字稿才會傳送到該伺服器。匯入與過卡都不會刪除來源檔案。': 'Files are processed on this computer and not uploaded. Frames and transcripts are sent elsewhere only if the AI model is set to run on another server. Neither import nor offload deletes the source files.',
+  '檔案在此電腦上處理，不會上傳。只有 AI 模型設定為使用其他伺服器時，畫面與逐字稿才會傳送到那台伺服器。匯入與過卡都不會刪除來源檔案。': 'Files are processed on this computer and not uploaded. Frames and transcripts are sent elsewhere only if the AI model is set to run on another server. Neither import nor offload deletes the source files.',
   '啟動中…': 'Starting…',
 
   // ── import progress: labels that were English in both languages ──
