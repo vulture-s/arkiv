@@ -9,9 +9,12 @@ Design contract:
 - **No absolute-path leak.** Every filesystem path in a response is
   PROJECT_ROOT-relative, with a basename fallback for out-of-root legacy rows
   (`db.to_relative` passes those through as absolute). Mirrors the Phase 16.2
-  path-leak hardening on the HTTP API — a red line for this server.
-- **Reuse, don't fork.** Backed by `db` + `vectordb`; deliberately does NOT
-  import `server` (that would pull in the whole FastAPI app + its startup cost).
+  path-leak hardening on the HTTP API — a red line for this server. The one way
+  past it is the user's own decision: the library setting `mcp.full_paths` (off
+  by default) adds `full_path` beside `path`, over stdio only (see `_full_paths`).
+- **Reuse, don't fork.** Backed by `db` + `vectordb` + `search_match` (the app's
+  own answer to "which sentence, at what second"); deliberately does NOT import
+  `server` (that would pull in the whole FastAPI app + its startup cost).
 
 Run:  python mcp_server.py            # stdio MCP server
 """
@@ -20,15 +23,28 @@ from __future__ import annotations
 import json
 import logging
 import os
+import site
 import sqlite3
+from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+# Inside the desktop app this file is <app>/backend/src/mcp_server.py and the libraries
+# are in the folder next to `src`. Taking them from there means an AI client has to name
+# only the program and this file. On Windows it is also what makes `mcp` importable: it
+# needs pywin32, which Python finds through a .pth file, and those are not read from
+# PYTHONPATH.
+_HERE = Path(__file__).resolve().parent
+if _HERE.name == "src" and (_HERE.parent / "site-packages").is_dir():
+    site.addsitedir(str(_HERE.parent / "site-packages"))
 
 import db
 import exposure_report as exposure_report_mod
 import scenes
+import search_match
 import search_syntax
+import settings
 from mcp.server.fastmcp import FastMCP
-from pathres import _display_path
+from pathres import _display_path, _resolve_media_path
 
 # Logging goes to stderr (never stdout — stdout is the MCP stdio channel).
 LOGGER = logging.getLogger(__name__)
@@ -39,7 +55,9 @@ LOGGER = logging.getLogger(__name__)
 INSTRUCTIONS = (
     "arkiv is the user's local media library (video, audio, images). This server "
     "is read-only: it searches and reads the library, it never ingests, edits or "
-    "deletes. Paths it returns are relative to the project root.\n"
+    "deletes. `path` is relative to the project root. `full_path`, where the file is "
+    "on this computer, comes with it only if the user turned that on in arkiv's "
+    "settings; an editor such as DaVinci Resolve needs it to import a clip.\n"
     "Say where a claim comes from, because the fields have different sources:\n"
     "- Transcripts are machine speech-to-text (Whisper by default, or another "
     "configured ASR engine), not human captions. Names and jargon can be "
@@ -47,6 +65,10 @@ INSTRUCTIONS = (
     "- Scene descriptions, content_type, atmosphere, focus_score and the other "
     "vision fields are written by a local vision model from one keyframe per "
     "scene: present them as the model's reading, not as fact.\n"
+    "- A search result's `excerpt` is one sentence from either of them; "
+    "`excerpt_source` says which. Without `match_words` none of the query's words is "
+    "in it: the clip was found by meaning, which is no proof that it shows or says "
+    "what was asked.\n"
     "- `people` and `who:` filters are human-entered labels, never face "
     "recognition. `camera_motion` is measured from the frames.\n"
     "- Absent or null means not produced for that clip (not analysed, not "
@@ -117,22 +139,52 @@ def _safe_path(p: Optional[str]) -> Optional[str]:
     return _display_path(p)
 
 
+#: True in one place only, main(): an MCP client on this computer started this
+#: process and talks to it over stdio. The LAN server (mcp_http_server) serves the
+#: same tools without going through main(), so whatever the setting says it can never
+#: answer another machine with a full path.
+_STDIO = False
+
+
+def _full_paths() -> bool:
+    """Whether results may say where a file is on this computer: the setting
+    `mcp.full_paths` of this library. Off when it cannot be read (a library made
+    before there was a settings table)."""
+    if not _STDIO:
+        return False
+    try:
+        return settings.mcp_full_paths()
+    except Exception as exc:
+        LOGGER.warning("mcp.full_paths could not be read, taken as off: %s", exc)
+        return False
+
+
+def _put_paths(out: Dict[str, Any], rec: Dict[str, Any], full_paths: bool) -> None:
+    """`path` as always; `full_path` beside it when the user allows it."""
+    out["path"] = _safe_path(rec.get("path"))
+    if full_paths and rec.get("path"):
+        try:
+            out["full_path"] = _resolve_media_path(rec["path"])
+        except ValueError:      # a row that points outside the library: not served either
+            pass
+
+
 # ── shaping ───────────────────────────────────────────────────────────────────
 _LIGHT_FIELDS = ("id", "filename", "lang", "duration_s", "size_mb", "rating", "created_at")
 
 
-def _light(rec: Dict[str, Any]) -> Dict[str, Any]:
+def _light(rec: Dict[str, Any], full_paths: bool = False) -> Dict[str, Any]:
     """Lightweight record for list/search results (no transcript / frame_tags)."""
     out = {k: rec.get(k) for k in _LIGHT_FIELDS if k in rec}
     if rec.get("path"):
-        out["path"] = _safe_path(rec["path"])
+        _put_paths(out, rec, full_paths)
     return out
 
 
-def _full(rec: Dict[str, Any]) -> Dict[str, Any]:
+def _full(rec: Dict[str, Any], full_paths: bool = False) -> Dict[str, Any]:
     """Full record with every path field sanitized."""
     out = dict(rec)
-    out["path"] = _safe_path(rec.get("path"))
+    _put_paths(out, rec, full_paths)
     if "thumbnail_path" in out:
         out["thumbnail_path"] = _safe_path(rec.get("thumbnail_path"))
     return out
@@ -143,6 +195,50 @@ def _tag_names(media_id: int) -> List[str]:
 
 
 # ── impl (unit-testable; no MCP/stdio coupling) ───────────────────────────────
+#: How long one search may spend on finding the nearest sentence of clips that were
+#: found by meaning alone. A sentence costs one embedding (about 0.03 s on an M2 Max),
+#: a clip has five of them, a long talk over a hundred.
+_NEAREST_SECONDS = 3.0
+_LONG_CLIP = 40     # sentences
+
+
+def _attach_matches(items: List[Dict[str, Any]], records: List[Dict[str, Any]],
+                    hits: Dict[int, Dict[str, Any]], query: str) -> None:
+    """Put on each result the sentence that matched and when it is, the way the app's
+    search box does (search_match). The app asks for the nearest sentence of a result
+    found by meaning when its row comes into view; an agent gets all rows at once, so
+    they are looked up here, best results first and the long clips last, so that one
+    talk cannot use up the time of all the others. A result that is not reached keeps
+    a sentence about the clip, without a time.
+
+    An extra: when any of it fails the results go out as the index gave them."""
+    try:
+        rows = [{
+            "id": rec["id"], "filename": rec.get("filename"), "ext": rec.get("ext"),
+            "duration_s": rec.get("duration_s"), "excerpt": item.get("excerpt") or "",
+            "tags": [{"name": t["name"], "source": t.get("source")}
+                     for t in db.get_tags(rec["id"]) if t.get("name")],
+        } for item, rec in zip(items, records)]
+        lines = search_match.attach_descriptions(rows)
+        source = search_match.attach_matches(rows, lines, hits, query)
+    except Exception as exc:
+        LOGGER.warning("mcp match lookup failed: %s", exc)
+        return
+    pending = sorted((row for row in rows if row.get("match_pending")),
+                     key=lambda row: len(lines[row["id"]]) > _LONG_CLIP)
+    try:
+        nearest = search_match.nearest_matches(
+            pending, {row["id"]: lines[row["id"]] for row in pending}, query, _NEAREST_SECONDS)
+    except Exception as exc:
+        LOGGER.warning("mcp nearest sentence lookup failed: %s", exc)
+        nearest = {}
+    for item, row in zip(items, rows):
+        row.update(nearest.get(row["id"], {}))
+        found = {"excerpt": row["excerpt"], "excerpt_source": source.get(row["id"]),
+                 "match_start_s": row.get("match_start_s"), "match_words": row.get("match_words")}
+        item.update({k: v for k, v in found.items() if v not in (None, "")})
+
+
 def search_media_impl(
     query: str,
     limit: int = 20,
@@ -158,6 +254,7 @@ def search_media_impl(
     if not query:
         return []
     limit = max(1, min(100, limit))
+    full_paths = _full_paths()
 
     # `camera:a7s3 tag:海邊 shot:2025-10 …` → typed filters; `query` keeps the
     # free text. Same parser and SQL as the app's search box (search_syntax).
@@ -175,7 +272,7 @@ def search_media_impl(
             for mid in sorted(cond_ids, reverse=True)[:limit]:
                 rec = db.get_record_by_id(mid)
                 if rec:
-                    item = _light(rec)
+                    item = _light(rec, full_paths)
                     item["tags"] = _tag_names(mid)
                     out.append(item)
             return out
@@ -185,11 +282,13 @@ def search_media_impl(
     candidates = limit * 3 if cond_ids is None else 2000
 
     enriched: List[Dict[str, Any]] = []
+    records: List[Dict[str, Any]] = []      # the full row behind each result
+    hits: Dict[int, Dict[str, Any]] = {}    # what the vector index matched, by media id
     seen: set = set()
 
     # 1. Semantic (vector) search — preferred. vectordb (and its heavy chromadb
-    # dependency) is imported lazily HERE, not at module scope: six of the seven
-    # tools never touch a vector index, so the server must boot and serve them on
+    # dependency) is imported lazily HERE, not at module scope: the other tools
+    # never touch a vector index, so the server must boot and serve them on
     # a box with no vector backend — and so tests/test_mcp_e2e.py can run on CI,
     # which installs none. Bind vdb to the module *or* None BEFORE the try, so the
     # `except vdb.EmbeddingDimensionMismatch` clause below can never reference an
@@ -209,12 +308,14 @@ def search_media_impl(
                 if not rec:
                     continue
                 seen.add(mid)
-                item = _light(rec)
+                item = _light(rec, full_paths)
                 item["score"] = round(float(r.get("score", 0)), 4)
                 if r.get("excerpt"):
                     item["excerpt"] = r["excerpt"]
                 item["tags"] = _tag_names(mid)
                 enriched.append(item)
+                records.append(rec)
+                hits[mid] = r
                 if len(enriched) >= limit:
                     break
         # audit M17: split the dim-mismatch branch out of the blanket except — log
@@ -224,10 +325,10 @@ def search_media_impl(
             LOGGER.warning("mcp semantic search degraded: %s", exc)
             if _warnings is not None:
                 _warnings.append(str(exc))
-            enriched, seen = [], set()
+            enriched, records, hits, seen = [], [], {}, set()
         except Exception:
             # Vector index unavailable/empty — degrade to SQL.
-            enriched, seen = [], set()
+            enriched, records, hits, seen = [], [], {}, set()
 
     # 2. SQL text fallback (filename / transcript) when semantic found nothing.
     #    Wrapped so a genuine DB fault here surfaces as a clear error, kept
@@ -248,13 +349,16 @@ def search_media_impl(
                     if mid in seen or (cond_ids is not None and mid not in cond_ids):
                         continue
                     seen.add(mid)
-                    item = _light(rec)
+                    item = _light(rec, full_paths)
                     item["tags"] = _tag_names(mid)
                     enriched.append(item)
+                    records.append(rec)
         except sqlite3.OperationalError as exc:
             raise RuntimeError("arkiv database error during search: {0}".format(exc))
 
-    return enriched[:limit]
+    enriched = enriched[:limit]
+    _attach_matches(enriched, records[:limit], hits, query)
+    return enriched
 
 
 # The media columns that make a get_media payload large: the flat transcript plus
@@ -277,7 +381,7 @@ def get_media_impl(
     rec = db.get_record_by_id(int(media_id))
     if not rec:
         return None
-    out = _full(rec)
+    out = _full(rec, _full_paths())
     out["tags"] = _tag_names(int(media_id))
     if light:
         for key in _HEAVY_MEDIA_FIELDS:
@@ -450,7 +554,8 @@ def list_recent_impl(limit: int = 20) -> List[Dict[str, Any]]:
             f"SELECT {db.LIGHT_COLS} FROM media ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
-    return [_light(dict(r)) for r in rows]
+    full_paths = _full_paths()
+    return [_light(dict(r), full_paths) for r in rows]
 
 
 def library_stats_impl() -> Dict[str, Any]:
@@ -474,17 +579,16 @@ EXPORT_DEFAULT_MAX_CHARS = 30000
 
 
 def _export_item(rec: Dict[str, Any], include_transcript: bool,
-                 include_scenes: bool) -> Dict[str, Any]:
+                 include_scenes: bool, full_paths: bool = False) -> Dict[str, Any]:
     mid = int(rec["id"])
-    item: Dict[str, Any] = {
-        "id": mid,
-        "filename": rec.get("filename"),
-        "path": _safe_path(rec.get("path")),
+    item: Dict[str, Any] = {"id": mid, "filename": rec.get("filename")}
+    _put_paths(item, rec, full_paths)
+    item.update({
         "duration_s": rec.get("duration_s"),
         "lang": rec.get("lang"),
         "rating": rec.get("rating"),
         "tags": _tag_names(mid),
-    }
+    })
     if include_transcript:
         segments = _project_segments(_json_rows(rec.get("segments_json")))
         if segments:
@@ -534,6 +638,7 @@ def export_project_impl(
             ids = [r[0] for r in conn.execute("SELECT id FROM media ORDER BY id").fetchall()]
     remaining = [i for i in ids if i > cursor]
 
+    full_paths = _full_paths()
     items: List[Dict[str, Any]] = []
     used = 0
     oversized = False
@@ -543,7 +648,7 @@ def export_project_impl(
         rec = db.get_record_by_id(mid)
         if not rec:
             continue  # deleted between the id scan and now
-        item = _export_item(rec, include_transcript, include_scenes)
+        item = _export_item(rec, include_transcript, include_scenes, full_paths)
         size = len(_j(item))
         if items and used + size > max_chars:
             break
@@ -623,8 +728,23 @@ def search_media(query: str, limit: int = 20) -> str:
                         human-entered labels, not face recognition)
     e.g. `"格爾木氧氣" camera:a7s3 shot:2025-10`. Filters alone (no text) list
     every matching clip, newest first. An invalid filter value is an error, not
-    silently ignored; any other `word:word` is treated as plain text. Returns a JSON list of lightweight records:
-    {id, filename, path, score, excerpt, tags, lang, duration_s}.
+    silently ignored; any other `word:word` is treated as plain text.
+
+    Returns a JSON list of lightweight records, best match first:
+    {id, filename, path, score, excerpt, excerpt_source, match_start_s,
+    match_words, tags, lang, duration_s}. What is not known is left out.
+    - excerpt: the sentence that matched. excerpt_source says where it is from:
+      "transcript" (speech-to-text) or "vision" (the vision model, about one frame).
+    - match_start_s: when that is, in seconds from the start of the clip. A place to
+      look, not an edit point: take in and out from get_scenes or get_transcript.
+      Left out for a still, for a clip found by its name or by a tag somebody typed,
+      and when the time is not known.
+    - match_words: the query's words that are in the excerpt. Left out when there are
+      none: the clip was found by meaning and this is its nearest sentence. The
+      nearest clips come back for every query, so being listed, or a score, is no
+      proof that a clip shows or says what was asked.
+    - full_path: where the file is on this computer. Only there if the user turned it
+      on in arkiv (Settings > Advanced).
     If semantic search is degraded (e.g. embedding index needs a rebuild), the
     response is instead {items, search_degraded: true, warning}.
     """
@@ -920,7 +1040,7 @@ def _prewarm_vectordb() -> None:
     `search_media` call is also fast instead of paying import cost mid-session.
 
     Deliberately silent on failure: a box with no vector backend must still boot
-    and serve the six tools that never touch an index (the lazy import in
+    and serve the tools that never touch an index (the lazy import in
     `search_media_impl` stays as the real fallback and degrades to SQL there).
     """
     try:
@@ -930,6 +1050,8 @@ def _prewarm_vectordb() -> None:
 
 
 def main() -> None:
+    global _STDIO
+    _STDIO = True
     _prewarm_vectordb()
     mcp.run()
 

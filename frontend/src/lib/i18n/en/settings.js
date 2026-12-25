@@ -189,6 +189,10 @@ export default {
   '項目': 'Key',
   '值': 'Value',
   '來源': 'Source',
+  'AI 助理（MCP）': 'AI assistants (MCP)',
+  '接上 arkiv 的 AI 助理，預設只看得到素材在素材庫裡的相對路徑。要讓它把找到的片交給 DaVinci Resolve 這類剪輯軟體，就打開這一項：結果會附上檔案在這台電腦的完整路徑，資料夾名稱也會跟著送到你用的 AI 服務。只對這台電腦上的助理有效，區網連線不會附；每個素材庫分開設定。':
+    'An AI assistant connected to arkiv only sees where a clip is inside the library. To let it hand a clip to an editor such as DaVinci Resolve, turn this on: results then include where the file is on this computer, and the folder names go to the AI service you use as well. Only for assistants on this computer, never over the network. Set for each library separately.',
+  '結果附上完整路徑': 'Include full paths in results',
   '校正字典': 'Correction dictionary',
   '常被聽錯的人名、品牌名寫在這裡，每個素材庫各有一本。勾「轉錄前」：轉錄時先提醒模型有這個詞。勾「轉錄後」：把已經存下的逐字稿裡的錯字換掉，只改文字，不重新聽聲音。存在 ': 'Names and brands that are often misheard, one dictionary per library. Pre: tell the model about the word before it transcribes. Post: replace the wrong word in saved transcripts; text only, the audio is not processed again. Saved to ',
   '聽成': 'From',

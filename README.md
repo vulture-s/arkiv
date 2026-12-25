@@ -144,6 +144,8 @@ automation, or let Claude/OpenClaw query your library.
 
 → **[API auth, token scopes, and the library Chat (RAG) endpoint: docs/api.md](docs/api.md)**
 
+→ **[Connect an AI assistant on this computer (MCP over stdio): docs/api.md#mcp-on-this-computer](docs/api.md#mcp-on-this-computer)**
+
 → **[MCP over the LAN (HTTP/SSE, `ARKIV_MCP_ALLOWED_HOSTS`): docs/api.md#mcp-over-the-lan](docs/api.md#mcp-over-the-lan)**
 
 ## Quick Start

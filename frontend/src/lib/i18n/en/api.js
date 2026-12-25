@@ -155,6 +155,7 @@ export default {
   '預設匯出資料夾（只有用 API 匯出素材資料表、又沒有指定位置時會用到）': 'Default export folder (used only when the metadata CSV is exported through the API without a location)',
   '匯入來源的捷徑，寫成「標籤|路徑」，用分號分隔，例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos': 'Ingest source shortcuts as label|path, separated by semicolons, e.g. CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos',
   '匯入時預設連子資料夾一起': 'Include subfolders by default',
+  'AI 助理（MCP）的結果附上完整路徑': 'Include full paths in results for AI assistants (MCP)',
   '額外允許匯入的資料夾，一行一個或用分號分隔，例：\\\\nas\\home\\Photos; D:\\Footage': 'Extra folders ingest may read, one per line or separated by semicolons, e.g. \\\\nas\\home\\Photos; D:\\Footage',
   '自動監看的資料夾和記憶卡，一行一個或用分號分隔，最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*': 'Folders and cards to watch, one per line or separated by semicolons; the last part may use *, e.g. ~/Movies/inbox; /Volumes/SDCARD*',
   '播放用 proxy：auto＝瀏覽器播不了的檔案自動轉；never＝不轉，只用能直接播原檔的播放器': 'Playback proxies: auto = made for files the browser cannot play; never = none, for players that open the original',

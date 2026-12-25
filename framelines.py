@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 import re
 import threading
+import time
 from array import array
 from collections import OrderedDict
 from operator import mul
@@ -160,6 +161,7 @@ def words_match(query: str, lines: Sequence[Line]) -> Optional[WordsMatch]:
 # would mean re-indexing every library. A bge-m3 vector is 4 KB here, so this holds
 # about 20 MB at most, and scrolling back or refining a query costs nothing.
 _VECTORS_MAX = 5000
+_STEP = 8      # sentences per request when there is a time limit
 _vectors: "OrderedDict[Tuple[str, str], array]" = OrderedDict()
 _vectors_lock = threading.Lock()
 
@@ -169,7 +171,8 @@ def _unit(vector: Sequence[float]) -> array:
     return array("f", (x / norm for x in vector))
 
 
-def _embed(texts: Iterable[str]) -> Dict[str, array]:
+def _embed(texts: Iterable[str], seconds: Optional[float] = None) -> Dict[str, array]:
+    """Text to vector. With a time limit some may be missing."""
     import vectordb as vdb
     wanted = list(dict.fromkeys(texts))
     found: Dict[str, array] = {}
@@ -180,8 +183,13 @@ def _embed(texts: Iterable[str]) -> Dict[str, array]:
                 _vectors.move_to_end(key)
                 found[text] = _vectors[key]
     missing = [t for t in wanted if t not in found]
-    if missing:
-        fresh = {t: _unit(v) for t, v in zip(missing, vdb.embed_batch(missing))}
+    step = max(1, len(missing)) if seconds is None else _STEP
+    until = time.monotonic() + (seconds or 0.0)
+    for start in range(0, len(missing), step):
+        if start and time.monotonic() >= until:
+            break
+        chunk = missing[start:start + step]
+        fresh = {t: _unit(v) for t, v in zip(chunk, vdb.embed_batch(chunk))}
         found.update(fresh)
         with _vectors_lock:
             for text, vector in fresh.items():
@@ -191,15 +199,22 @@ def _embed(texts: Iterable[str]) -> Dict[str, array]:
     return found
 
 
-def closest_lines(query: str, by_media: Dict[int, List[Line]]) -> Dict[int, Line]:
+def closest_lines(query: str, by_media: Dict[int, List[Line]],
+                  seconds: Optional[float] = None) -> Dict[int, Line]:
     """For each clip, its sentence nearest to the query in meaning. Raises whatever
-    the embedding service raises: the caller decides what a result shows without it."""
+    the embedding service raises: the caller decides what a result shows without it.
+
+    `seconds`: stop embedding after about that long. The clips are taken in the order
+    given, and one whose sentences were not all compared is left out, because the
+    nearest of some is not the nearest. What was embedded is kept, so the next search
+    gets further."""
     texts = [ln.text for lines in by_media.values() for ln in lines]
     if not texts:
         return {}
-    vectors = _embed([query] + texts)
+    vectors = _embed([query] + texts, seconds)
     q = vectors[query]
     return {
         mid: max(lines, key=lambda ln: sum(map(mul, q, vectors[ln.text])))
-        for mid, lines in by_media.items() if lines
+        for mid, lines in by_media.items()
+        if lines and all(ln.text in vectors for ln in lines)
     }
