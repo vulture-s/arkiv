@@ -16,6 +16,7 @@
   import { createExportGuard, downloadedMsg } from '../lib/exportFeedback.js'
   import { t } from '../lib/i18n.js'
   import Thumb from '../lib/Thumb.svelte'
+  import { localTime } from '../lib/localTime.js'
 
   $: theme = $resolvedTheme
   // what the question was read as (chat.py KNOWN_INTENTS)
@@ -33,7 +34,7 @@
   let scroller
   let conversations = [] // [{id, title, updated_at, …}] — past chats (newest first)
 
-  const fmtTime = (s) => (s || '').slice(5, 16).replace('T', ' ')
+  const fmtTime = (s) => localTime(s).slice(5, 16)
   const parseSceneIds = (json) => {
     if (!json) return []
     try { const v = JSON.parse(json); return Array.isArray(v) ? v : [] } catch { return [] }

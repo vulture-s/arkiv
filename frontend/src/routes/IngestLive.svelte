@@ -93,9 +93,12 @@
     { head: $t('轉錄'), si: 1 },
     { head: $t('畫面描述'), si: 4 },
   ]
-  $: stageText = { done: $t('完成'), running: $t('進行中'), queued: '·', skipped: $t('略過') }
+  $: stageText = { done: $t('完成'), running: $t('進行中'), queued: '·', skipped: $t('略過'), moved: $t('已更新位置'), failed: $t('失敗') }
   // What the log says about a file and a stage; an unknown word is shown as it comes.
-  $: fileWord = { transcribing: $t('處理中'), done: $t('完成'), skipped: $t('略過') }
+  $: fileWord = { transcribing: $t('處理中'), done: $t('完成'), skipped: $t('略過'), moved: $t('已更新位置'), failed: $t('失敗') }
+  $: tally = (c) => $t('結束 · 成功 {ok} · 略過 {skip} · 失敗 {fail}', { ok: c.ok, skip: c.skipped, fail: c.failed })
+    + (c.moved ? ' · ' + $t('已更新位置 {n}', { n: c.moved }) : '')
+    + (c.not_reached ? ' · ' + $t('未處理 {n}', { n: c.not_reached }) : '')
   $: stageWord = { probe: $t('讀取'), transcribe: $t('轉錄'), thumbnail: $t('縮圖'), frames: $t('擷取影格'), 'camera motion': $t('運鏡'), vision: $t('畫面描述') }
 
   const wsUrl = () => {
@@ -179,13 +182,13 @@
           ? $t('匯入已停止 · {idle} 分鐘沒有進度（上限 {stall} 分鐘）', { idle: Math.round(msg.idle_s / 60), stall: Math.round(msg.stall_s / 60) })
           : $t('匯入已停止 · 已執行 {elapsed} 分鐘，超過上限 {budget} 分鐘', { elapsed: Math.round(msg.elapsed_s / 60), budget: Math.round(msg.budget_s / 60) }))
       } else if (msg.type === 'complete') {
-        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed }
+        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed, moved: msg.moved, not_reached: msg.not_reached }
         busy = false
         serverRunning = false
         // A late-joining client never saw the 'halted' event; without this it
         // would read a cut-short run as a finished one.
         if (msg.halted && !halted) halted = { reason: msg.halted }
-        pushLog($t('結束 · 成功 {ok} · 略過 {skip} · 失敗 {fail}', { ok: msg.ok, skip: msg.skipped, fail: msg.failed }))
+        pushLog(tally(complete))
         loadEmbedStatus()
       }
     }
@@ -294,7 +297,7 @@
   $: rows = Object.entries(files)
     .map(([i, f]) => ({ index: Number(i), ...f }))
     .sort((a, b) => a.index - b.index)
-  $: doneCount = rows.filter((r) => r.status === 'done').length
+  $: doneCount = rows.filter((r) => r.status !== 'transcribing').length // skipped and failed files are behind us too
   $: pct = total ? Math.round((doneCount / total) * 100) : 0
   $: remaining = Math.max(0, total - rows.length)
   $: active = busy || rows.length > 0 || complete
@@ -304,7 +307,7 @@
     [$t('已轉錄'), stageCounts.transcribe || 0],
     [$t('已描述'), stageCounts.vision || 0],
   ]
-  $: elapsed = startedAt && now ? (joinedLate ? '+' : '') + fmtDur(now - startedAt) : ''
+  $: elapsed = startedAt && now ? (joinedLate ? '+' : '') + fmtDur(Math.max(0, now - startedAt)) : ''
 
   function fmtDur(ms) {
     const s = Math.floor(ms / 1000)
@@ -322,16 +325,22 @@
   }
   // Per-column state for the mock's 3 stage columns (PROBE/TRANSCRIBE/TAG).
   function colState(si, r) {
-    if (r.status === 'skipped') return 'queued'
+    if (r.status === 'skipped' || r.status === 'moved') return r.status
     if (complete && r.status === 'done') return 'done' // run finished → all cleared
     const R = reached(r)
+    if (r.status === 'failed') {
+      // The column the file stopped in; frames has none, so that is the next one.
+      const at = COLS.findIndex((c) => c.si >= R)
+      const own = COLS.findIndex((c) => c.si === si)
+      return own < at ? 'done' : own === at ? 'failed' : 'queued'
+    }
     if (R > si) return 'done'
     if (R === si) return (r.status === 'done' && si < 4) ? 'done' : 'running'
     return 'queued'
   }
   // Per-row progress from real stage progression (probe 20% … vision 100%).
   function rowPct(r) {
-    if (r.status === 'skipped') return 100
+    if (r.status === 'skipped' || r.status === 'moved') return 100
     if (complete && r.status === 'done') return 100
     const R = reached(r)
     return R < 0 ? 0 : Math.round(((R + 1) / STAGES.length) * 100)
@@ -380,7 +389,7 @@
               <Mono style="font-size:13px;font-weight:500;display:block;margin-top:4px;">{path || (complete || halted ? '—' : $t('資料夾匯入中'))}</Mono>
               <Mono dim style="font-size:10.5px;display:block;margin-top:2px;">
                 {#if complete && complete.missed}{$t('已結束 · 結束時連線中斷，請至素材庫查看結果')}
-                {:else if complete}{$t('結束 · 成功 {ok} · 略過 {skip} · 失敗 {fail}', { ok: complete.ok, skip: complete.skipped, fail: complete.failed })}
+                {:else if complete}{tally(complete)}
                 {:else}{$t('尚有 {n} 支排隊中 · 已開始 {m} 支', { n: remaining, m: rows.length })}{/if}
               </Mono>
               {#if serverRunning && !complete && !halted}
@@ -467,10 +476,10 @@
               <div class="qrow" class:done={r.status === 'done'} style="grid-template-columns:{cols};">
                 <Mono style="font-size:11.5px;color:{r.status === 'done' ? 'var(--quiet)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{r.filename}</Mono>
                 {#each COLS as c}
-                  {@const st = r.status === 'skipped' ? 'skipped' : colState(c.si, r)}
+                  {@const st = colState(c.si, r)}
                   <span class="stage {st}">{stageText[st]}</span>
                 {/each}
-                <div class="pbar"><div class="pfill" class:full={rowPct(r) === 100} style="width:{rowPct(r)}%;"></div></div>
+                <div class="pbar"><div class="pfill" class:full={rowPct(r) === 100 || r.status === 'failed'} style="width:{rowPct(r)}%;"></div></div>
               </div>
             {/each}
           </div>
@@ -556,7 +565,8 @@
   /* a finished file steps back by colour, not by fading its text */
   .qrow.done .stage.done { color: var(--quiet); font-weight: 400; border-color: var(--rule); }
   .stage.running { color: var(--cyan); font-weight: 700; border-color: var(--cyan); }
-  .stage.skipped { color: var(--quiet); border-style: dashed; }
+  .stage.skipped, .stage.moved { color: var(--quiet); border-style: dashed; }
+  .stage.failed { color: var(--danger); font-weight: 700; border-color: var(--danger); }
   .pbar { position: relative; height: 3px; background: var(--surface-3); }
   .pfill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cyan); transition: width 0.2s; }
   .pfill.full { background: var(--quiet); }

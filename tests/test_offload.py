@@ -277,3 +277,46 @@ def test_sidecar_families_all_copy(scratch, monkeypatch):
     _patch_config_root(monkeypatch, dst)
     mhl_path = Path(summary[str(dst)]["mhl_path"])
     assert mhl.verify_manifest(mhl_path) == 0
+
+
+def test_a_file_that_used_up_its_tries_is_tried_again_by_the_next_run(scratch, monkeypatch):
+    offload, _ = _bootstrap_mhl(scratch, monkeypatch)
+    monkeypatch.chdir(scratch)
+    src, dst = scratch / "src", scratch / "dst"
+    _write_tree(src, {"A001/clip_001.mp4": b"a" * 2048})
+    state_path = scratch / "state.json"
+
+    def spoil(src_path, partial_path, attempt, bytes_copied):
+        data = bytearray(partial_path.read_bytes())
+        if data:
+            data[0] ^= 0x01
+            partial_path.write_bytes(bytes(data))
+
+    offload.TEST_MUTATOR = spoil
+    code, _, _ = offload.run_offload(src, [dst], retry_limit=3, resume=state_path)
+    offload.TEST_MUTATOR = None
+    assert code == 2
+    assert _read_state(state_path)["files"][0]["destinations"][str(dst)]["attempts"] == 3
+
+    # The cable is replaced and the same card is copied again. The state still says
+    # three tries, and the run used to report the file as failed without reading it.
+    code, summary, _ = offload.run_offload(src, [dst], retry_limit=3, resume=state_path)
+    assert code == 0
+    assert summary[str(dst)]["verified_files"] == 1
+    assert (dst / "A001" / "clip_001.mp4").read_bytes() == b"a" * 2048
+
+
+def test_a_destination_added_after_the_first_run_gets_its_own_copy(scratch, monkeypatch):
+    offload, _ = _bootstrap_mhl(scratch, monkeypatch)
+    monkeypatch.chdir(scratch)
+    src, first, second = scratch / "src", scratch / "one", scratch / "two"
+    _write_tree(src, {"A001/clip_001.mp4": b"a" * 64, "A001/clip_002.mp4": b"b" * 64})
+    state_path = scratch / "state.json"
+    assert offload.run_offload(src, [first], resume=state_path)[0] == 0
+
+    # The app keeps one state per card, whatever the destinations: this was a KeyError.
+    code, summary, _ = offload.run_offload(src, [first, second], resume=state_path)
+    assert code == 0
+    assert summary[str(first)]["verified_files"] == summary[str(second)]["verified_files"] == 2
+    assert (second / "A001" / "clip_002.mp4").read_bytes() == b"b" * 64
+    assert _read_state(state_path)["destinations"][str(second)]["status"] == "done"

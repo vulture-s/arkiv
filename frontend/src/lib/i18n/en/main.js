@@ -114,6 +114,7 @@ export default {
   '建立剪輯用 proxy': 'Generate editing proxies',
   '載入範例素材': 'Load sample clips',
   '下載 AI 模型': 'Download AI models',
+  '將精選集加入專案': 'Add a bin to a project',
   '背景工作': 'a background job',
   '下列工作正在進行中：{jobs}。請在完成後再切換素材庫（切換時 arkiv 服務會重新啟動，進行中的工作會中斷）。': 'Still running: {jobs}. Switch libraries when that has finished (switching restarts the arkiv service and interrupts running jobs).',
   '內建素材庫': 'Built-in library',

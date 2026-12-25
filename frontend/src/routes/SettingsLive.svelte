@@ -25,6 +25,7 @@
   import { VERSION } from '../lib/version.js'
   import { describeTier, readLicenceFile, rejectReason } from '../lib/licenceView.js'
   import { fetchSidecar } from '../lib/sidecar.js'
+  import { localTime } from '../lib/localTime.js'
   // G5 step ①: nav expanded to the design's tab set. Real-backed tabs are
   // interactive; tabs without backend (vision/export) show honest pending rows.
   let section = 'general'
@@ -801,7 +802,7 @@
                 <div class="prow" class:pcurrent={!!stats?.project_registered_name && p.name === stats.project_registered_name}>
                   <span class="pname">{p.name}{#if !!stats?.project_registered_name && p.name === stats.project_registered_name}<span class="pdot" title={$t('目前開啟')}>●</span>{/if}</span>
                   <span class="ppath" title={p.path}>{p.path}</span>
-                  <Mono dim style="font-size:10.5px;">{shortDate(p.last_indexed_at)}</Mono>
+                  <Mono dim style="font-size:10.5px;">{shortDate(localTime(p.last_indexed_at))}</Mono>
                   <span class="phealth" class:ok={projHealth[p.name] === 'ok'} title={projHealth[p.name] || ''}>{healthLabel(projHealth[p.name])}</span>
                   <button class="vx" on:click={() => askDelProj(p.name)} disabled={projBusy} title={$t('移除')} aria-label={$t('移除')}>✕</button>
                 </div>

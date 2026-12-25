@@ -38,6 +38,8 @@ const JOB_LABELS = {
   editor_proxy_build: () => tr('建立剪輯用 proxy'),
   sample_seed: () => tr('載入範例素材'),
   model_pull: () => tr('下載 AI 模型'),
+  vision: () => tr('畫面描述'),
+  bin_copy: () => tr('將精選集加入專案'),
 }
 
 /** /api/library/busy → the sentence shown instead of switching. null = not busy. */

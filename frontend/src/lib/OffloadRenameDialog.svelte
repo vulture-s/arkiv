@@ -8,6 +8,7 @@
   import { createEventDispatcher } from 'svelte'
   import { checkNewName } from './offloadConflicts.js'
   import { t } from './i18n.js'
+  import { localTime } from './localTime.js'
 
   export let open = false
   export let rows = [] // [{dst, rel, card, name, state, error, existing, incoming, confirmSkip}]
@@ -17,7 +18,7 @@
   const keyOf = (r) => `${r.dst}\u0000${r.rel}`
   const base = (p) => String(p || '').split(/[\\/]/).pop()
   const mb = (n) => (n == null ? '—' : n < 1048576 ? `${n} B` : `${(n / 1048576).toFixed(1)} MB`)
-  const when = (iso) => (iso ? iso.replace('T', ' ').slice(0, 19) : '—')
+  const when = (iso) => localTime(iso) || '—'
 
   $: pending = rows.filter((r) => r.state === 'pending' || r.state === 'error').length
 

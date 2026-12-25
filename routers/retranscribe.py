@@ -146,6 +146,7 @@ def _run_retranscribe_all(targets, language, backup):
                 progress["backup"] = corrections._write_backup(
                     rows, [{"op": "retranscribe-all", "language": language}]
                 )
+        tr.use_saved_quality()
         for mid, path in targets:
             progress["current"] = mid
             media_path = _resolve_media_path(path or "")

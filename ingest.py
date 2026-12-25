@@ -2233,8 +2233,12 @@ def main():
     # transcription. Guard-mode resolution keeps its env-wins precedence (an
     # ARKIV_WHISPER_GUARD_LAYERS env still overrides the flag, as in the
     # transcribe CLI); language is a direct override read at the transcribe call.
+    # Without the flag it is the one chosen in Settings: the import page shows that
+    # level as "default" and sends nothing.
     if args.whisper_guard is not None:
         tr._apply_whisper_guard_mode(tr._resolve_whisper_guard_mode(args.whisper_guard))
+    else:
+        tr.use_saved_quality()
     global _LANGUAGE_OVERRIDE, _CAMERA_MOTION
     _LANGUAGE_OVERRIDE = args.language or None
     if args.camera_motion:
@@ -2465,10 +2469,12 @@ def main():
     # then unload LLM and run vision in a separate pass.
     need_vision = not args.skip_vision
     phase1_results = {}  # path -> (record, frames)
+    position = {str(f): n for n, f in enumerate(files, 1)}  # the number the page knows a file by
 
     for i, f in enumerate(files, 1):
         already = _is_known(f)  # audit M26: set lookup, not a per-file connection
         if already and not args.refresh:
+            _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "skipped"})
             print(f"[{i}/{len(files)}] SKIP {f.name}")
             skipped += 1
             outcomes[str(f)] = ("already-indexed", "")
@@ -2488,6 +2494,7 @@ def main():
                 mrow = db.find_moved_row(file_hash)
                 if mrow is not None:
                     db.repoint_media_path(mrow["id"], str(f))
+                    _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "moved"})
                     print(f"[{i}/{len(files)}] MOVED {f.name} → re-pointed id={mrow['id']}")
                     moved += 1
                     outcomes[str(f)] = ("moved", "")
@@ -2601,11 +2608,13 @@ def main():
                 _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "phase1_done"})
             else:
                 failed += 1
+                _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "failed"})
                 outcomes[str(f)] = ("failed", _failure_reason(record=record))
                 consecutive_ingest_fail += 1
         except Exception as e:
             print(f" [ERROR: {e}]")
             failed += 1
+            _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "failed"})
             outcomes[str(f)] = ("failed", _failure_reason(exc=e))
             consecutive_ingest_fail += 1
 
@@ -2651,7 +2660,7 @@ def main():
                 continue
 
             if _STAGE_EVENTS:
-                _emit_progress({"t": "stage", "stage": "vision", "file": fname})
+                _emit_progress({"t": "stage", "stage": "vision", "file": fname, "index": position[fpath]})
             else:
                 print(f"[{vi}/{len(phase1_results)}] {fname} >vision", end="", flush=True)
             v_start = _time.time()

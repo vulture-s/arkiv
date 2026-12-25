@@ -51,6 +51,7 @@
   // the run is budget_s plus a stall watchdog the UI cannot see.
   let estimate = null
   let scanning = false, starting = false, err = '', notice = ''
+  let scanNo = 0 // only the last scan started may write its result
 
   $: gb = manifest ? (manifest.total_size_mb / 1024).toFixed(1) : null
   $: hhmm = (s) => {
@@ -95,12 +96,22 @@
       pushToast($t('請先填寫來源資料夾的路徑'), 'error')
       return
     }
+    const mine = ++scanNo
     err = ''; notice = ''; scanning = true; manifest = null; estimate = null
     try {
-      const d = await api.scanMedia(path.trim())
+      const d = await api.scanMedia(path.trim(), opts)
+      if (mine !== scanNo) return
       manifest = d.manifest; total = d.total; fresh = d.new; estimate = d.estimate || null
-      if (total === 0) notice = $t('此資料夾沒有可匯入的媒體檔案。')
-    } catch (e) { err = e.message } finally { scanning = false }
+      const sub = d.in_subfolders || 0
+      if (sub) notice = $t('子資料夾中另有 {n} 個媒體檔案，不在本次匯入範圍內。若要一併匯入，請開啟「包含子資料夾」。', { n: sub })
+      else if (total === 0) notice = $t('此資料夾沒有可匯入的媒體檔案。')
+    } catch (e) { if (mine === scanNo) err = e.message } finally { if (mine === scanNo) scanning = false }
+  }
+
+  // Both change which files the import takes, so the list and the estimate follow.
+  function flip(key) {
+    opts[key] = !opts[key]
+    if ((key === 'recursive' || key === 'refresh') && (manifest || scanning)) scan()
   }
 
   async function start() {
@@ -181,7 +192,7 @@
       // G5③ — pre-fill the dialog from the persisted library defaults so the
       // operator's Settings choices are honored as the starting point here.
       if (engines && engines.default_language) language = engines.default_language
-      if (engines && typeof engines.default_recursive === 'boolean') opts.recursive = engines.default_recursive
+      if (engines && typeof engines.default_recursive === 'boolean' && engines.default_recursive !== opts.recursive) flip('recursive')
       if (engines && engines.vision_model) visionModel = engines.vision_model
       presets = engines?.source_presets ?? []
     } catch (e) { /* picker falls back to default-only */ }
@@ -189,7 +200,8 @@
     const qi = h.indexOf('?')
     if (qi === -1) return
     const src = new URLSearchParams(h.slice(qi + 1)).get('src')
-    if (src) { path = src; scan() }
+    // What was just offloaded keeps the card's folders, so take them all.
+    if (src) { path = src; opts.recursive = true; scan() }
   })
 
   $: TOGGLES = [
@@ -209,7 +221,7 @@
   <div class="dialog">
     <div class="dhead">
       <Eyebrow>{$t('本次設定')}</Eyebrow>
-      <div class="ak-display title">{total ? $t('匯入 {n} 個檔案', { n: fresh }) : $t('匯入素材')}{gb ? ` · ${gb} GB` : ''}</div>
+      <div class="ak-display title">{total ? $t('匯入 {n} 個檔案', { n: opts.refresh ? total : fresh }) : $t('匯入素材')}{gb ? ` · ${gb} GB` : ''}</div>
       <button class="esc" on:click={() => push('/')}>ESC · {$t('取消')}</button>
     </div>
 
@@ -241,7 +253,7 @@
           <Eyebrow>{$t('匯入選項')}</Eyebrow>
           {#each TOGGLES as [key, label, hint]}
             <div class="optrow">
-              <button class="seg" class:on={opts[key]} aria-pressed={!!opts[key]} on:click={() => opts[key] = !opts[key]}>{opts[key] ? $t('開') : $t('關')}</button>
+              <button class="seg" class:on={opts[key]} aria-pressed={!!opts[key]} on:click={() => flip(key)}>{opts[key] ? $t('開') : $t('關')}</button>
               <div class="optlabel"><span>{label}</span><Mono dim style="font-size:10px;">{hint}</Mono></div>
             </div>
           {/each}
@@ -373,7 +385,7 @@
   .seg { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; width: 46px; flex: 0 0 46px; padding: 5px 0; min-height: 24px; border: 1px solid var(--rule-hi); background: transparent; color: var(--quiet); cursor: pointer; }
   .seg.on { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); font-weight: 700; }
 
-  .pendrow, .estimated { display: flex; align-items: baseline; justify-content: space-between; }
+  .pendrow { display: flex; align-items: baseline; justify-content: space-between; }
   .pend { font-family: var(--ak-mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet-2); border: 1px dashed var(--rule-hi); padding: 1px 6px; }
 
   .empty { padding: 24px 0; }
