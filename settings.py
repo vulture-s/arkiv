@@ -196,6 +196,16 @@ def _schema() -> Dict[str, Dict[str, Any]]:
             "choices": list(config.PROXIES_MODES),
             "default": lambda: config.PROXIES_MODE,
         },
+        # Consumed by mcp_server, and only when an MCP client on this computer runs it
+        # over stdio (mcp_server._full_paths). An assistant that is to hand a clip to an
+        # editor needs to know where the file is; for one that only searches, the folder
+        # names on this disk are nobody's business. So it is the user's call, and off.
+        "mcp.full_paths": {
+            "group": "mcp",
+            "label": "AI 助理（MCP）的結果附上完整路徑",
+            "type": "bool",
+            "default": lambda: False,
+        },
     }
 
 
@@ -446,6 +456,11 @@ def ingest_proxies(project: Optional[str] = None) -> str:
     takes something away."""
     v = str(for_project("ingest.proxies", project) or "").strip().lower()
     return v if v in config.PROXIES_MODES else "auto"
+
+
+def mcp_full_paths(project: Optional[str] = None) -> bool:
+    """Whether MCP results may carry where a file is on this computer."""
+    return for_project("mcp.full_paths", project)
 
 
 def export_default_dir(project: Optional[str] = None) -> str:

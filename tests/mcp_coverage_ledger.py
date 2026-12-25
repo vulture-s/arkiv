@@ -47,6 +47,11 @@ MCP_EQUIVALENTS = {
         "filtered id-cursor paging (with transcripts + scenes inlined) to "
         "export_project; the separate filter params have no MCP form",
     ),
+    "GET /api/media/match-lines": (
+        ("search_media",),
+        "the nearest sentence of a clip found by meaning, and when; part of "
+        "search_media's own answer, within a time limit",
+    ),
     "GET /api/media/{media_id}": (("get_media",), "same record, sanitized paths"),
     "GET /api/media/{media_id}/scenes": (("get_scenes",), ""),
     "GET /api/media/{media_id}/segments": (
@@ -91,7 +96,6 @@ NOT_EXPOSED = {
     "GET /api/bins": ("gap", "user bins"),
     "GET /api/bins/{bin_id}": ("gap", "one bin's items"),
     "GET /api/media/facets/shoot-date": ("gap", "browse by shoot day"),
-    "GET /api/media/match-lines": ("gap", "which sentence of a clip a search matched, and when; get_scenes lists them all"),
     "GET /api/media/{media_id}/chapters": ("gap", "chapter markers from scene frames"),
     "GET /api/identities/names": ("gap", "annotated person names + clip counts (autocomplete); `who:` in search_media covers lookup by name"),
     "GET /api/media/{media_id}/transcripts": ("gap", "archived transcript languages; get_transcript returns only the active one"),

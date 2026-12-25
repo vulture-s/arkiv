@@ -34,6 +34,7 @@ import framelines
 import media_delete
 import mediatypes
 import progress
+import search_match
 import search_syntax
 import tag_quality
 import transcript_compare
@@ -281,108 +282,6 @@ def shoot_date_facets(
     return db.get_shoot_date_facets()
 
 
-def _attach_descriptions(records) -> dict:
-    """`description`: one sentence of what the vision model saw, for the card. Absent
-    on a clip that was never analysed. Returns all the sentences of these clips."""
-    lines = framelines.lines_by_media([rec["id"] for rec in records])
-    for rec in records:
-        text = framelines.card_line(lines.get(rec["id"], ()), rec.get("duration_s"))
-        if text:
-            rec["description"] = text
-    return lines
-
-
-def _frame_match(rec, line, words=()) -> dict:
-    """What a result shows for one frame: its sentence, the query's words in it, its
-    picture and its time."""
-    found = {"excerpt": line.text}
-    if words:
-        found["match_words"] = list(words)
-    if line.thumb:
-        found["match_thumbnail_path"] = _display_path(line.thumb)
-    if (rec.get("ext") or "").lower() not in _IMAGE_EXTS:    # a still has no time to go to
-        found["match_start_s"] = round(line.t, 2)
-    return found
-
-
-def _spoken_matches(items, semantic, q) -> dict:
-    """{media id: (fields, whether the query itself is said there)} for the results
-    that have a place in their transcript: where the query is said, or where the
-    passage begins that matched by meaning. One query for the page."""
-    passages = {mid: hit["excerpt"] for mid, hit in semantic.items()
-                if hit.get("chunk_type") == "transcript" and hit.get("excerpt")}
-    by_passage = [rec["id"] for rec in items if rec["id"] in passages]
-    others = [rec["id"] for rec in items if rec["id"] not in passages]
-    with db.get_conn() as conn:
-        rows = [dict(r) for r in conn.execute(
-            "SELECT id, transcript, segments_json FROM media "
-            "WHERE id IN ({0}) OR (id IN ({1}) AND transcript LIKE ?)".format(
-                ",".join("?" * len(by_passage)), ",".join("?" * len(others))),
-            by_passage + others + ["%{0}%".format(q)],
-        ).fetchall()]
-    out = {}
-    for row in rows:
-        text = row["transcript"] or ""
-        begins = transcript_time.find_text(text, passages.get(row["id"]))
-        # Said in that passage or later, else said anywhere, else the passage itself.
-        at = transcript_time.find_text(text, q, begins or 0)
-        if at is None and begins:
-            at = transcript_time.find_text(text, q)
-        said = at is not None
-        if not said:
-            at = begins
-        if at is None:
-            continue
-        found = {"excerpt": transcript_time.passage(text, at)}
-        if said:
-            found["match_words"] = [q]
-        t = transcript_time.locate(text, row["segments_json"], at)
-        if t is not None:
-            found["match_start_s"] = round(t, 2)
-        out[row["id"]] = (found, said)
-    return out
-
-
-def _attach_matches(items, lines, semantic, q):
-    """Say what each result matched and where in the clip that is: `excerpt` is the
-    sentence, `match_start_s` its time, `match_thumbnail_path` the picture it is
-    about, `match_words` the query's words in it.
-
-    The query's own words come first, said or described; when both, whichever the
-    index matched. Then the passage that matched by meaning, then a sentence with
-    most of the query's words. What is left was found by meaning alone, and picking
-    its sentence costs an embedding per sentence: `match_pending` tells the page to
-    ask for it (/api/media/match-lines) when the row comes into view. A result found
-    by its file name or by a tag somebody typed has no place in the clip: no time."""
-    try:
-        spoken = _spoken_matches(items, semantic, q)
-    except Exception as exc:  # a timestamp is a convenience; the results must still return
-        _logging.getLogger(__name__).warning("match time lookup failed: %s", exc)
-        spoken = {}
-    asked = q.lower()
-    for rec in items:
-        mid = rec["id"]
-        by_passage = semantic.get(mid, {}).get("chunk_type") == "transcript"
-        passage, said = spoken.get(mid, (None, False))
-        seen = framelines.words_match(q, lines.get(mid, ()))
-        share = seen.score if seen else 0
-        if not by_passage:
-            rec["excerpt"] = rec.get("description") or rec["excerpt"]
-        if said and (by_passage or share < 1):
-            rec.update(passage)
-        elif share == 1 or (share >= framelines.WORDS_DECIDE and not passage):
-            rec.update(_frame_match(rec, seen.line, seen.words))
-        elif passage:
-            rec.update(passage)
-        elif mid in semantic and not by_passage and lines.get(mid):
-            named = asked in (rec.get("filename") or "").lower() or any(
-                asked in tag["name"].lower() for tag in rec["tags"] if tag["source"] == "manual")
-            if len(lines[mid]) == 1:
-                rec.update(_frame_match(rec, lines[mid][0]))
-            elif not named:
-                rec["match_pending"] = True
-
-
 @router.get("/api/media")
 def list_media(
     offset: int = 0,
@@ -415,7 +314,7 @@ def list_media(
         tags_by_id = _get_tags_bulk([rec["id"] for rec in records])
         for rec in records:
             rec["tags"] = tags_by_id.get(rec["id"], [])
-        _attach_descriptions(records)
+        search_match.attach_descriptions(records)
         return {"items": records, "total": len(records), "search": True}
     # `camera:a7s3 tag:海邊 …` in the search box → typed filters (search_syntax).
     # `q` is narrowed to the free text; the filters become one SQL predicate that
@@ -597,9 +496,9 @@ def list_media(
         tags_by_id = _get_tags_bulk([rec["id"] for rec in items])
         for rec in items:
             rec["tags"] = tags_by_id.get(rec["id"], [])
-        lines = _attach_descriptions(items)
+        lines = search_match.attach_descriptions(items)
         if q:
-            _attach_matches(items, lines, semantic, q)
+            search_match.attach_matches(items, lines, semantic, q)
         resp = {"items": items, "total": total, "search": True}
         if parsed is not None:
             resp["parsed"] = parsed
@@ -629,7 +528,7 @@ def list_media(
     for rec in records:
         _resolve_record(rec)
         rec["tags"] = tags_by_id.get(rec["id"], [])
-    _attach_descriptions(records)
+    search_match.attach_descriptions(records)
 
     return {"items": records, "total": total, "search": False}
 
@@ -653,17 +552,11 @@ def match_lines(
     if not text or not lines:
         return {"items": []}
     try:
-        nearest = framelines.closest_lines(text, lines)
+        found = search_match.nearest_matches(records, lines, text)
     except Exception as exc:    # no embedding service: the rows keep what they have
         _logging.getLogger(__name__).warning("match line lookup failed: %s", exc)
         return {"items": [], "search_degraded": True}
-    items = []
-    for rec in records:
-        line = nearest.get(rec["id"])
-        if line:
-            shared = framelines.words_match(text, [line])
-            items.append(dict(_frame_match(rec, line, shared.words if shared else ()), id=rec["id"]))
-    return {"items": items}
+    return {"items": [dict(found[rec["id"]], id=rec["id"]) for rec in records if rec["id"] in found]}
 
 
 @router.get("/api/media/{media_id}")
@@ -676,7 +569,7 @@ def get_media_detail(
     if not rec:
         raise HTTPException(404, "找不到")
     _resolve_record(rec)
-    _attach_descriptions([rec])
+    search_match.attach_descriptions([rec])
     # Structured frame analysis data
     rec["frames"] = [_resolve_frame(frame) for frame in db.get_frames(media_id)]
     if rec.get("editability_score") is None:

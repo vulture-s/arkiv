@@ -95,6 +95,17 @@
     catch (e) { settingsMsg = $t('重設失敗：{msg}', { msg: apiErrorText(e) }) }
     finally { settingsBusy = false }
   }
+  // mcp.full_paths: mcp_server.py reads it on every call, so nothing has to be restarted.
+  let mcpErr = ''
+  $: mcpPaths = settingsList.find((s) => s.key === 'mcp.full_paths')
+  async function toggleMcpPaths(ev) {
+    const box = ev.currentTarget
+    mcpErr = ''
+    await saveSetting({ 'mcp.full_paths': box.checked })
+    const saved = settingMeta('mcp.full_paths')?.value === true
+    mcpErr = saved === box.checked ? '' : settingsMsg
+    box.checked = saved
+  }
 
   // Project registry — full CRUD (projects_read/write, token-free on loopback).
   let projects = [] // [{name, path, added_at, last_indexed_at, tags, source}]
@@ -492,6 +503,15 @@
                 {/each}
               </div>
             {/if}
+            <div class="fshead" style="margin-top:24px;">
+              <div class="ak-display fstitle" style="font-size:15px;">{$t('AI 助理（MCP）')}</div>
+              <div class="fsdesc">{$t('接上 arkiv 的 AI 助理，預設只看得到素材在素材庫裡的相對路徑。要讓它把找到的片交給 DaVinci Resolve 這類剪輯軟體，就打開這一項：結果會附上檔案在這台電腦的完整路徑，資料夾名稱也會跟著送到你用的 AI 服務。只對這台電腦上的助理有效，區網連線不會附；每個素材庫分開設定。')}</div>
+            </div>
+            <div class="setctl">
+              <label class="vchk"><input class="vcb" type="checkbox" checked={mcpPaths?.value === true} disabled={settingsBusy || !mcpPaths} on:change={toggleMcpPaths} /> {$t('結果附上完整路徑')}</label>
+              {#if mcpPaths}<span class="srctag" class:srcset={mcpPaths.source !== 'default'}>{sourceLabel[mcpPaths.source] || mcpPaths.source}</span>{/if}
+              {#if mcpErr}<span class="setmsg" role="alert">⚠ {mcpErr}</span>{/if}
+            </div>
             <div class="fshead" style="margin-top:24px;">
               <div class="ak-display fstitle" style="font-size:15px;">{$t('校正字典')}</div>
               <div class="fsdesc">{$t('常被聽錯的人名、品牌名寫在這裡，每個素材庫各有一本。勾「轉錄前」：轉錄時先提醒模型有這個詞。勾「轉錄後」：把已經存下的逐字稿裡的錯字換掉，只改文字，不重新聽聲音。存在 ')}<code>.arkiv/corrections.json</code>{$t('。')}</div>

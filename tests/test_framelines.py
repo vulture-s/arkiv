@@ -116,6 +116,20 @@ def test_a_sentence_is_embedded_once(embeddings, monkeypatch):
     assert embeddings[-1] == ["海", "一間廚房。", "一排樹。"]
 
 
+def test_with_a_time_limit_a_clip_is_compared_whole_or_not_at_all(embeddings, monkeypatch):
+    monkeypatch.setattr(fl, "_STEP", 3)
+    short = [_line(1.0, "一間廚房。"), _line(4.0, "一排樹。")]
+    talk = [_line(float(i), "第 {0} 句".format(i)) for i in range(4)]
+    clips = {1: short, 2: talk}
+    assert fl.closest_lines("戶外", clips, seconds=0) == {1: short[1]}    # the first request always goes out
+    assert embeddings == [["戶外", "一間廚房。", "一排樹。"]]
+    assert set(fl.closest_lines("戶外", clips, seconds=0)) == {1}         # three of the talk's four: no answer yet
+    assert set(fl.closest_lines("戶外", clips, seconds=0)) == {1, 2}      # what was embedded is kept
+    assert sum(map(len, embeddings)) == 1 + 2 + 4
+    fl._vectors.clear()
+    assert set(fl.closest_lines("戶外", clips, seconds=60)) == {1, 2}
+
+
 def test_the_cache_is_bounded(embeddings, monkeypatch):
     monkeypatch.setattr(fl, "_VECTORS_MAX", 3)
     fl.closest_lines("戶外", {1: [_line(i, "第 {0} 棵樹".format(i)) for i in range(9)]})

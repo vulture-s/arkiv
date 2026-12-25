@@ -20,6 +20,7 @@ gate left is the 3.9 leg, where the MCP SDK is absent (`importorskip("mcp")`).
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -186,8 +187,46 @@ async def test_mcp_stdio_end_to_end(seeded_project):
         sm = await _call(session, "search_media", query="e2e")
         hits = sm["items"] if isinstance(sm, dict) else sm
         assert any(h["id"] == 1 for h in hits), sm
+        assert "full_path" not in hits[0]       # the user has not switched it on
+
+        # ── …and says which sentence it is and when ───────────────────────
+        said = await _call(session, "search_media", query="第一句")
+        hit = (said["items"] if isinstance(said, dict) else said)[0]
+        assert (hit["excerpt_source"], hit["match_start_s"], hit["match_words"]) == (
+            "transcript", 0.0, ["第一句"])
+        assert "第一句" in hit["excerpt"]
 
     await _run_bounded_mcp(params, _body)
+
+
+@pytest.mark.asyncio
+async def test_mcp_stdio_full_paths_follow_the_setting(seeded_project):
+    """The switch in the app's settings page, seen from the other end of the wire. It
+    is read on every call: no restart of the server the AI client started."""
+    def switch(on):
+        proc = subprocess.run(
+            [sys.executable, "-c",
+             "import settings; settings.put({{'mcp.full_paths': {0}}})".format(on)],
+            cwd=str(_REPO), env=seeded_project, capture_output=True, text=True,
+            encoding="utf-8", timeout=120)
+        assert proc.returncode == 0, proc.stderr
+
+    params = StdioServerParameters(
+        command=sys.executable, args=[str(_REPO / "mcp_server.py")], env=seeded_project,
+    )
+
+    async def _body(session):
+        seen = []
+        for on in (True, False):
+            await anyio.to_thread.run_sync(switch, on)
+            seen.append(await _call(session, "get_media", media_id=1))
+        return seen
+
+    on, off = await _run_bounded_mcp(params, _body)
+    where = os.path.join(seeded_project["ARKIV_PROJECT_ROOT"], "clips", "e2e.mp4")
+    assert os.path.realpath(on["full_path"]) == os.path.realpath(where)
+    assert on["path"] == off["path"] == "clips/e2e.mp4"
+    assert "full_path" not in off
 
 
 @pytest.mark.asyncio
@@ -237,7 +276,7 @@ db.upsert_frame(media_id=1, frame_index=0, timestamp_s=0.0,
 def test_mcp_boots_and_degrades_without_chromadb(seeded_project):
     """The server must import and serve on a box with NO vector backend.
 
-    Six of the seven tools never touch a vector index, yet before the lazy-import
+    The other tools never touch a vector index, yet before the lazy-import
     change `import mcp_server` died at module load if chromadb was missing. Here a
     FRESH interpreter (no conftest fake) blocks both `vectordb` and `chromadb`,
     imports the server, and drives the impls: the non-vector tools work and
@@ -288,6 +327,7 @@ def test_vectordb_is_prewarmed_before_the_stdio_transport_starts(monkeypatch):
     import mcp_server
 
     calls = []
+    monkeypatch.setattr(mcp_server, "_STDIO", False)    # main() sets it; put back afterwards
     monkeypatch.setattr(mcp_server, "_prewarm_vectordb", lambda: calls.append("prewarm"))
     monkeypatch.setattr(mcp_server.mcp, "run", lambda: calls.append("run"))
 
@@ -296,8 +336,35 @@ def test_vectordb_is_prewarmed_before_the_stdio_transport_starts(monkeypatch):
     assert calls == ["prewarm", "run"], calls
 
 
+def test_inside_the_desktop_app_it_finds_its_own_libraries(tmp_path):
+    """An AI client names the app's python and this file, nothing else. pywin32, which
+    `mcp` needs on Windows, is found through a .pth file: a plain sys.path entry (what
+    PYTHONPATH gives) is not enough. Same folders as the app, a stand-in library."""
+    src = tmp_path / "backend" / "src"
+    libs = tmp_path / "backend" / "site-packages"
+    (libs / "inside").mkdir(parents=True)
+    (libs / "stand_in.pth").write_text("inside\n", encoding="utf-8")
+    (libs / "inside" / "only_through_a_pth.py").write_text("", encoding="utf-8")
+    src.mkdir()
+    for module in _REPO.glob("*.py"):
+        shutil.copy(module, src / module.name)
+
+    def run(folder):
+        return subprocess.run(
+            [sys.executable, "-B", "-c",
+             "import sys; sys.path.insert(0, sys.argv[1]); import mcp_server, only_through_a_pth",
+             str(folder)],
+            cwd=str(tmp_path), env=dict(os.environ, ARKIV_PROJECT_ROOT=str(tmp_path)),
+            capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+    packaged = run(src)
+    assert packaged.returncode == 0, packaged.stderr
+    # a checkout does not go looking around itself
+    assert "only_through_a_pth" in run(_REPO).stderr
+
+
 def test_prewarm_is_silent_without_a_vector_backend(monkeypatch):
-    """…and it must not take the server down on a box with no chromadb: the six
+    """…and it must not take the server down on a box with no chromadb: the
     tools that never touch an index still have to boot and serve."""
     import builtins
 
