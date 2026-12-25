@@ -3,7 +3,7 @@
 // #428 gave `/api/stream` a 409 {need_proxy} for codecs no browser decodes, and
 // the Inspector rendered its "build a proxy" panel straight off `on:error`. But
 // that event fires for every load failure, so an expired token and a deleted
-// file both arrived on screen as "此編碼瀏覽器播不了" plus a button offering to
+// file both arrived on screen as "瀏覽器無法播放此編碼" plus a button offering to
 // transcode. The user is sent to fix the one thing that is not wrong.
 //
 // These pin the branches apart, including the one that must NOT change: when the
@@ -38,7 +38,7 @@ test('a 401 is not a codec problem and offers no proxy', async () => {
   assert.equal(d.kind, FORBIDDEN)
   assert.equal(d.canProxy, false)
   // The misdirection is the bug: the old panel told this user to transcode.
-  assert.ok(!playbackFailureMessage(d).includes('編碼瀏覽器播不了'),
+  assert.ok(!playbackFailureMessage(d).includes('瀏覽器無法播放此編碼'),
     playbackFailureMessage(d))
 })
 
@@ -115,7 +115,7 @@ const disabledBody = {
   need_proxy: true,
   code: 'proxies_disabled',
   reason: 'browser-incompatible codec (HEVC/ProRes); proxy required for playback',
-  message: '這個庫關閉了 proxy（ingest.proxies = never）……或執行 `ingest.py --regenerate-proxies` 補齊整庫。',
+  message: '此素材庫已停用 proxy（ingest.proxies = never）……或執行 `ingest.py --regenerate-proxies` 為整個素材庫建立。',
 }
 
 test('a proxies-off 409 shows the endpoint\'s explanation, not the codec line', async () => {
@@ -129,14 +129,14 @@ test('a proxies-off 409 shows the endpoint\'s explanation, not the codec line', 
 
 test('a proxies-off 409 relabels the button to the one clip it builds', async () => {
   const d = await diagnosePlaybackFailure('/api/stream/1', reply(409, disabledBody))
-  assert.equal(proxyButtonLabel(d), '只為這一支建立 proxy')
+  assert.equal(proxyButtonLabel(d), '僅為這支素材建立 proxy')
 })
 
 test('an ordinary 409 keeps its wording and its button', async () => {
   const d = await diagnosePlaybackFailure('/api/stream/1',
     reply(409, { need_proxy: true, reason: 'dnxhd is not playable in a browser' }))
   assert.equal(d.proxiesDisabled, false)
-  assert.equal(playbackFailureMessage(d), '此編碼瀏覽器播不了（dnxhd is not playable in a browser）')
+  assert.equal(playbackFailureMessage(d), '瀏覽器無法播放此編碼（dnxhd is not playable in a browser）')
   assert.equal(proxyButtonLabel(d), '建立 proxy 後可播放')
 })
 
@@ -149,5 +149,5 @@ test('no button when the endpoint did not offer one', async () => {
 test('a proxies-off code without a message falls back to the codec line', async () => {
   const d = await diagnosePlaybackFailure('/api/stream/1',
     reply(409, { need_proxy: true, code: 'proxies_disabled', reason: 'hevc' }))
-  assert.equal(playbackFailureMessage(d), '此編碼瀏覽器播不了（hevc）')
+  assert.equal(playbackFailureMessage(d), '瀏覽器無法播放此編碼（hevc）')
 })

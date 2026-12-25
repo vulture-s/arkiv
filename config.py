@@ -214,8 +214,9 @@ def _read_vision_num_ctx() -> int:
 OLLAMA_VISION_NUM_CTX = _read_vision_num_ctx()
 
 
-# Caption line width, in CJK units (a Latin char counts as 1/3). 14 is the
-# Netflix zh-Hant spec and subtitle.wrap()'s own default. It used to be hard-coded
+# Caption line width, in CJK units (a Latin char counts as 1/3). 14 is arkiv's own
+# choice and subtitle.wrap()'s default; Netflix's Traditional Chinese guide allows 16.
+# It used to be hard-coded
 # in four places — the engine's default, the CLI flag, and two call sites — which
 # is three chances to disagree.
 def _read_subtitle_max_cjk() -> int:

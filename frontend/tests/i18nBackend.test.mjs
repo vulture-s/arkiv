@@ -26,21 +26,21 @@ test('every backend key has an English entry with the same placeholders', () => 
 
 test('trApi / apiText: zh-TW unchanged, English via key+params, fixed text via itself, old bodies still work', () => {
   const body = {
-    detail: '找不到媒體檔案：/Volumes/A/x.mov',
-    detail_key: '找不到媒體檔案：{path}',
+    detail: '找不到素材檔案：/Volumes/A/x.mov',
+    detail_key: '找不到素材檔案：{path}',
     detail_params: { path: '/Volumes/A/x.mov' },
   }
   localePref.set('zh-TW')
-  assert.equal(apiText(body, 'detail'), '找不到媒體檔案：/Volumes/A/x.mov')
+  assert.equal(apiText(body, 'detail'), '找不到素材檔案：/Volumes/A/x.mov')
   localePref.set('en')
   try {
     assert.equal(apiText(body, 'detail'), 'Media file not found: /Volumes/A/x.mov')
-    assert.equal(apiText({ detail: '找不到這支素材' }, 'detail'), 'Clip not found', 'fixed sentence needs no key')
-    assert.equal(apiText({ message: '全部 proxy 已存在' }), 'All proxies already exist')
+    assert.equal(apiText({ detail: '找不到素材' }, 'detail'), 'Clip not found', 'fixed sentence needs no key')
+    assert.equal(apiText({ message: '所有 proxy 均已存在' }), 'All proxies already exist')
     assert.equal(apiText({ message: 'done', message_key: null }), 'done')
     assert.equal(apiText({ message: '字典裡沒有的後端句子' }), '字典裡沒有的後端句子', 'unknown text falls back to Chinese')
     assert.equal(
-      trApi(null, '無法存取這個路徑（{reason}）。如果是網路磁碟，請先在{fm}開啟這個位置並登入，再回來{action}。',
+      trApi(null, '無法存取此路徑（{reason}）。若為網路磁碟，請先在{fm}開啟此位置並登入，再返回此處{action}。',
         { reason: '拒絕存取。', fm: '檔案總管', action: '匯出' }, ['fm', 'action']),
       'Cannot access this path (拒絕存取。). If it is a network drive, open this location in File Explorer and sign in first, then come back and retry (Export).',
       'word params translate, OS reason stays verbatim',
@@ -55,12 +55,12 @@ test('user data in params is never translated — only the params the backend ma
   localePref.set('en')
   try {
     // A destination project literally named 匯出 (bins copy, routers/bins.py).
-    const body = { detail: '找不到目的專案：匯出', detail_key: '找不到目的專案：{dest}', detail_params: { dest: '匯出' } }
+    const body = { detail: '找不到目的地專案：匯出', detail_key: '找不到目的地專案：{dest}', detail_params: { dest: '匯出' } }
     assert.equal(apiText(body, 'detail'), 'Destination project not found: 匯出')
     // ...while a marked word param is translated and the OS reason is not.
     const pa = {
       detail: 'x',
-      detail_key: '無法存取這個路徑（{reason}）。如果是網路磁碟，請先在{fm}開啟這個位置並登入，再回來{action}。',
+      detail_key: '無法存取此路徑（{reason}）。若為網路磁碟，請先在{fm}開啟此位置並登入，再返回此處{action}。',
       detail_params: { reason: '匯出', fm: '檔案總管', action: '加入' },
       detail_tr_params: ['fm', 'action'],
     }
@@ -75,7 +75,7 @@ test('apiErrorText: plain / keyed / structured detail, and non-API errors (#634 
   localePref.set('en')
   try {
     assert.equal(apiErrorText({ body: { detail: '來源路徑不存在' }, message: 'arkiv API 400 …' }), 'The source path does not exist')
-    assert.equal(apiErrorText({ body: { detail: '非法路徑：../x', detail_key: '非法路徑：{path}', detail_params: { path: '../x' } } }), 'Invalid path: ../x')
+    assert.equal(apiErrorText({ body: { detail: '路徑無效：../x', detail_key: '路徑無效：{path}', detail_params: { path: '../x' } } }), 'Invalid path: ../x')
     assert.equal(apiErrorText({ body: { detail: { code: 'x', message: '找不到' } } }), 'Not found')
     assert.equal(apiErrorText({ body: null, message: 'network down' }), 'network down')
     assert.equal(apiErrorText('boom'), 'boom')

@@ -45,7 +45,7 @@
     e.preventDefault()
     if (!startDragOut(m.id, null, imgEl)) {
       prepare(m.id)
-        .then(() => pushToast($t('準備好了，再拖一次')))
+        .then(() => pushToast($t('已準備完成，請再拖曳一次')))
         .catch((err) => pushToast(err?.message || String(err), 'error'))
     }
   }
@@ -53,7 +53,7 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 <div class="card" class:selected class:hover class:picking class:compact class:ng={m.rating === 'ng'} style:grid-column={slots > 1 ? `span ${slots}` : null}
-  draggable={dragOut ? "true" : undefined} title={dragOut ? $t('可拖到剪輯軟體或 Finder') : undefined}
+  draggable={dragOut ? "true" : undefined} title={dragOut ? $t('可拖曳至剪輯軟體，或 Finder／檔案總管') : undefined}
   on:click on:mouseenter on:mouseenter={onEnter} on:mouseleave on:dragstart={onDragStart}
   use:watch={m.pending ? m.id : null}>
   <div class="strip">

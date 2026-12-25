@@ -57,14 +57,14 @@ def proxy_build(request: Request, background_tasks: BackgroundTasks, _tok: dict 
         if not _proxy_ready(config.proxy_path_for(r["id"], _resolve_media_path(r["path"])))
     ]
     if not to_build:
-        return {"message": "全部 proxy 已存在", "queued": 0}
+        return {"message": "所有 proxy 均已存在", "queued": 0}
     # R5-22 (#59): single-flight the whole-library build so a double-click can't
     # launch parallel full-library ffmpeg loops (mid-build playback would stream
     # truncated proxies). The guarded wrapper releases the slot in its finally.
     if not _proxy_guard.acquire():
-        raise HTTPException(409, "proxy 生成已在進行中，請稍候")
+        raise HTTPException(409, "proxy 正在建立中，請於完成後再試")
     background_tasks.add_task(_build_proxies_all, to_build)
-    return {**api_msg("開始生成 {n} 個 proxy（背景執行）", n=len(to_build)), "queued": len(to_build)}
+    return {**api_msg("已開始建立 {n} 個 proxy（於背景執行）", n=len(to_build)), "queued": len(to_build)}
 
 
 @router.post("/api/proxy/build/{media_id}")
@@ -76,13 +76,13 @@ def proxy_build_one(media_id: int, request: Request, background_tasks: Backgroun
     proxy_dir.mkdir(parents=True, exist_ok=True)
     rec = db.get_record_by_id(media_id)
     if not rec:
-        raise HTTPException(404, "找不到媒體")
+        raise HTTPException(404, "找不到素材")
     src = _resolve_media_path(rec["path"])
     if _proxy_ready(config.proxy_path_for(media_id, src)):
         return {"message": "proxy 已存在", "queued": 0, "media_id": media_id}
     background_tasks.add_task(_build_proxies, [{"id": media_id, "path": rec["path"]}])
     return {
-        "message": "開始生成 proxy（背景執行）",
+        "message": "已開始建立 proxy（於背景執行）",
         "queued": 1,
         "media_id": media_id,
         "filename": rec.get("filename"),
@@ -131,7 +131,7 @@ def editor_proxy_one(media_id: int, _tok: dict = Depends(require_scopes("videos_
     """Is there already a `Proxy/<stem>.*` beside this clip? Read-only."""
     rec = db.get_record_by_id(media_id)
     if not rec:
-        raise HTTPException(404, "找不到媒體")
+        raise HTTPException(404, "找不到素材")
     src = _resolve_media_path(rec["path"])
     found = editor_proxy.existing_for(src)
     return {
@@ -152,11 +152,11 @@ def editor_proxy_build(body: EditorProxyBody, request: Request, background_tasks
     if not ids:
         raise HTTPException(422, "ids 不可為空")
     if not _editor_guard.acquire():
-        raise HTTPException(409, "剪輯用 proxy 生成已在進行中，請稍候")
+        raise HTTPException(409, "剪輯用 proxy 正在建立中，請於完成後再試")
     _editor_guard.reset_progress(running=True, total=len(ids), done=0, created=0,
                                  exists=0, failed=0, current=None, results=[])
     background_tasks.add_task(_build_editor_proxies, ids)
-    return {**api_msg("開始生成 {n} 個剪輯用 proxy（背景執行）", n=len(ids)), "queued": len(ids)}
+    return {**api_msg("已開始建立 {n} 個剪輯用 proxy（於背景執行）", n=len(ids)), "queued": len(ids)}
 
 
 def _build_editor_proxies(ids: list):

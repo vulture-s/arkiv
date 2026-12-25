@@ -1006,7 +1006,7 @@ def retranscribe_media(
     if not Path(media_path).exists():
         # fable-audit 2026-07-12: don't leak the resolved absolute path in the
         # error body — surface the PROJECT_ROOT-relative/basename form (Phase 16.2).
-        raise ApiError(400, "找不到媒體檔案：{path}", path=_display_path(rec.get('path') or ''))
+        raise ApiError(400, "找不到素材檔案：{path}", path=_display_path(rec.get('path') or ''))
     # The ingest slot (audit H3) exists to stop two whisper decodes running at
     # once — that is the OOM guard on a 16 GB box. Every batch path takes it;
     # this one never did. So starting a batch and then clicking one clip's
@@ -1017,10 +1017,10 @@ def retranscribe_media(
     # retranscribed twice, which the slot would happily allow once the first one
     # finished. The per-id one is also what gives the status endpoint an identity.
     if not transcribe_jobs.start(media_id, stage="queued"):
-        raise HTTPException(409, "這支素材的轉錄正在進行中")
+        raise HTTPException(409, "此素材正在轉錄")
     if not _acquire_ingest_slot():
         transcribe_jobs.finish(media_id, state="idle")
-        raise HTTPException(409, "已有匯入或轉錄任務進行中，請稍候")
+        raise HTTPException(409, "匯入或轉錄正在進行中，請於完成後再試")
     try:
         import transcribe as tr
         with progress.capture(lambda ev: transcribe_jobs.update(media_id, **ev)):
@@ -1040,7 +1040,7 @@ def retranscribe_media(
     # refuse to overwrite a good transcript with nothing (audit H1).
     if not (text or "").strip() and (rec.get("transcript") or "").strip():
         transcribe_jobs.finish(media_id, state="error")
-        raise HTTPException(422, "沒有轉錄出任何文字，沒有蓋掉原本的逐字稿（可能是聲音沒有取出來）")
+        raise HTTPException(422, "未轉錄出任何文字，已保留原有的逐字稿（可能未能擷取音訊）")
     active_lang = lang or body.language
     seg_json = json.dumps(segments, ensure_ascii=False) if segments else None
     words_json = json.dumps(words, ensure_ascii=False) if words else None
@@ -1140,7 +1140,7 @@ def activate_transcript(
         raise HTTPException(404, "找不到")
     row = db.get_transcript(media_id, body.lang)
     if not row:
-        raise HTTPException(404, "該語言尚無轉錄")
+        raise HTTPException(404, "該語言尚無逐字稿")
     with db.get_conn() as conn:
         # Archive what is active NOW before replacing it. media.* can be newer than
         # its archive row — the correction dictionary (corrections.apply) rewrites
@@ -1173,7 +1173,7 @@ def retry_vision(
     frames = db.get_frames(media_id)
     empty_frames = [f for f in frames if not f.get("description")]
     if not empty_frames:
-        return {"ok": True, "message": "所有幀都已有描述", "patched": 0}
+        return {"ok": True, "message": "所有影格均已有描述", "patched": 0}
 
     import vision as vis
     frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
@@ -1182,7 +1182,7 @@ def retry_vision(
     # be retried at once, but the same clip twice would have both runs writing the
     # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
     if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
-        raise HTTPException(409, "這支素材的視覺重試正在進行中")
+        raise HTTPException(409, "此素材正在重新分析畫面")
     try:
         # The sink is bound here and nowhere else: `vision.describe_frames` reports
         # into whatever context it happens to run in, and knows nothing about jobs,
@@ -1312,7 +1312,7 @@ def delete_media(
         media_id, allow_file_delete=allow_file_delete, token_info=_tok
     )
     if result is None:
-        raise HTTPException(404, "找不到該媒體")
+        raise HTTPException(404, "找不到素材")
     return result
 
 

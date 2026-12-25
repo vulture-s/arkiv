@@ -54,7 +54,7 @@ def _assert_actionable(resp):
     assert resp.status_code == 400, resp.text
     body = resp.json()
     detail = body["detail"]
-    assert "無法存取這個路徑" in detail
+    assert "無法存取此路徑" in detail
     assert "登入" in detail
     # #634: and it is translatable — a str(exc) pass-through would drop these.
     import health
@@ -68,7 +68,7 @@ def test_path_access_message_keeps_the_system_reason():
 
     msg = health.path_access_message(_win1326(), "加入")
     assert "使用者名稱或密碼不正確" in msg
-    assert "登入" in msg and msg.endswith("再回來加入。")
+    assert "登入" in msg and msg.endswith("再返回此處加入。")
     # An OSError built without strerror still yields a readable reason.
     assert "boom" in health.path_access_message(OSError("boom"))
 

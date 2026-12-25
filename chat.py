@@ -99,7 +99,7 @@ def handle_compilation(
         "用戶問：{0}\n從素材庫搜到 {1} 段符合的素材。"
         "用一段繁中說明『找到了哪些素材』。這是搜尋結果，不是剪好的成片——"
         "arkiv 不會自動剪輯。措辭要誠實：說『找到 N 段符合的鏡頭，"
-        "可以選來導出 EDL / FCPXML / SRT 拿去 Resolve 剪』，"
+        "可以選來匯出 EDL / FCPXML / SRT 拿去 Resolve 剪』，"
         "絕對不要說『我幫你剪成一段』或暗示已經剪好。"
         "如果結果不夠精準，提示用戶 refine 查詢。"
     ).format(prompt, len(results))
@@ -168,7 +168,7 @@ def handle_refinement(
         parsed = json.loads(result["text"])
         filtered = parsed.get("filtered_ids", prior_ids)
     except (TypeError, ValueError):
-        parsed = {"reason": "filter parse fail，保留全部"}
+        parsed = {"reason": "無法解讀篩選條件，保留全部結果"}
         filtered = prior_ids
 
     if not isinstance(filtered, list):
@@ -192,7 +192,7 @@ def handle_refinement(
         valid = prior_ids
     filtered = valid
     return {
-        "assistant_text": "從 {0} 個 refine 到 {1} 個。{2}".format(
+        "assistant_text": "已從 {0} 個場景篩選至 {1} 個。{2}".format(
             len(prior_ids), len(filtered), parsed.get("reason", "")
         ),
         "scene_ids": filtered,
@@ -398,7 +398,7 @@ def dispatch(
         intent_result = classify_intent(prompt, history)
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
         return {
-            "assistant_text": "LLM 服務暫時無回應（{0}），請稍後再試。".format(
+            "assistant_text": "語言模型暫時無回應（{0}），請稍後再試。".format(
                 type(exc).__name__
             ),
             "scene_ids": [],
@@ -410,7 +410,7 @@ def dispatch(
     except requests.exceptions.HTTPError:
         return {
             "assistant_text": (
-                "LLM 請求被拒，通常是模型未安裝。請在 Ollama 主機執行："
+                "語言模型拒絕此要求，原因通常是模型尚未安裝。請在執行 Ollama 的電腦上執行："
                 "ollama pull {0}".format(ARKIV_INTENT_MODEL)
             ),
             "scene_ids": [],
@@ -433,7 +433,7 @@ def dispatch(
     except EmbeddingDimensionMismatch:
         return {
             "assistant_text": (
-                "向量索引與目前的 embedding 模型不相容，請在 arkiv 主機執行："
+                "語意搜尋索引與目前的嵌入模型不相容。請在執行 arkiv 的電腦上執行："
                 "python embed.py --rebuild"
             ),
             "scene_ids": [],
@@ -444,7 +444,7 @@ def dispatch(
         }
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
         return {
-            "assistant_text": "處理時 LLM 失聯（{0}），已記錄 intent={1}。".format(
+            "assistant_text": "處理過程中與語言模型的連線中斷（{0}）；已記錄的問題類型：{1}。".format(
                 type(exc).__name__,
                 intent,
             ),
@@ -457,7 +457,7 @@ def dispatch(
     except requests.exceptions.HTTPError:
         return {
             "assistant_text": (
-                "LLM 請求被拒，通常是模型未安裝。請在 Ollama 主機執行："
+                "語言模型拒絕此要求，原因通常是模型尚未安裝。請在執行 Ollama 的電腦上執行："
                 "ollama pull {0}".format(ARKIV_CHAT_MODEL)
             ),
             "scene_ids": [],
@@ -472,7 +472,7 @@ def dispatch(
         # user turn was already persisted (M1/H4).
         logging.getLogger(__name__).warning("chat handler %s failed: %s", intent, exc)
         return {
-            "assistant_text": "處理時發生內部錯誤，請換個說法再試一次。",
+            "assistant_text": "處理時發生內部錯誤，請調整提問方式後再試。",
             "scene_ids": [],
             "tokens_used": intent_result.get("tokens_used", 0),
             "stage": "error",

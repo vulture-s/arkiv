@@ -66,7 +66,7 @@
     <input
       class="ak-input searchinput"
       placeholder={$t('搜尋畫面、對白或標籤…')}
-      title={$t('也可以限定範圍：camera:a7s3、tag:騎車、who:小明、lang:zh')}
+      title={$t('可加上條件限定範圍，例如 camera:ILCE-7SM3、tag:騎車、who:小明、lang:zh')}
       bind:this={searchEl}
       bind:value={query}
       on:keydown={(e) => e.key === 'Enter' && runSearch()}
@@ -80,14 +80,14 @@
          全部專案 is the cross-project ranked search. Replaces the lone
          "All projects" toggle, whose off state didn't say what it was instead. -->
     <div class="scope" role="group" aria-label={$t('搜尋範圍')}>
-      <button class="allproj" class:on={!crossProject} aria-pressed={!crossProject} on:click={() => (crossProject = false)}>{$t('此庫')}</button>
-      <button class="allproj" class:on={crossProject} aria-pressed={crossProject} on:click={() => (crossProject = true)}>{$t('全部專案')}</button>
+      <button class="allproj" class:on={!crossProject} aria-pressed={!crossProject} on:click={() => (crossProject = false)}>{$t('目前專案')}</button>
+      <button class="allproj" class:on={crossProject} aria-pressed={crossProject} on:click={() => (crossProject = true)}>{$t('所有專案')}</button>
     </div>
   </div>
 
   <div class="actions">
     <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>{$t('＋ 匯入')}</button>
-    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 問你的素材庫')}>{$t('對話')}</button>
+    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 向素材庫提問')}>{$t('對話')}</button>
     <button class="ak-btn" on:click={() => push('/offload')} title={$t('收卡 · 記憶卡 → 備份')}>{$t('收卡')}</button>
     <div class="vrule"></div>
     {#if panels}

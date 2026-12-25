@@ -118,7 +118,7 @@ curl -X POST http://localhost:8501/api/chat -H "Authorization: Bearer $ARKIV_TOK
 | `match_words` | 查詢的字裡，出現在那一句的。沒有這一欄，代表只是意思相近，不能當成真的拍到或講到 |
 
 **完整路徑預設不附。** `path` 是素材在素材庫裡的相對路徑，搜尋和閱讀這樣就夠了。要讓助理把找到的片
-交給 DaVinci Resolve 這類剪輯軟體，它得知道檔案在哪裡：打開「設定 → 進階 → AI 助理（MCP）→ 結果附上完整路徑」，
+交給 DaVinci Resolve 這類剪輯軟體，它得知道檔案在哪裡：開啟「設定 → 進階 → AI 助理（MCP）→ 在結果中附上完整路徑」，
 搜尋結果、素材資料和清單就會多一個 `full_path`。資料夾名稱會跟著送到你用的 AI 服務。每個素材庫分開設定；下面的區網連線一律不附完整路徑。
 
 ## MCP over the LAN（區網連線）

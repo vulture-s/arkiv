@@ -96,12 +96,12 @@ def test_pull_runs_missing_models_and_reports_each(fastapi_client, monkeypatch, 
     assert pulled == ["m-vision"]
     assert [i["status"] for i in prog["items"]] == ["done", "error"]
     assert prog["items"][1]["message"].startswith("RuntimeError: registry down")
-    assert prog["message"] == "有 1 個模型下載失敗"
+    assert prog["message"] == "1 個模型下載失敗"
     assert state.model_pull.acquire(), "the slot must be released when the job ends"
 
 
 def test_friendly_errors():
     from routers.setup import _friendly
 
-    assert _friendly(RuntimeError("pull model manifest: file does not exist")).startswith("找不到這個模型")
-    assert _friendly(ConnectionError("Connection refused")).startswith("連不到下載伺服器")
+    assert _friendly(RuntimeError("pull model manifest: file does not exist")).startswith("找不到此模型")
+    assert _friendly(ConnectionError("Connection refused")).startswith("無法連線至下載伺服器")

@@ -95,12 +95,12 @@ def sample_seed(
     if _already_seeded(names):
         return {"queued": 0, "message": "sample already loaded"}
     if not _sample_guard.acquire():
-        raise HTTPException(409, "範例片已經在載入了")
+        raise HTTPException(409, "範例影片正在載入中")
     # The seed spawns whisper — it must hold the H3 ingest slot. If a real ingest
     # holds it, refuse (free our own guard first so a later retry isn't rejected).
     if not _acquire_ingest_slot():
         _sample_guard.release()
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
     _sample_guard.reset_progress(
         running=True, ok=False, returncode=None, message="loading…", clips=len(names),
     )
@@ -140,7 +140,7 @@ def sample_prebuilt_load(
     # can't interleave writes with the freshness-check → seed (same discipline as
     # /api/sample/seed).
     if not _acquire_ingest_slot():
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請於完成後再試")
     try:
         res = sample_prebuilt.load_prebuilt()
     finally:
@@ -148,9 +148,9 @@ def sample_prebuilt_load(
     if not res.get("ok"):
         reason = res.get("reason")
         if reason == "project-not-fresh":
-            raise HTTPException(409, "專案已有內容，請改用重新索引的範例載入")
+            raise HTTPException(409, "專案已有內容，請改以重新索引的方式載入範例")
         if reason == "artifact-missing":
-            raise HTTPException(404, "找不到預建範例（尚未打包）")
+            raise HTTPException(404, "找不到預先建立的範例素材庫（此版本未包含）")
         raise HTTPException(404, str(reason))
     return res
 

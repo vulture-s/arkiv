@@ -234,7 +234,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
         dest_root = Path(body.dest).expanduser().resolve(strict=False)
         # refuse to bootstrap into an existing NON-empty project dir (avoid clobber)
         if (dest_root / ".arkiv" / "project.db").exists():
-            raise HTTPException(400, "目的地已是既有專案（含 .arkiv/project.db）；請改選現有專案或換新路徑")
+            raise HTTPException(400, "目的地已是既有專案（包含 .arkiv/project.db），請選擇既有專案或其他路徑")
         dest_root.mkdir(parents=True, exist_ok=True)
         dest_name = (body.dest_name or dest_root.name).strip() or dest_root.name
     else:
@@ -244,7 +244,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
                 proj = p
                 break
         if proj is None:
-            raise ApiError(400, "找不到目的專案：{dest}", dest=body.dest)
+            raise ApiError(400, "找不到目的地專案：{dest}", dest=body.dest)
         dest_root = Path(proj.path).expanduser().resolve(strict=False)
         dest_name = proj.name
 
@@ -308,7 +308,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
             if not _acquire_ingest_slot():
                 index_skipped_busy = True
                 yield _json.dumps({"type": "index", "status": "busy",
-                                   "error": "已有匯入任務進行中，已複製檔案但略過索引；請稍後再匯入一次"},
+                                   "error": "另一項匯入正在進行中，請稍後重新匯入"},
                                   ensure_ascii=False) + "\n"
             else:
                 # fable-audit round-5 #58: the slot is now held. The FIRST yield below

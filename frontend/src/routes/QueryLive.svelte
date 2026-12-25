@@ -99,14 +99,14 @@
 
   async function run() {
     const spec = buildSpec()
-    if (!spec.length) { state = 'idle'; results = []; total = 0; err = $t('至少填一個條件'); return }
+    if (!spec.length) { state = 'idle'; results = []; total = 0; err = $t('至少須填寫一個條件'); return }
     err = ''; degraded = ''; state = 'loading'
     const t0 = performance.now()
     try {
       const r = await api.structuredQuery({ match, conditions: spec, limit: 60 })
       elapsedMs = Math.round(performance.now() - t0)
       total = r.total ?? (r.items || []).length
-      if (r.search_degraded) degraded = $t('語意搜尋現在不能用，這次的結果不完整')
+      if (r.search_degraded) degraded = $t('目前無法使用語意搜尋，本次結果可能不完整')
       results = (r.items || []).map((it) => ({
         id: it.id,
         name: it.filename || `#${it.id}`,

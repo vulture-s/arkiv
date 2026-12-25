@@ -97,7 +97,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # --- Transcription ---
         "transcription.default_mode": {
             "group": "transcription",
-            "label": "預設的轉錄品質（0–4，0 最快，4 最準）",
+            "label": "預設的轉錄品質（0–4，數字越大，處理步驟越多）",
             "type": "int",
             "default": lambda: config.WHISPER_GUARD_DEFAULT_MODE,
             "min": 0,
@@ -105,26 +105,26 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "transcription.default_language": {
             "group": "transcription",
-            "label": "預設的轉錄語言（空白＝中文；不會自動偵測）",
+            "label": "預設的轉錄語言（留空即為中文，不自動偵測）",
             "type": "str",
             "default": lambda: "",
         },
         # --- Vision ---
         "vision.model": {
             "group": "vision",
-            "label": "畫面描述用的 Ollama 模型",
+            "label": "畫面描述使用的模型名稱",
             "type": "str",
             "default": lambda: config.OLLAMA_VISION_MODEL,
         },
         "vision.base_url": {
             "group": "vision",
-            "label": "畫面描述的伺服器網址，OpenAI 相容（空白＝用 Ollama）",
+            "label": "畫面描述使用的模型伺服器網址，OpenAI 相容（留空即使用 Ollama）",
             "type": "str",
             "default": lambda: config.VISION_BASE_URL,
         },
         "vision.num_ctx": {
             "group": "vision",
-            "label": "畫面描述的模型一次能讀的長度（num_ctx）",
+            "label": "畫面描述模型的上下文長度（num_ctx）",
             "type": "int",
             "default": lambda: config.OLLAMA_VISION_NUM_CTX,
             "min": 512,
@@ -133,13 +133,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # --- Export defaults ---
         "export.default_dir": {
             "group": "export",
-            "label": "預設匯出資料夾（只有用 API 匯出素材資料表、又沒有指定位置時會用到）",
+            "label": "預設匯出資料夾（僅在透過 API 匯出素材資料表且未指定位置時使用）",
             "type": "str",
             "default": lambda: "",
         },
         "export.subtitle_max_cjk": {
             "group": "export",
-            "label": "字幕行寬，每行最多幾個中文字",
+            "label": "字幕行寬（每行中文字數上限）",
             "type": "int",
             "default": lambda: config.SUBTITLE_MAX_CJK,
             "min": 8,
@@ -152,13 +152,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # label because that label IS the UI for editing it.
         "ingest.source_presets": {
             "group": "ingest",
-            "label": "匯入來源的捷徑，寫成「標籤|路徑」，用分號分隔，例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos",
+            "label": "匯入來源的捷徑，格式為「標籤|路徑」，以分號分隔，例如 CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos",
             "type": "str",
             "default": lambda: "",
         },
         "ingest.recursive": {
             "group": "ingest",
-            "label": "匯入時預設連子資料夾一起",
+            "label": "匯入時預設包含子資料夾",
             "type": "bool",
             "default": lambda: True,
         },
@@ -170,7 +170,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # refused here (422) and again when read, so the J1 bound survives.
         "ingest.extra_roots": {
             "group": "ingest",
-            "label": "額外允許匯入的資料夾，一行一個或用分號分隔，例：\\\\nas\\home\\Photos; D:\\Footage",
+            "label": "額外允許匯入的資料夾，每行一個或以分號分隔，例如 \\\\nas\\home\\Photos; D:\\Footage",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_extra_roots(v),
@@ -181,7 +181,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # are mounted (/Volumes/SDCARD*, /Volumes/*).
         "watch.roots": {
             "group": "ingest",
-            "label": "自動監看的資料夾和記憶卡，一行一個或用分號分隔，最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*",
+            "label": "自動監看的資料夾與記憶卡，每行一個或以分號分隔，最後一段可使用 *，例如 ~/Movies/inbox; /Volumes/SDCARD*",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_watch_roots(v),
@@ -191,7 +191,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # clip has no proxy instead of implying the next ingest will make one.
         "ingest.proxies": {
             "group": "ingest",
-            "label": "播放用 proxy：auto＝瀏覽器播不了的檔案自動轉；never＝不轉，只用能直接播原檔的播放器",
+            "label": "播放用 proxy：auto 為瀏覽器無法播放的檔案自動建立；never 為不建立，僅能使用可直接播放原始檔的環境",
             "type": "str",
             "choices": list(config.PROXIES_MODES),
             "default": lambda: config.PROXIES_MODE,
@@ -202,7 +202,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # names on this disk are nobody's business. So it is the user's call, and off.
         "mcp.full_paths": {
             "group": "mcp",
-            "label": "AI 助理（MCP）的結果附上完整路徑",
+            "label": "在 AI 助理（MCP）的結果中附上完整路徑",
             "type": "bool",
             "default": lambda: False,
         },

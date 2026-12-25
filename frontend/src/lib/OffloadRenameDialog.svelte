@@ -2,7 +2,7 @@
      Opens by itself when the run ends with needs_rename: one row per clip that
      was NOT copied because the backup drive already holds a different file with
      that name. Each row shows both sides and an editable new name (prefilled
-     with the server's suggestion). "改名並拷貝" copies just that clip; "跳過"
+     with the server's suggestion). "重新命名並複製" copies just that clip; "跳過"
      asks a second time, inline — no window.confirm/prompt (WKWebView / Tauri). -->
 <script>
   import { createEventDispatcher } from 'svelte'
@@ -28,10 +28,10 @@
   <div class="backdrop">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ofr-title" data-testid="offload-rename-dialog">
       <div class="head">
-        <div class="title" id="ofr-title">{$t('目的地已有同名檔 · {n} 支待處理', { n: pending })}</div>
+        <div class="title" id="ofr-title">{$t('目的地已有同名檔案 · {n} 個待處理', { n: pending })}</div>
         <div class="sub">
-          {$t('這些檔案')}<strong>{$t('沒有被拷貝')}</strong>{$t('：備份碟上已經有同名但內容不同的檔案，arkiv 不會覆蓋它。')}
-          {$t('請給新的檔名再拷貝。全部處理完、校驗通過之前，這張卡')}<strong>{$t('不可格式化')}</strong>{$t('。')}
+          {$t('下列檔案')}<strong>{$t('未複製')}</strong>{$t('：備份磁碟上已有同名但內容不同的檔案，arkiv 不會覆寫。')}
+          {$t('請輸入新檔名後再複製。所有檔案處理完畢並通過校驗之前，此記憶卡')}<strong>{$t('不可格式化')}</strong>{$t('。')}
         </div>
       </div>
 
@@ -41,23 +41,23 @@
           <div class="row" class:done={r.state === 'renamed'} class:skipped={r.state === 'skipped'}>
             <div class="what">
               <span class="clip">{base(r.rel)}</span>
-              <span class="dim">{$t('卡 {card} → {dst}', { card: r.card || '—', dst: base(r.dst) })}</span>
+              <span class="dim">{$t('記憶卡 {card} → {dst}', { card: r.card || '—', dst: base(r.dst) })}</span>
             </div>
             <div class="sides">
-              <div><span class="lbl">{$t('備份碟現有')}</span> {mb(r.existing?.size)} · {when(r.existing?.mtime)}{r.existing?.hash_prefix ? ` · ${r.existing.hash_prefix}` : ''}</div>
-              <div><span class="lbl">{$t('卡上這支')}</span> {mb(r.incoming?.size)} · {when(r.incoming?.mtime)}{r.incoming?.hash_prefix ? ` · ${r.incoming.hash_prefix}` : ''}</div>
+              <div><span class="lbl">{$t('備份磁碟上的檔案')}</span> {mb(r.existing?.size)} · {when(r.existing?.mtime)}{r.existing?.hash_prefix ? ` · ${r.existing.hash_prefix}` : ''}</div>
+              <div><span class="lbl">{$t('記憶卡上的檔案')}</span> {mb(r.incoming?.size)} · {when(r.incoming?.mtime)}{r.incoming?.hash_prefix ? ` · ${r.incoming.hash_prefix}` : ''}</div>
             </div>
 
             {#if r.state === 'renamed'}
-              <div class="ok">{$t('✓ 已拷貝為 {name} · 校驗通過', { name: base(r.dst_rel) })}</div>
+              <div class="ok">{$t('✓ 已複製為 {name} · 校驗通過', { name: base(r.dst_rel) })}</div>
             {:else if r.state === 'skipped'}
-              <div class="warn">{$t('✗ 已跳過 — 這支沒有備份')}</div>
+              <div class="warn">{$t('✗ 已略過，此檔案未備份至這個磁碟')}</div>
             {:else if r.confirmSkip}
               <div class="confirm">
-                <span class="warn">{$t('確定跳過？這支不會在備份碟上，卡片會標記為「未完整備份」。')}</span>
+                <span class="warn">{$t('要略過此檔案嗎？略過後，這個磁碟上不會有此檔案的備份，收卡結果會標示為「收卡不完整」。')}</span>
                 <button class="ak-btn" on:click={() => setRow(i, { confirmSkip: false })}>{$t('取消')}</button>
                 <button class="ak-btn danger" disabled={busyKey === keyOf(r)}
-                        on:click={() => dispatch('skip', { row: r })}>{$t('確定跳過（不備份）')}</button>
+                        on:click={() => dispatch('skip', { row: r })}>{$t('確定略過（不備份）')}</button>
               </div>
             {:else}
               <div class="edit">
@@ -65,10 +65,10 @@
                        spellcheck="false" disabled={busyKey === keyOf(r)} />
                 <button class="ak-btn primary" disabled={!!nameErr || busyKey === keyOf(r)}
                         on:click={() => dispatch('rename', { row: r })}>
-                  {busyKey === keyOf(r) ? $t('拷貝中…') : $t('改名並拷貝')}
+                  {busyKey === keyOf(r) ? $t('複製中…') : $t('重新命名並複製')}
                 </button>
                 <button class="ak-btn" disabled={busyKey === keyOf(r)}
-                        on:click={() => setRow(i, { confirmSkip: true })}>{$t('跳過這支（不拷）')}</button>
+                        on:click={() => setRow(i, { confirmSkip: true })}>{$t('略過此檔案（不複製）')}</button>
               </div>
               {#if nameErr}<div class="err">{nameErr}</div>{/if}
               {#if r.error}<div class="err">{r.error}</div>{/if}
@@ -78,7 +78,7 @@
       </div>
 
       <div class="actions">
-        <span class="dim">{pending ? $t('關閉後可從頁面下方再打開') : $t('全部處理完了')}</span>
+        <span class="dim">{pending ? $t('關閉後可從頁面下方重新開啟') : $t('同名衝突均已處理')}</span>
         <button class="ak-btn" disabled={!!busyKey} on:click={() => dispatch('close')}>{pending ? $t('稍後處理') : $t('關閉')}</button>
       </div>
     </div>

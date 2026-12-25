@@ -19,7 +19,7 @@ test('request failure blocks saving and says why', () => {
 })
 
 test('backend load_error is shown; saving stays allowed (server keeps a .bak)', () => {
-  const s = vocabLoadState({ rules: [], load_error: 'corrections.json 無法讀取（JSONDecodeError: …）' }, null)
+  const s = vocabLoadState({ rules: [], load_error: '無法讀取 corrections.json（JSONDecodeError: …）' }, null)
   assert.equal(s.canSave, true)
   assert.match(s.msg, /無法讀取/)
   assert.match(s.msg, /\.bak/)

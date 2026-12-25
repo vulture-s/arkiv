@@ -20,7 +20,7 @@
   $: theme = $resolvedTheme
   // what the question was read as (chat.py KNOWN_INTENTS)
   $: intentLabel = {
-    compilation: $t('找片段'), refinement: $t('縮小範圍'), similarity: $t('找相似'),
+    compilation: $t('尋找片段'), refinement: $t('縮小範圍'), similarity: $t('尋找相似'),
     analytics: $t('統計'), general: $t('一般問題'),
   }
   let messages = [] // {role:'user'|'assistant', text, intent?, scenes?:[{id,name,thumb}]}
@@ -70,7 +70,7 @@
       messages = rebuilt
       scrollDown()
     } catch (e) {
-      err = e.status === 404 ? $t('找不到這個對話') : e.message
+      err = e.status === 404 ? $t('找不到此對話') : e.message
     }
   }
 
@@ -94,8 +94,8 @@
     } catch { topTags = [] }
   }
   $: suggestions = topTags.length
-    ? topTags.map((name) => $t('找有「{tag}」的鏡頭', { tag: name }))
-    : [$t('找室外的空景'), $t('有人在講話的片段'), $t('最近拍的素材有哪些')]
+    ? topTags.map((name) => $t('尋找有「{tag}」的鏡頭', { tag: name }))
+    : [$t('尋找室外的空景'), $t('有人說話的片段'), $t('最近匯入的素材有哪些')]
   const EXPORTS = ['edl', 'fcpxml', 'srt']
   // Authenticated download — a plain <a href> can't carry the Bearer token, so
   // exports would 401 on a tokened backend (Codex review P2 pattern).
@@ -110,7 +110,7 @@
         pushToast(downloadedMsg(r.filename, r.size))
       } catch (e) {
         console.error('export failed', e)
-        pushToast($t('{fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('{fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -189,7 +189,7 @@
       if (e.name === 'AbortError') {
         messages = [...messages, { role: 'assistant', text: $t('（已中斷）'), error: true }]
       } else {
-        err = e.status === 401 ? $t('從別台電腦用對話，需要有 chat_write 權限的 token；在這台電腦上不用') : e.message
+        err = e.status === 401 ? $t('從其他電腦使用對話功能，需要具備 chat_write 權限的 token；在此電腦上使用則不需要') : e.message
         messages = [...messages, { role: 'assistant', text: `⚠ ${err}`, error: true }]
       }
     } finally {
@@ -264,7 +264,7 @@
           </button>
         {/each}
         {#if convErr}
-          <button class="ak-btn" style="font-size:10.5px;margin:8px 2px;" on:click={loadConversations}>⚠ {$t('讀取紀錄失敗 · 重試')}</button>
+          <button class="ak-btn" style="font-size:10.5px;margin:8px 2px;" on:click={loadConversations}>⚠ {$t('紀錄讀取失敗 · 重試')}</button>
         {:else if conversations.length === 0}
           <Mono dim style="font-size:10.5px;padding:8px 2px;display:block;">{$t('尚無紀錄')}</Mono>
         {/if}
@@ -276,9 +276,9 @@
       {#if messages.length === 0}
         <div class="empty">
           <Eyebrow>{$t('對話')}</Eyebrow>
-          <div class="ak-display emptytitle">{$t('問你的素材庫。')}</div>
+          <div class="ak-display emptytitle">{$t('向素材庫提問')}</div>
           <Mono dim style="font-size:12px;line-height:1.6;max-width:440px;">
-            {$t('直接用一句話問，例如「找有人在講話的片段」→ 判斷意圖、語意搜尋、回答，並列出符合的片段。')}
+            {$t('以一句話提問，例如「找有人說話的片段」。arkiv 會判斷意圖、進行語意搜尋並回答；若有符合的素材，會一併列出。')}
           </Mono>
           <div class="suggest">
             {#each suggestions as s}
@@ -291,15 +291,15 @@
       {#each messages as m}
         <div class="msg {m.role}" class:error={m.error}>
           <Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">
-            {m.role === 'user' ? $t('你') : 'arkiv'}{#if m.intent}{' · '}{intentLabel[m.intent] || m.intent}{/if}
+            {m.role === 'user' ? $t('提問') : 'arkiv'}{#if m.intent}{' · '}{intentLabel[m.intent] || m.intent}{/if}
           </Mono>
           <div class="text">{m.text}</div>
           {#if m.scenes && m.scenes.length}
-            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可匯出 EDL／FCPXML／SRT 到 Resolve 剪', { n: m.scenes.length })}</Mono>
+            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可匯出 EDL、FCPXML、SRT 供 Resolve 使用', { n: m.scenes.length })}</Mono>
             <div class="scenes">
               {#each m.scenes as sc (sc.id)}
                 <div class="scene">
-                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（只列出這批素材）')}>
+                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（僅列出這批素材）')}>
                     <div class="scenethumb">
                       {#if sc.thumb}<img src={sc.thumb} alt={sc.name} loading="lazy" />{:else}<Thumb seed={sc.id} kind="video" {theme} />{/if}
                     </div>
@@ -320,14 +320,14 @@
       {/each}
 
       {#if busy}
-        <div class="msg assistant"><Mono style="font-size:11px;color:var(--ink);">● {$t('生成中…')}　<span class="escnote">{$t('Esc 中斷')}</span></Mono></div>
+        <div class="msg assistant"><Mono style="font-size:11px;color:var(--ink);">● {$t('建立中…')}　<span class="escnote">{$t('Esc 中斷')}</span></Mono></div>
       {/if}
     </div>
 
     <div class="composer">
       <input
         class="ak-input chatinput"
-        placeholder={$t('問你的素材庫…（Enter 送出）')}
+        placeholder={$t('輸入問題…（按 Enter 送出）')}
         bind:value={input}
         on:keydown={onKey}
         disabled={busy}

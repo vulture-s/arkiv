@@ -152,7 +152,7 @@ def test_chat_refinement_filters_prior_results(fastapi_client, tmp_db, sample_re
     data = response.json()
     assert data["intent"] == "refinement"
     assert data["scene_ids"] == ids[:2]
-    assert "從 3 個 refine 到 2 個" in data["assistant_text"]
+    assert "從 3 個場景篩選至 2 個" in data["assistant_text"]
 
 
 def test_chat_refinement_without_prior_results_falls_back_to_compilation(fastapi_client):

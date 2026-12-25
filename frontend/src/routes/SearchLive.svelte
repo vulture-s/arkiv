@@ -79,13 +79,13 @@
         await loadBins()
         targetBinId = binId
       }
-      if (!binId) { pushToast($t('先選一個精選集或輸入新名稱'), 'error'); return }
+      if (!binId) { pushToast($t('請選擇精選集，或輸入新名稱'), 'error'); return }
       const r = await api.addBinItems(binId, picks)
       const name = (binList.find((b) => b.id === binId) || {}).name || $t('精選集')
       pushToast($t('已加入「{name}」（共 {n} 支）', { name, n: r.item_count }))
       clearPicks()
       loadBins()
-    } catch (e) { pushToast($t('加入精選集失敗: {error}', { error: e.message }), 'error') }
+    } catch (e) { pushToast($t('加入精選集失敗：{error}', { error: e.message }), 'error') }
   }
 
   // Media-type facet — wired to /api/media?media_type= (real backend filter; audit
@@ -318,7 +318,7 @@
         <Mono dim style="font-size:26px;font-weight:400;">⌕</Mono>
         <input
           class="ak-input query"
-          placeholder={$t('用一句話描述你要的鏡頭… 試 生肉特寫 / 吧檯空景 / 切割')}
+          placeholder={$t('以一句話描述所需的鏡頭，例如：夜晚街景、人物特寫')}
           bind:value={query}
           on:keydown={(e) => e.key === 'Enter' && runSearch()}
         />
@@ -329,7 +329,7 @@
           <button
             class="facet" class:active={!crossProject && mediaType === f.key}
             disabled={crossProject}
-            title={crossProject ? $t('跨專案搜尋不支援媒體類型過濾') : ''}
+            title={crossProject ? $t('跨專案搜尋不支援依媒體類型篩選') : ''}
             on:click={() => setType(f.key)}
           >
             {f.label}{#if counts[f.key] != null}{' '}{counts[f.key]}{/if}
@@ -338,26 +338,26 @@
         <div class="fvrule"></div>
         <button
           class="facet" class:active={!crossProject}
-          title={$t('只搜尋目前開啟的專案')}
+          title={$t('僅搜尋目前開啟的專案')}
           on:click={() => setCrossProject(false)}
-        >{$t('此庫')}</button>
+        >{$t('目前專案')}</button>
         <button
           class="facet" class:active={crossProject}
-          title={$t('一次搜尋所有登記過的專案（在設定新增）')}
+          title={$t('同時搜尋所有已登記的專案（於「設定 → 專案」登記；免費版不適用）')}
           on:click={() => setCrossProject(true)}
-        >{$t('全部專案')}{#if projectCount}{' '}{projectCount}{/if}</button>
+        >{$t('所有專案')}{#if projectCount}{' '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">
             {$t('{n} 筆符合', { n: total })} · {$t('{n} 秒', { n: Math.max(0.1, elapsedMs / 1000).toFixed(1) })}
-            {#if crossProject}{$t('· {ok}/{n} 專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{/if}
+            {#if crossProject}{$t('· {ok}/{n} 個專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{/if}
           </Mono>
         {:else if state === 'loading'}
           <Mono dim style="font-size:10.5px;">{$t('搜尋中…')}</Mono>
         {:else if state === 'error'}
           <Mono style="font-size:10.5px;color:var(--ink);">⚠ {$t('錯誤：{error}', { error: err })}</Mono>
         {:else}
-          <Mono dim style="font-size:10.5px;">{$t('輸入查詢後按 Enter')}</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('輸入搜尋內容後按 Enter')}</Mono>
         {/if}
       </div>
     </div>
@@ -365,13 +365,13 @@
     <div class="results">
       {#if crossProject && state === 'ok' && projectsQueried === 0}
         <div class="emptyresult">
-          {$t('尚未登記任何專案 — 到')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('新增要一起搜尋的素材庫')}
+          {$t('尚未登記任何專案。請至')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('登記要一併搜尋的素材庫。')}
         </div>
       {/if}
 
       {#if crossProject && fedErrors.length}
         <div class="fedbanner">
-          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--ink);">⚠ {$t('{n} 專案查詢失敗', { n: fedErrors.length })}</Mono>
+          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--ink);">⚠ {$t('{n} 個專案查詢失敗', { n: fedErrors.length })}</Mono>
           {#each fedErrors as e}
             <Mono dim style="font-size:10px;">· {e.project_name || e.project_path || '?'}: {e.error}</Mono>
           {/each}
@@ -380,9 +380,9 @@
 
       {#if crossProject && picks.length}
         <div class="pickbar">
-          <Mono style="font-size:11px;font-weight:500;">{$t('已選 {n} 支 →', { n: picks.length })}</Mono>
+          <Mono style="font-size:11px;font-weight:500;">{$t('已選取 {n} 支 →', { n: picks.length })}</Mono>
           <select class="ak-input binsel" bind:value={targetBinId}>
-            <option value="">{$t('選精選集…')}</option>
+            <option value="">{$t('選擇精選集…')}</option>
             {#each binList as b}<option value={b.id}>{b.name}（{b.item_count}）</option>{/each}
           </select>
           <Mono dim style="font-size:10px;">{$t('或')}</Mono>
@@ -404,7 +404,7 @@
               <Mono dim style="font-size:10.5px;">{$t('{n} 支', { n: g.count })}</Mono>
               <div class="grow"></div>
               {#if !g.live}
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('結果在其他專案的資料庫 · 唯讀，無法在此開啟/播放')}>{$t('唯讀 · 跨庫')}</Mono>
+                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('素材位於各自的素材庫，此處僅供檢視，無法開啟或播放')}>{$t('唯讀 · 跨素材庫')}</Mono>
               {/if}
             </div>
 
@@ -424,7 +424,7 @@
                     {/if}
                     {#if !g.openable}
                       <!-- federated rows are read-only but pickable → 精選集 -->
-                      <label class="pickbox" title={$t('選取加入精選集')}>
+                      <label class="pickbox" title={$t('選取以加入精選集')}>
                         <input type="checkbox" checked={pickKeys.has(g.name + ':' + r.id)}
                                on:change={() => togglePick(g.name, r.id, r.name)} />
                       </label>
@@ -439,7 +439,7 @@
                         {#if !g.openable && r.lang}<span class="rtag">{r.lang}</span>{/if}
                       </div>
                     </div>
-                    {#if r.line}<div class="snippet" title={r.line}>{#if r.at != null}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.at)}</span>{/if}{#each markWords(r.line, r.words) as p}{#if p.hit}<span class="mark">{p.text}</span>{:else}{p.text}{/if}{/each}</div>{/if}
+                    {#if r.line}<div class="snippet" title={r.line}>{#if r.at != null}<span class="mtime" title={$t('開啟後跳至此時間點')}>▶ {fmtMatchTime(r.at)}</span>{/if}{#each markWords(r.line, r.words) as p}{#if p.hit}<span class="mark">{p.text}</span>{:else}{p.text}{/if}{/each}</div>{/if}
                   </div>
                   <!-- A clip that contains the words has no score: it is not "0.00 alike". -->
                   <div class="rscore">

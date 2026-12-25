@@ -30,7 +30,7 @@ export function needsIngestHint(stats, sample) {
 const healthLabels = () => ({
   ok: tr('正常'),
   path_not_found: tr('找不到資料夾'),
-  db_missing: tr('不是 arkiv 素材庫'),
+  db_missing: tr('並非 arkiv 素材庫'),
   chroma_missing: tr('索引不完整'),
   nas_unmounted: tr('NAS 未掛載'),
   timeout: tr('逾時'),
@@ -45,10 +45,10 @@ export function healthLabel(status) {
  *  fine but is not a library. Say so instead of a cheerful "已加入". */
 export function addedMessage(name, status) {
   if (status === 'db_missing') {
-    return tr('已登記 {name}，但這個資料夾裡沒有 arkiv 素材庫（找不到 .arkiv/）。它不會出現在搜尋裡；要把素材匯入 arkiv，請按右上角的「＋ 匯入」，這一筆可以移除。', { name })
+    return tr('已登記 {name}，但此資料夾中沒有 arkiv 素材庫（找不到 .arkiv/），因此不會出現在搜尋結果中。若要匯入素材，請回到素材庫頁面按「＋ 匯入」；此筆登記可以移除。', { name })
   }
-  if (status === 'path_not_found') return tr('已登記 {name}，但目前找不到這個資料夾。', { name })
-  if (status === 'nas_unmounted') return tr('已登記 {name}，但 NAS 目前沒有掛載，連上後才搜得到。', { name })
+  if (status === 'path_not_found') return tr('已登記 {name}，但目前找不到此資料夾。', { name })
+  if (status === 'nas_unmounted') return tr('已登記 {name}，但 NAS 目前未掛載，連線後才能搜尋。', { name })
   return tr('已登記 {name}', { name })
 }
 
@@ -58,12 +58,12 @@ export function addErrorMessage(err, name) {
   // Prefer the backend's own detail over ApiError's "arkiv API 400 on …：" wrapper.
   const d = err && err.body && typeof err.body === 'object' ? err.body.detail : null
   const msg = (d && typeof d === 'object' ? d.message : d) || (err && err.message) || ''
-  if (status === 409) return tr('已經有叫「{name}」的專案了，換個名稱。', { name })
+  if (status === 409) return tr('已有名稱為「{name}」的專案，請改用其他名稱。', { name })
   // Matching runs on the raw text (English registry phrases); what is SHOWN
   // goes through the dictionary (#634).
   const shown = d ? apiErrorText(err) : msg
-  if (status === 403) return shown || tr('目前的方案不能再加入專案。')
-  if (/project path not found/i.test(msg)) return tr('找不到這個資料夾。請確認路徑正確、NAS 已掛載。')
-  if (/already registered/i.test(msg)) return tr('這個資料夾已經登記過了。')
-  return tr('加入失敗：{msg}', { msg: shown || tr('未知錯誤') })
+  if (status === 403) return shown || tr('目前的方案無法再新增專案。')
+  if (/project path not found/i.test(msg)) return tr('找不到此資料夾。請確認路徑正確，且 NAS 已掛載。')
+  if (/already registered/i.test(msg)) return tr('此資料夾已登記。')
+  return tr('新增失敗：{msg}', { msg: shown || tr('不明錯誤') })
 }

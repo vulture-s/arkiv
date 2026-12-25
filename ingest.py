@@ -1081,7 +1081,7 @@ def _describe_frames_with_fallback(frame_paths):
             # Graceful: don't hammer Ollama with a 404 per failed frame for a
             # fallback model that isn't installed — leave them empty for a later
             # --vision-only retry (issue #48 tolerance still applies).
-            print(f" [Phase 1: {len(failed_indices)} failed, fallback '{fallback_model or 'none'}' 未安裝 → 跳過]", end="", flush=True)
+            print(f" [Phase 1: {len(failed_indices)} failed, fallback '{fallback_model or 'none'}' 未安裝，略過]", end="", flush=True)
         else:
             print(f" [Phase 1: {len(failed_indices)} failed, trying fallback {fallback_model}]", end="", flush=True)
             # Pass the fallback model explicitly so _call_vision actually runs it

@@ -161,7 +161,7 @@
     const s = Math.round(sec || 0)
     if (s < 60) return $t('{n} 秒', { n: s })
     const m = Math.round(s / 60)
-    return m < 60 ? $t('{m} 分', { m }) : $t('{h} 小時 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
+    return m < 60 ? $t('{m} 分鐘', { m }) : $t('{h} 小時 {m} 分鐘', { h: Math.floor(m / 60), m: m % 60 })
   }
   const fmtSize = (mb) => (
     mb == null ? '—'
@@ -247,7 +247,7 @@
     try { binList = (await api.getBins()).bins || [] } catch (e) { /* none yet */ }
   }
   async function addPicksToBin() {
-    if (!projectRegName) { pushToast($t('本專案未登記，無法加入精選集 — 先到設定登記'), 'error'); return }
+    if (!projectRegName) { pushToast($t('目前的素材庫尚未登記，無法加入精選集。請先至「設定 → 專案」登記'), 'error'); return }
     const byId = new Map((items || []).map((m) => [m.id, m]))
     const refs = picked.map((id) => ({
       project_name: projectRegName,
@@ -262,12 +262,12 @@
         const b = await api.createBin(newBinName.trim())
         binId = b.id; newBinName = ''; await loadBins(); targetBinId = binId
       }
-      if (!binId) { pushToast($t('先選一個精選集或輸入新名稱'), 'error'); return }
+      if (!binId) { pushToast($t('請選擇精選集，或輸入新名稱'), 'error'); return }
       const r = await api.addBinItems(binId, refs)
       const name = (binList.find((b) => b.id === binId) || {}).name || $t('精選集')
       pushToast($t('已加入「{name}」（共 {n} 支）', { name, n: r.item_count }))
       clearPicks(); loadBins()
-    } catch (e) { pushToast($t('加入精選集失敗: {error}', { error: e.message }), 'error') }
+    } catch (e) { pushToast($t('加入精選集失敗：{error}', { error: e.message }), 'error') }
   }
   const EXPORT_FMTS = ['edl', 'fcpxml', 'srt']
   // One export in flight at a time; exportBusy = the running key (e.g.
@@ -280,9 +280,9 @@
     return exportGuard.run(`timeline:${fmt}`, async () => {
       try {
         const r = await api.downloadFile(api.exportTimelinePath(picked, fmt), `arkiv-timeline.${fmt}`)
-        pushToast(downloadedMsg(r.filename, r.size, $t('時間軸 {n} 支', { n })))
+        pushToast(downloadedMsg(r.filename, r.size, $t('時間軸 · {n} 支素材', { n })))
       } catch (e) {
-        pushToast($t('時間軸 {fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('時間軸 {fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -292,9 +292,9 @@
     return exportGuard.run(ids ? 'csv:picked' : 'csv:all', async () => {
       try {
         const r = await api.downloadFile(api.metadataCsvPath(ids), 'arkiv_davinci_metadata.csv')
-        pushToast(downloadedMsg(r.filename, r.size, ids ? $t('中繼資料 {n} 支', { n: ids.length }) : $t('中繼資料 · 全庫')))
+        pushToast(downloadedMsg(r.filename, r.size, ids ? $t('中繼資料 · {n} 支素材', { n: ids.length }) : $t('中繼資料 · 整個素材庫')))
       } catch (e) {
-        pushToast($t('CSV 匯出失敗: {error}', { error: e.message }), 'error')
+        pushToast($t('CSV 匯出失敗：{error}', { error: e.message }), 'error')
       }
     })
   }
@@ -340,7 +340,7 @@
       clearPicks()
       confirmDel = null
     } catch (e) {
-      pushToast($t('刪除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('刪除失敗：{error}', { error: e.message }), 'error')
       confirmDel = null
     } finally {
       delBusy = false
@@ -365,7 +365,7 @@
         const r = await api.downloadFile(path, file)
         pushToast(downloadedMsg(r.filename, r.size))
       } catch (e) {
-        pushToast($t('{fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('{fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -376,7 +376,7 @@
         const r = await api.getChapters(id, format)
         const d = api.downloadText(r.chapters || '', `${_stem(id, name)}.chapters.txt`)
         pushToast(downloadedMsg(d.filename, d.size, $t('章節')))
-      } catch (e) { pushToast($t('章節匯出失敗: {error}', { error: e.message }), 'error') }
+      } catch (e) { pushToast($t('章節匯出失敗：{error}', { error: e.message }), 'error') }
     })
   }
   function exportRemotion(id, name, trim = null) {
@@ -385,11 +385,11 @@
         const r = await api.getRemotionProps(id, undefined, trim)
         const d = api.downloadText(JSON.stringify(r, null, 2), `${_stem(id, name)}.remotion.json`, 'application/json')
         pushToast(downloadedMsg(d.filename, d.size, 'Remotion props'))
-      } catch (e) { pushToast($t('Remotion 匯出失敗: {error}', { error: e.message }), 'error') }
+      } catch (e) { pushToast($t('Remotion 匯出失敗：{error}', { error: e.message }), 'error') }
     })
   }
   async function revealFile(path, mediaId = null) {
-    try { await api.openFile(path, true, undefined, mediaId) } catch (e) { pushToast($t('在 Finder 顯示失敗: {error}', { error: e.message }), 'error') }
+    try { await api.openFile(path, true, undefined, mediaId) } catch (e) { pushToast($t('無法顯示檔案位置：{error}', { error: e.message }), 'error') }
   }
 
   // Poll /api/health, distinguishing deps-missing (503, immediate) from a still-
@@ -418,7 +418,7 @@
       if (r.queued === 0) { await load(); return } // already loaded
       await pollSeed()
     } catch (e) {
-      pushToast(e.status === 409 ? $t('有匯入任務進行中，稍後再試') : $t('載入失敗: {error}', { error: e.message }), 'error')
+      pushToast(e.status === 409 ? $t('匯入正在進行中，請於完成後再試') : $t('載入失敗：{error}', { error: e.message }), 'error')
     } finally { seeding = false }
   }
 
@@ -430,7 +430,7 @@
       pushToast($t('已移除範例素材'))
       await load()
     } catch (e) {
-      pushToast($t('移除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除失敗：{error}', { error: e.message }), 'error')
     } finally { removingSample = false }
   }
 
@@ -441,8 +441,8 @@
       let s = null
       try { s = await api.getSeedStatus() } catch { /* transient */ }
       if (s && !s.running) {
-        if (s.ok) { pushToast($t('範例素材庫好了，試著搜尋「llama」')); await load() }
-        else { pushToast($t('載入失敗，請看 設定 → 系統 · 關於'), 'error') }
+        if (s.ok) { pushToast($t('範例素材庫已載入，可嘗試搜尋「llama」')); await load() }
+        else { pushToast($t('載入失敗，請至「設定 → 系統 · 關於」查看'), 'error') }
         return
       }
       if (Date.now() - t0 > 20 * 60 * 1000) { pushToast($t('範例素材載入逾時'), 'error'); return }
@@ -456,7 +456,7 @@
   function applyShotYearFacets(f) {
     if (f && f._error) {
       liveShotYears = null
-      pushToast($t('拍攝年份讀取失敗: {error}', { error: f._error }), 'error')
+      pushToast($t('拍攝年份讀取失敗：{error}', { error: f._error }), 'error')
       return
     }
     liveShotYears = shotYearRows(f)
@@ -543,7 +543,7 @@
         total = r.total ?? total
       })
     } catch (e) {
-      if (viewGen.isCurrent(gen)) pushToast($t('載入更多失敗: {error}', { error: e.message }), 'error')
+      if (viewGen.isCurrent(gen)) pushToast($t('載入更多失敗：{error}', { error: e.message }), 'error')
     } finally {
       // Outside the guard on purpose: the spinner belongs to this component, not to
       // the view, and leaving it stuck true would disable the button for good.
@@ -695,11 +695,11 @@
       if (msg) return pushToast(msg, 'error')
     } catch { /* the shell checks again before it stops anything */ }
     switching = true
-    pushToast($t('切換到「{name}」…（後端重新啟動，約 10–30 秒）', { name: p.name }))
+    pushToast($t('正在切換至「{name}」…（arkiv 服務重新啟動中，最長約 45 秒）', { name: p.name }))
     try {
       await switchLibrary(p.path)
     } catch (e) {
-      pushToast($t('沒有切換：{error}', { error: e?.message || e }), 'error')
+      pushToast($t('未切換素材庫：{error}', { error: e?.message || e }), 'error')
     } finally {
       switching = false
     }
@@ -750,7 +750,7 @@
       pushToast($t('已移除 {name}', { name }))
       await refreshRegistry()
     } catch (e) {
-      pushToast($t('移除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除失敗：{error}', { error: e.message }), 'error')
     } finally {
       removeLibBusy = false
       removeLib = null
@@ -1065,7 +1065,7 @@
     try {
       await api.activateTranscript(selected.id, lang)
       await Promise.all([fetchDetail(selected.id), fetchTranscripts(selected.id)])
-    } catch (e) { pushToast($t('切換主要語言失敗: {error}', { error: e.message }), 'error') }  // round-5 #43
+    } catch (e) { pushToast($t('切換主要語言失敗：{error}', { error: e.message }), 'error') }  // round-5 #43
   }
 
   // 選字 → 校正: teach the project dictionary one correction (POST
@@ -1078,7 +1078,7 @@
     try {
       res = await api.learnCorrection({ from, to }, apply)
     } catch (e) {
-      pushToast($t('校正失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('校正失敗：{error}', { error: e.message }), 'error')
       throw e
     }
     pushToast(describeLearn(res, apply), 'ok', 6000)
@@ -1155,7 +1155,7 @@
       const r = await api.addTag(id, n)
       if (detail && detail.id === id) detail = { ...detail, tags: r.tags }
     } catch (e) {
-      pushToast($t('加標籤失敗: {error}', { error: e.message }), 'error')  // round-5 #43
+      pushToast($t('新增標籤失敗：{error}', { error: e.message }), 'error')  // round-5 #43
     }
   }
   async function removeTag(name) {
@@ -1171,7 +1171,7 @@
       if (detail && detail.id === id) detail = { ...detail, tags: r.tags }
     } catch (e) {
       if (detail && detail.id === id && prev) detail = { ...detail, tags: prev }
-      pushToast($t('刪標籤失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
+      pushToast($t('刪除標籤失敗：{error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
     }
   }
 
@@ -1210,7 +1210,7 @@
       fetchIdentityNames()
       return true
     } catch (e) {
-      pushToast($t('標人物失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('標註人物失敗：{error}', { error: e.message }), 'error')
       return false
     }
   }
@@ -1223,7 +1223,7 @@
       pushToast($t('已移除人物標註'))
       fetchIdentityNames()
     } catch (e) {
-      pushToast($t('移除人物失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除人物標註失敗：{error}', { error: e.message }), 'error')
     }
   }
 
@@ -1234,7 +1234,7 @@
   // a percentage would be invented. Naming the stage is the honest version.
   // Thunks so the label follows the UI language at the moment it is shown.
   const TRANSCRIBE_STAGES = {
-    queued: () => $t('排隊中'), extracting: () => $t('抽音軌'), vad: () => $t('偵測語音'),
+    queued: () => $t('排隊中'), extracting: () => $t('擷取音軌'), vad: () => $t('偵測語音'),
     decoding: () => $t('辨識中'), polishing: () => $t('潤稿中'), diarizing: () => $t('分辨語者'),
   }
 
@@ -1314,18 +1314,18 @@
       if (detailId === id) await fetchDetail(id)
       return {
         ok: r.ok,
-        message: apiText(r) || $t('視覺補上 {patched}/{total} 幀，剩 {left}', { patched: r.patched, total: r.total_frames, left: r.still_empty }),
+        message: apiText(r) || $t('畫面描述已補上 {patched}/{total} 個影格，尚餘 {left} 個', { patched: r.patched, total: r.total_frames, left: r.still_empty }),
       }
     }
     if (action === 'reingest') {
       const r = await api.reingest(id)
       if (detailId === id) await fetchDetail(id)
-      return { ok: r.ok, message: r.ok ? $t('完整重建完成') : $t('重建失敗，原因寫在後端的執行記錄裡') }
+      return { ok: r.ok, message: r.ok ? $t('畫面與索引已重建') : $t('重建失敗，原因請見 arkiv 服務的執行記錄') }
     }
     if (action === 'proxy') {
       // background build — returns immediately, no detail change to refetch
       const r = await api.buildProxyOne(id)
-      return { ok: true, message: apiText(r) || $t('已排入 proxy 生成（背景）') }
+      return { ok: true, message: apiText(r) || $t('已排入背景工作：建立 proxy') }
     }
     if (action === 'editor-proxy') {
       // ProRes into <source dir>/Proxy/ for the NLE. The POST only queues, so wait
@@ -1346,13 +1346,13 @@
       }
       reProgress = ''
       const res = s && (s.results || []).find((x) => x.media_id === id)
-      if (!s || s.running || !res) return { ok: false, message: $t('仍在背景生成中，稍後再看 Proxy/ 資料夾') }
+      if (!s || s.running || !res) return { ok: false, message: $t('尚未收到完成訊號，可能仍在背景建立。請稍後查看原始檔旁的 Proxy/ 資料夾') }
       if (res.status === 'created') return { ok: true, message: $t('已寫入 {path}', { path: res.path }) }
-      if (res.status === 'exists') return { ok: true, message: $t('Proxy/ 已有同名檔，未覆蓋：{path}', { path: res.path }) }
-      if (res.status === 'skipped') return { ok: false, message: $t('不是影片，略過') }
-      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('原因寫在後端的執行記錄裡') }) }
+      if (res.status === 'exists') return { ok: true, message: $t('Proxy/ 資料夾中已有同名檔案，未覆寫：{path}', { path: res.path }) }
+      if (res.status === 'skipped') return { ok: false, message: $t('並非影片，已略過') }
+      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('原因請見 arkiv 服務的執行記錄') }) }
     }
-    return { ok: false, message: $t('未知動作: {action}', { action }) }
+    return { ok: false, message: $t('無法辨識的動作：{action}', { action }) }
   }
 
   // C — rating write. UI value → backend value (db.set_rating: good/ng/review/None).
@@ -1373,7 +1373,7 @@
     } catch (e) {
       // revert on failure
       items = items.map((m) => (m.id === id ? { ...m, rating: prev } : m))
-      pushToast($t('評分寫入失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
+      pushToast($t('評分寫入失敗：{error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
     }
   }
 
@@ -1392,9 +1392,9 @@
       if (failed.length) {
         const bad = new Set(failed.map((f) => f.id))
         items = items.map((m) => (bad.has(m.id) && prev.has(m.id) ? { ...m, rating: prev.get(m.id) } : m))
-        pushToast($t('評分寫入失敗 {failed}/{n} 支: {error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
+        pushToast($t('{failed}/{n} 支素材的評分寫入失敗：{error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
       } else {
-        pushToast($t('已將 {n} 支設為 {label}', { n: ids.length, label: RATE_LABELS[uiRating] }))
+        pushToast($t('已將 {n} 支素材設為「{label}」', { n: ids.length, label: RATE_LABELS[uiRating] }))
       }
       if (items.length < total) refreshDays()
     } finally {
@@ -1411,7 +1411,7 @@
     try {
       await api.setInOut(id, inS ?? null, outS ?? null)
     } catch (e) {
-      pushToast($t('IN/OUT 寫入失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('IN/OUT 寫入失敗：{error}', { error: e.message }), 'error')
     }
   }
 </script>
@@ -1446,13 +1446,13 @@
             <a
               class="ak-btn tbtn"
               href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
-              title={$t('排名檢視（分數＋摘要）')}
+              title={$t('排名檢視（顯示分數與摘要）')}
             >{$t('排名 →')}</a>
             <!-- List view sorts from its column headers; the grid has none, and the
                  short list hides some of them, so both keep the menu. -->
             {#if view !== 'list' || shortList}
               <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
-                      title={$t('排序（搜尋結果依相關度；沒有拍攝日期的排最後）')} aria-label={$t('排序')}>
+                      title={$t('排序方式（搜尋結果依相關度排序；無拍攝日期的素材排在最後）')} aria-label={$t('排序')}>
                 {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
               </select>
             {/if}
@@ -1461,9 +1461,9 @@
               on:click={() => exportMetadataCsv(null)}
               disabled={!!exportBusy}
               aria-busy={exportBusy === 'csv:all'}
-              title={$t('匯出整個素材庫的素材資料表（CSV，給 DaVinci Resolve 用）')}
+              title={$t('匯出整個素材庫的中繼資料（CSV，供 DaVinci Resolve 匯入）')}
             >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
-            <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、可還原）')}>{$t('回收桶')}</button>
+            <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、仍可還原的原始檔）')}>{$t('回收桶')}</button>
           </div>
         </div>
         <div class="tr-sub">
@@ -1479,13 +1479,13 @@
         <div class="exportbar" class:short={shortBar}>
           <div class="bargroups">
             <div class="bargroup">
-              <Mono style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">{$t('已選 {n} 支', { n: picked.length })}</Mono>
+              <Mono style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">{$t('已選取 {n} 支', { n: picked.length })}</Mono>
             </div>
             <div class="bargroup" role="group" aria-label={$t('評分')}>
               <span class="barlabel">{$t('評分')}</span>
               {#each ['good', 'rev', 'ng', 'none'] as r}
                 <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
-                        title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: RATE_LABELS[r] })}
+                        title={r === 'none' ? $t('清除所選素材的評分') : $t('將所選素材設為「{label}」', { label: RATE_LABELS[r] })}
                 >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
               {/each}
             </div>
@@ -1496,25 +1496,25 @@
                         disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
                 >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
               {/each}
-              <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的資料表（CSV，給 DaVinci Resolve 用）')}
+              <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的中繼資料（CSV，供 DaVinci Resolve 匯入）')}
                       disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
               >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
             </div>
             <div class="bargroup" role="group" aria-label={$t('精選集')}>
               <span class="barlabel">{$t('精選集')}</span>
               <select class="ak-input binsel" bind:value={targetBinId} disabled={!projectRegName}
-                      title={projectRegName ? '' : $t('本專案未登記，無法加入精選集')}>
-                <option value="">{$t('選精選集…')}</option>
+                      title={projectRegName ? '' : $t('目前的素材庫尚未登記，無法加入精選集')}>
+                <option value="">{$t('選擇精選集…')}</option>
                 {#each binList as b}<option value={b.id}>{b.name} · {b.item_count}</option>{/each}
               </select>
-              <input class="ak-input binnew" placeholder={$t('新精選集…')} bind:value={newBinName} disabled={!projectRegName}
+              <input class="ak-input binnew" placeholder={$t('新增精選集…')} bind:value={newBinName} disabled={!projectRegName}
                      on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
               <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
-                      title={projectRegName ? $t('加入跨庫精選集') : $t('這個素材庫還沒登記，先到 設定 → 專案 登記')}>{$t('加入精選集')}</button>
+                      title={projectRegName ? $t('加入跨素材庫的精選集') : $t('此素材庫尚未登記，請先至「設定 → 專案」登記')}>{$t('加入精選集')}</button>
               <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
             </div>
             <div class="bargroup">
-              <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選（移至回收桶，可還原）')}>{$t('刪除')}</button>
+              <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選素材（素材庫資料夾內的原始檔會移至回收桶）')}>{$t('刪除')}</button>
               <button class="ak-btn expbtn clear" on:click={clearPicks}>{$t('清除')}</button>
             </div>
           </div>
@@ -1524,9 +1524,9 @@
       <div class="gridwrap">
         {#if sampleInfo?.loaded && stats?.total}
           <div class="samplebar" bind:offsetHeight={samplebarH}>
-            <Mono dim>{$t('範例素材 · {n} 支 CC-BY 示範片 — 換成你自己的素材時可移除', { n: sampleInfo.media_ids?.length || 4 })}</Mono>
+            <Mono dim>{$t('範例素材 · {n} 支 CC BY 授權的示範影片，匯入實際素材後可移除', { n: sampleInfo.media_ids?.length || 4 })}</Mono>
             <button class="ak-btn sm" on:click={removeSampleAction} disabled={removingSample}>
-              {removingSample ? $t('移除中…') : $t('移除範例')}
+              {removingSample ? $t('移除中…') : $t('移除範例素材')}
             </button>
           </div>
         {/if}
@@ -1534,14 +1534,14 @@
           <div class="msg"><Mono dim>{$t('載入中…')}</Mono></div>
         {:else if readyState === 'unreachable'}
           <div class="msg readypanel">
-            <Eyebrow>◇ {$t('後端沒有回應')}</Eyebrow>
-            <Mono dim>{$t('伺服器可能還在啟動，或還沒開。')}</Mono>
+            <Eyebrow>◇ {$t('arkiv 服務沒有回應')}</Eyebrow>
+            <Mono dim>{$t('arkiv 服務可能正在啟動，或尚未執行。')}</Mono>
             <div class="readyactions"><button class="ak-btn" on:click={load}>{$t('重試')}</button></div>
           </div>
         {:else if readyState === 'notready' && !stats?.total}
           <div class="msg readypanel">
-            <Eyebrow>◇ {$t('設定還沒完成')}</Eyebrow>
-            <Mono dim>{$t('arkiv 需要這些才能索引 / 搜尋：')}</Mono>
+            <Eyebrow>◇ {$t('設定尚未完成')}</Eyebrow>
+            <Mono dim>{$t('索引與搜尋功能需要下列項目：')}</Mono>
             <ul class="checklist">
               {#each Object.entries(health?.checks || {}) as [name, c]}
                 {#if !c.ok}
@@ -1558,28 +1558,28 @@
           <div class="msg"><Mono>{$t('錯誤：{error}', { error: err })}</Mono></div>
         {:else if readyState === 'ready' && stats?.total === 0}
           <div class="msg readypanel">
-            <Eyebrow>{$t('素材庫是空的')}</Eyebrow>
-            <Mono dim>{$t('打一句中文或英文，五年素材唰跳出 — 先載個範例庫試搜。')}</Mono>
+            <Eyebrow>{$t('素材庫中尚無素材')}</Eyebrow>
+            <Mono dim>{$t('輸入一句中文或英文，即可搜尋整個素材庫。可先載入範例素材庫試用。')}</Mono>
             <div class="readyactions">
               <button class="ak-btn" on:click={onSeed} disabled={seeding}>{seeding ? $t('載入中…') : $t('載入範例素材庫')}</button>
-              <a class="ak-btn" href="#/ingest-setup">{$t('或匯入你的素材')}</a>
+              <a class="ak-btn" href="#/ingest-setup">{$t('或匯入素材')}</a>
             </div>
           </div>
         {:else if visible.length === 0}
-          <div class="msg"><Eyebrow>{$t('沒有素材')}</Eyebrow><Mono dim>{$t('清搜尋或篩選。')}</Mono></div>
+          <div class="msg"><Eyebrow>{$t('沒有符合的素材')}</Eyebrow><Mono dim>{$t('請清除搜尋文字或篩選條件。')}</Mono></div>
         {:else if view === 'list'}
           <table class="medialist" class:picking={picked.length > 0}>
             <thead>
               <tr>
                 <th class="c-thumb"></th>
-                <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
+                <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次改為反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
                 <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
                 {#if !shortList}<th>{$t('解析度')}</th>{/if}
-                <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依時長排序（再按一次反向）')}>{$t('時長')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依時長排序（再按一次改為反向）')}>{$t('時長')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
                 {#if !shortList}
-                <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依容量排序（再按一次反向）')}>{$t('容量')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('shot', poolSort)} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次反向；沒有拍攝日期的排最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('date', poolSort)} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依容量排序（再按一次改為反向）')}>{$t('容量')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('shot', poolSort)} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次改為反向；無拍攝日期的素材排在最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('date', poolSort)} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次改為反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', poolSort)}</span></button></th>
                 {/if}
               </tr>
             </thead>
@@ -1653,7 +1653,7 @@
           <div class="loadmore">
             <Mono dim>{$t('顯示 {shown} / {total} 支', { shown: items.length, total })}</Mono>
             <button class="ak-btn" on:click={loadMore} disabled={loadingMore}>
-              {loadingMore ? $t('載入中…') : $t('載入更多 (+{n})', { n: Math.min(PAGE, total - items.length) })}
+              {loadingMore ? $t('載入中…') : $t('載入更多（+{n}）', { n: Math.min(PAGE, total - items.length) })}
             </button>
           </div>
         {/if}
@@ -1716,11 +1716,11 @@
     open={!!confirmDel}
     title={confirmDel ? (confirmDel.kind === 'bulk' ? $t('刪除所選素材') : $t('刪除素材')) : $t('確認')}
     message={confirmDel
-      ? $t('確定要將「{label}」移至回收桶嗎？', { label: confirmDel.label }) + '\n' +
-        $t('原始檔會保留 30 天，可從回收桶還原；') + '\n' +
-        $t('但標籤、評分／備註、IN/OUT、手改逐字稿不會隨還原回來。')
+      ? $t('要刪除「{label}」嗎？', { label: confirmDel.label }) + '\n' +
+        $t('原始檔若位於素材庫資料夾內，會移至回收桶，之後可還原；若位於其他位置，則保留在原處。') + '\n' +
+        $t('標籤、評分、備註、人物標註、IN/OUT、逐字稿與精選集中的項目會一併刪除，且無法還原。')
       : ''}
-    confirmLabel={$t('移至回收桶')}
+    confirmLabel={$t('刪除')}
     danger={true}
     busy={delBusy}
     on:confirm={confirmDelete}
@@ -1729,8 +1729,8 @@
 
   <ConfirmDialog
     open={!!removeLib}
-    title={removeLib ? $t('從清單移除「{name}」？', { name: removeLib.name }) : null}
-    message={$t('只是從素材庫清單拿掉，資料夾與裡面的檔案都不會動，之後可以再加回來。移除後，精選集裡來自這個庫的項目會顯示「未登記」，直到再加回來。')}
+    title={removeLib ? $t('要從清單移除「{name}」嗎？', { name: removeLib.name }) : null}
+    message={$t('僅從素材庫清單移除，資料夾與其中的檔案均不受影響，之後可重新加入。移除後，精選集中來自此素材庫的項目會顯示「未登記」；以相同名稱重新加入後即恢復。')}
     confirmLabel={$t('移除')}
     busy={removeLibBusy}
     on:confirm={confirmRemoveLibrary}

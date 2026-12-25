@@ -13,7 +13,7 @@ export function vocabLoadState(res, err) {
     return {
       rules: [],
       canSave: false,
-      msg: tr('字典讀取失敗，為避免覆蓋既有規則，暫停儲存 — 重新整理後再試（{err}）', { err: err.message || err }),
+      msg: tr('字典讀取失敗，為避免覆寫既有規則，已暫停儲存。請重新整理後再試（{err}）', { err: err.message || err }),
     }
   }
   const rules = (res && res.rules) || []
@@ -21,7 +21,7 @@ export function vocabLoadState(res, err) {
     return {
       rules,
       canSave: true,
-      msg: tr('⚠ {err} — 畫面上不是原本的規則；儲存會改寫字典，舊檔會留成 corrections.json.bak，無法解析的原檔另存 corrections.json.corrupt-<時間>（之後再存也不會被蓋掉）', { err: res.load_error }),
+      msg: tr('⚠ {err}。目前畫面顯示的並非原有規則；儲存將改寫字典，舊檔保留為 corrections.json.bak，無法解析的原始檔另存為 corrections.json.corrupt-<時間>，後續儲存不會覆寫該檔', { err: res.load_error }),
     }
   }
   return { rules, canSave: true, msg: '' }

@@ -19,13 +19,13 @@ const run = (events) => {
 test('busy index pass is NOT reported as 索引完成, and the run is an error', () => {
   const { lines, outcome } = run([
     { type: 'copy', file: 'a.mov', done: 1, total: 1 },
-    { type: 'index', status: 'busy', error: '已有匯入任務進行中，已複製檔案但略過索引；請稍後再匯入一次' },
+    { type: 'index', status: 'busy', error: '另一項匯入正在進行中，請稍後重新匯入' },
     { type: 'done', summary: { copied: 1, skipped: [], dest: 'P2', mode: 'copy', index_skipped_busy: true } },
   ])
   assert.ok(!lines.some((l) => l && /索引完成/.test(l)), lines.join('\n'))
-  assert.ok(lines.some((l) => l && /略過索引/.test(l)))
+  assert.ok(lines.some((l) => l && /未建立索引：另一項匯入/.test(l)))
   assert.equal(outcome.kind, 'error')
-  assert.match(outcome.msg, /未索引|略過索引/)
+  assert.match(outcome.msg, /未建立索引/)
 })
 
 test('ingest exit code != 0 makes the run an error', () => {
@@ -45,7 +45,7 @@ test('registration refusal makes the run an error', () => {
     { type: 'done', summary: { copied: 1, skipped: [], dest: 'P2', mode: 'copy', index_skipped_busy: false } },
   ])
   assert.equal(outcome.kind, 'error')
-  assert.match(outcome.msg, /註冊/)
+  assert.match(outcome.msg, /登記失敗/)
 })
 
 test('stream that ends without done is an error, not silence', () => {

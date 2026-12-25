@@ -39,7 +39,7 @@ test('unknown stats never shows the hint (no guessing)', () => {
 
 test('health codes read as words, unknown codes pass through', () => {
   assert.equal(healthLabel('ok'), '正常')
-  assert.equal(healthLabel('db_missing'), '不是 arkiv 素材庫')
+  assert.equal(healthLabel('db_missing'), '並非 arkiv 素材庫')
   assert.equal(healthLabel(undefined), '—')
   assert.equal(healthLabel('weird_new_code'), 'weird_new_code')
 })
@@ -53,9 +53,9 @@ test('registering a plain folder says it is not a library and points at the impo
 
 test('add errors: backend detail, not the ApiError wrapper', () => {
   const notFound = new ApiError(400, '/api/projects', { detail: 'project path not found: Z:\\x' })
-  assert.match(addErrorMessage(notFound, 'x'), /找不到這個資料夾/)
+  assert.match(addErrorMessage(notFound, 'x'), /找不到此資料夾/)
   const dup = new ApiError(400, '/api/projects', { detail: 'project path already registered: /a' })
-  assert.equal(addErrorMessage(dup, 'x'), '這個資料夾已經登記過了。')
+  assert.equal(addErrorMessage(dup, 'x'), '此資料夾已登記。')
   const clash = new ApiError(409, '/api/projects', { detail: 'project name already exists: x' })
   assert.match(addErrorMessage(clash, 'x'), /「x」/)
   const cap = new ApiError(403, '/api/projects', {
@@ -63,6 +63,6 @@ test('add errors: backend detail, not the ApiError wrapper', () => {
   })
   assert.equal(addErrorMessage(cap, 'x'), 'The free tier allows 3 projects.')
   const other = new ApiError(500, '/api/projects', { detail: 'boom' })
-  assert.equal(addErrorMessage(other, 'x'), '加入失敗：boom')
+  assert.equal(addErrorMessage(other, 'x'), '新增失敗：boom')
   assert.ok(!addErrorMessage(other, 'x').includes('arkiv API'))
 })

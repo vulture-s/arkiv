@@ -53,7 +53,7 @@
   $: tierLine = !entitlement
     ? null
     : entitlement.grandfathered
-      ? $t('此安裝永久解除專案上限')
+      ? $t('此安裝已永久解除專案數量上限')
       : entitlement.pro
         ? $t('Pro · 無限專案')
         : $t('{used} / {limit} 個免費專案', { used: entitlement.projects_used, limit: entitlement.free_project_limit })
@@ -83,7 +83,7 @@
   // Storage footer: real disk usage when wired (live), else the design placeholder.
   const gb = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} TB` : `${Math.round(n)} GB`)
   $: storage = liveStorage
-    ? { pct: liveStorage.pct, label: $t('已用 {used} / {total}', { used: gb(liveStorage.used_gb), total: gb(liveStorage.total_gb) }) }
+    ? { pct: liveStorage.pct, label: $t('磁碟已用 {used} / {total}', { used: gb(liveStorage.used_gb), total: gb(liveStorage.total_gb) }) }
     : live ? null : { pct: 40, label: '4.8 TB · 12 TB · NAS' }
 </script>
 
@@ -97,7 +97,7 @@
       {#each projects as p (p.id)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <div class="proj" class:active={p.active} class:switchable={onProject && !p.active && p.path && !switching} class:away={!!p.health}
-          title={onProject && !p.active && p.path ? $t('切換到「{name}」', { name: p.name }) : ''}
+          title={onProject && !p.active && p.path ? $t('切換至「{name}」', { name: p.name }) : ''}
           on:click={() => onProject && !p.active && p.path && onProject(p)}>
           <div class="projrow">
             <span class="projname" class:activename={p.active}>{p.name}</span>
@@ -182,7 +182,7 @@
             {#if y.days.length > DAY_CAP}
               <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
               <span class="moretag daymore" on:click={() => (showAllDays = !showAllDays)}>
-                {showAllDays ? $t('收合') : $t('+{n} 更多', { n: y.days.length - DAY_CAP })}
+                {showAllDays ? $t('收合') : $t('其他 {n} 項', { n: y.days.length - DAY_CAP })}
               </span>
             {/if}
           {/if}
@@ -223,7 +223,7 @@
       {#if collections.length > COLLECTION_CAP}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <span class="moretag" on:click={() => (showAllCollections = !showAllCollections)}>
-          {showAllCollections ? $t('收合') : $t('+{n} 更多', { n: collections.length - COLLECTION_CAP })}
+          {showAllCollections ? $t('收合') : $t('其他 {n} 項', { n: collections.length - COLLECTION_CAP })}
         </span>
       {/if}
     </section>
@@ -231,7 +231,7 @@
 
   {#if liveBins && liveBins.length}
     <section>
-      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨庫')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨素材庫')}</Eyebrow>
       <div class="col">
         {#each liveBins as bn (bn.id)}
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -257,7 +257,7 @@
     {#if tags.length > TAG_CAP}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <span class="moretag" on:click={() => (showAllTags = !showAllTags)}>
-        {showAllTags ? $t('收合') : $t('+{n} 更多', { n: tags.length - TAG_CAP })}
+        {showAllTags ? $t('收合') : $t('其他 {n} 項', { n: tags.length - TAG_CAP })}
       </span>
     {/if}
   </section>
