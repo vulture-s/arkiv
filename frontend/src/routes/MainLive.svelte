@@ -83,6 +83,11 @@
   // the list is not in shoot-date order, and then it is not divided by day.
   let dayTotals = null
   const keepDays = (r) => { dayTotals = r.days ? new Map(r.days.map((d) => [d.shot_date, d])) : null }
+  function refreshDays() {
+    if (!dayTotals) return
+    const gen = viewGen.current
+    api.getMedia({ ...moreParams, limit: 1 }).then((r) => viewGen.apply(gen, () => keepDays(r))).catch(() => {})
+  }
   let loadingMore = false
   let stats = null
   let registryProjects = null // /api/projects rows; null = not loaded / unreachable
@@ -329,8 +334,7 @@
       total = Math.max(0, total - gone.size)
       if (gone.size) {
         api.getStats().then((st) => { stats = st }).catch(() => {})
-        const gen = viewGen.current
-        if (dayTotals) api.getMedia({ ...moreParams, limit: 1 }).then((r) => viewGen.apply(gen, () => keepDays(r))).catch(() => {})
+        refreshDays()
       }
       if (confirmDel.kind === 'single' && selectedId === ids[0]) selectedId = null
       clearPicks()
@@ -1365,6 +1369,7 @@
     items = items.map((m) => (m.id === id ? { ...m, rating: uiRating } : m))
     try {
       await api.setRating(id, backendVal)
+      if (items.length < total) refreshDays() // a day that is not all on the page is counted by the server
     } catch (e) {
       // revert on failure
       items = items.map((m) => (m.id === id ? { ...m, rating: prev } : m))
@@ -1391,6 +1396,7 @@
       } else {
         pushToast($t('已將 {n} 支設為 {label}', { n: ids.length, label: RATE_LABELS[uiRating] }))
       }
+      if (items.length < total) refreshDays()
     } finally {
       bulkRateBusy = false
     }

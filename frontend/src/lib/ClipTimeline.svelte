@@ -14,6 +14,7 @@
   export let inFrac = null // 0..1, or null
   export let outFrac = null
   export let playable = true // false: nothing to jump to, the marks still work
+  export let clip = null // its id: a drag ends with the clip it began on
   const dispatch = createEventDispatcher()
 
   const STEP = 3 // px from one bar to the next
@@ -30,6 +31,8 @@
   // Up to 4px of movement is a click.
   let lane
   let drag = null
+  const letGo = () => { drag = null }
+  $: letGo(clip)
   const at = (e) => {
     const r = lane.getBoundingClientRect()
     return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))

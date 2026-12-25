@@ -441,9 +441,9 @@ def init_db():
             # "scene-detect" (hard cut) / "dissolve" — frames.extract_frames. NULL = written
             # before this column existed, i.e. unknown, not "fixed".
             ("boundary_source", "TEXT"),
-            # 1 = nearly the same picture as an earlier frame of the clip, 0 = not,
-            # NULL = not compared yet (filmstrip.py).
-            ("repeats", "INTEGER"),
+            # The clip's first frame with nearly this picture, by number in time order;
+            # NULL = not compared yet or not readable (filmstrip.py).
+            ("looks_like", "INTEGER"),
         ]:
             _add_column_if_missing(conn, "frames", col, typ)  # audit L10
         conn.execute("""
@@ -1672,7 +1672,7 @@ def upsert_frame(
     edit_position: Optional[str] = None,
     edit_reason: Optional[str] = None,
     boundary_source: Optional[str] = None,
-    repeats: Optional[int] = None,
+    looks_like: Optional[int] = None,
     _conn=None,
 ):
     def _do(c):
@@ -1680,7 +1680,7 @@ def upsert_frame(
             INSERT INTO frames (
                 media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
                 content_type, focus_score, exposure, stability, audio_quality,
-                atmosphere, energy, edit_position, edit_reason, boundary_source, repeats
+                atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(media_id, frame_index) DO UPDATE SET
@@ -1692,11 +1692,11 @@ def upsert_frame(
                 energy=excluded.energy, edit_position=excluded.edit_position,
                 edit_reason=excluded.edit_reason,
                 boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source),
-                repeats=excluded.repeats
+                looks_like=excluded.looks_like
         """, (
             media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
             content_type, focus_score, exposure, stability, audio_quality,
-            atmosphere, energy, edit_position, edit_reason, boundary_source, repeats,
+            atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like,
         ))
     if _conn is not None:
         _do(_conn)

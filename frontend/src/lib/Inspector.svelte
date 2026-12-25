@@ -380,7 +380,8 @@
     if (!clipSec) return
     freeze(e.detail.at * clipSec)
     inSec = e.detail.inFrac * clipSec
-    outSec = e.detail.outFrac * clipSec
+    const out = e.detail.outFrac * clipSec
+    outSec = out - inSec < 1 / (media.fps || 25) ? null : out // drawn back to where it began
     _persistInOut()
   }
   function onLoadedMeta() {
@@ -961,7 +962,7 @@
   </div>
 
   {#if clipSec && live && media.kind !== 'image'}
-    <ClipTimeline {frames} {peaks} {segments} length={clipSec} progress={playProgress} {inFrac} {outFrac} playable={canSeek}
+    <ClipTimeline clip={media.id} {frames} {peaks} {segments} length={clipSec} progress={playProgress} {inFrac} {outFrac} playable={canSeek}
       on:seek={(e) => seekFraction(e.detail)} on:trim={onTrim} on:range={onRange} on:clear={clearInOut} />
   {/if}
 

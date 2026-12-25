@@ -2567,7 +2567,7 @@ def main():
                                     edit_position=fd.get("edit_position"),
                                     edit_reason=fd.get("edit_reason"),
                                     boundary_source=fd.get("boundary_source"),
-                                    repeats=fd.get("repeats"),
+                                    looks_like=fd.get("looks_like"),
                                     _conn=conn,
                                 )
                                 if fd.get("camera_motion"):
