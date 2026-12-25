@@ -505,7 +505,7 @@
             {/if}
             <div class="fshead" style="margin-top:24px;">
               <div class="ak-display fstitle" style="font-size:15px;">{$t('AI 助理（MCP）')}</div>
-              <div class="fsdesc">{$t('連接 arkiv 的 AI 助理，預設僅能取得素材在素材庫內的相對路徑（素材庫資料夾以外的素材僅提供檔名）。若要由助理將搜尋結果交給 DaVinci Resolve 等剪輯軟體，請開啟此選項：結果將附上檔案在此電腦的完整路徑，資料夾名稱也會一併傳送至所使用的 AI 服務。此選項僅對此電腦上的助理有效，不適用於區域網路連線，且各素材庫分別設定。')}</div>
+              <div class="fsdesc">{$t('連接 arkiv 的 AI 助理，預設僅能取得素材在素材庫內的相對路徑（素材庫資料夾以外的素材僅提供檔名）。若要由助理將搜尋結果交給 DaVinci Resolve 等剪輯軟體，請開啟此選項：結果會附上檔案在此電腦的完整路徑，資料夾名稱也會一併傳送至所使用的 AI 服務。此選項僅對此電腦上的助理有效，不適用於區域網路連線，且各素材庫分別設定。')}</div>
             </div>
             <div class="setctl">
               <label class="vchk"><input class="vcb" type="checkbox" checked={mcpPaths?.value === true} disabled={settingsBusy || !mcpPaths} on:change={toggleMcpPaths} /> {$t('在結果中附上完整路徑')}</label>
@@ -574,7 +574,7 @@
             <div class="vdiv"></div>
             <div class="fshead">
               <Eyebrow style="margin-bottom:4px;">{$t('批次重新轉錄')}</Eyebrow>
-              <div class="fsdesc">{$t('重新轉錄整個素材庫，使已勾選「轉錄前」的新詞生效。此作業')}<b>{$t('耗時且占用大量運算資源')}</b>{$t('，建議僅在某個詞被辨識為完全不同的內容、批次套用無法修正時使用。重新轉錄前會自動備份，可還原。')}</div>
+              <div class="fsdesc">{$t('重新轉錄整個素材庫，讓已勾選「轉錄前」的新詞生效。此作業')}<b>{$t('耗時且占用大量運算資源')}</b>{$t('，建議僅在某個詞被辨識為完全不同的內容、批次套用無法修正時使用。重新轉錄前會自動備份，可還原。')}</div>
             </div>
             <div class="vctl">
               <select class="ak-input" bind:value={retrLang} disabled={retr && retr.running} title={$t('批次重新轉錄的語言（強制指定，不自動偵測）')} style="max-width:170px;">
@@ -844,7 +844,7 @@
                   {#if disk}<Mono style="font-size:12px;color:var(--ink);">{gb(disk.used_gb)} / {gb(disk.total_gb)} · {disk.pct}%</Mono>{:else}<Mono dim style="font-size:12px;">—</Mono>{/if}
                 </div>
               {/if}
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('隱私')}</Mono><Mono dim style="font-size:11.5px;">{$t('素材都在此電腦上處理，不會傳送到外部，但有兩種例外：將 AI 模型指定至其他伺服器，或允許雲端 AI 透過 MCP 讀取素材庫。')}</Mono></div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('隱私')}</Mono><Mono dim style="font-size:11.5px;">{$t('素材都在此電腦上處理，不會傳送到外部，但有兩種例外：AI 模型設定為使用其他伺服器，或允許雲端 AI 透過 MCP 讀取素材庫。')}</Mono></div>
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('首次設定')}</Mono>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <button class="ak-btn" on:click={() => api.setupReset().then(() => (window.location.hash = '#/setup')).catch((e) => (diagMsg = e.message))}>{$t('重新執行首次設定')}</button>

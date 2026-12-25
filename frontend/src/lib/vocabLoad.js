@@ -21,7 +21,7 @@ export function vocabLoadState(res, err) {
     return {
       rules,
       canSave: true,
-      msg: tr('⚠ {err}。目前畫面顯示的不是原有規則；儲存將改寫字典，舊檔保留為 corrections.json.bak，無法解析的原始檔另存為 corrections.json.corrupt-<時間>，後續儲存不會覆寫該檔。', { err: res.load_error }),
+      msg: tr('⚠ {err}。目前畫面顯示的不是原有規則；儲存會改寫字典，舊檔保留為 corrections.json.bak，無法解析的原始檔另存為 corrections.json.corrupt-<時間>，之後儲存不會覆寫該檔。', { err: res.load_error }),
     }
   }
   return { rules, canSave: true, msg: '' }

@@ -186,7 +186,7 @@ export default {
   '值': 'Value',
   '來源': 'Source',
   'AI 助理（MCP）': 'AI assistants (MCP)',
-  '連接 arkiv 的 AI 助理，預設僅能取得素材在素材庫內的相對路徑（素材庫資料夾以外的素材僅提供檔名）。若要由助理將搜尋結果交給 DaVinci Resolve 等剪輯軟體，請開啟此選項：結果將附上檔案在此電腦的完整路徑，資料夾名稱也會一併傳送至所使用的 AI 服務。此選項僅對此電腦上的助理有效，不適用於區域網路連線，且各素材庫分別設定。':
+  '連接 arkiv 的 AI 助理，預設僅能取得素材在素材庫內的相對路徑（素材庫資料夾以外的素材僅提供檔名）。若要由助理將搜尋結果交給 DaVinci Resolve 等剪輯軟體，請開啟此選項：結果會附上檔案在此電腦的完整路徑，資料夾名稱也會一併傳送至所使用的 AI 服務。此選項僅對此電腦上的助理有效，不適用於區域網路連線，且各素材庫分別設定。':
     'By default, an AI assistant connected to arkiv only gets the path of a clip inside the library (for clips stored outside the library folder, only the file name). To let it pass search results to an editing app such as DaVinci Resolve, turn this on: results then include the full path of the file on this computer, and the folder names are also sent to the AI service you use. This applies only to assistants on this computer, never over the network, and is set for each library separately.',
   '在結果中附上完整路徑': 'Include full paths in results',
   '校正字典': 'Correction dictionary',
@@ -201,7 +201,7 @@ export default {
   '批次套用': 'Batch corrections',
   '將已勾選「轉錄後」的規則套用至整個素材庫目前使用的逐字稿，全文與時間軸同步更新。': 'Applies the “After” rules to the transcript currently in use for each clip in the library; the full text and the timed segments are updated together. ',
   '沒有符合的內容：規則未勾選「轉錄後」，或逐字稿中沒有這些詞。請先按「儲存字典」，再進行預覽。': 'No matches: no rule has “After” checked, or no transcript contains these words. Save the dictionary first, then preview.',
-  '重新轉錄整個素材庫，使已勾選「轉錄前」的新詞生效。此作業': 'Transcribes the whole library again so new Pre words take effect: ',
+  '重新轉錄整個素材庫，讓已勾選「轉錄前」的新詞生效。此作業': 'Transcribes the whole library again so new Pre words take effect: ',
   '，建議僅在某個詞被辨識為完全不同的內容、批次套用無法修正時使用。重新轉錄前會自動備份，可還原。': '. Use it only when a word is misheard as something entirely different and batch corrections cannot fix it. A backup is made first, so this can be undone.',
   '不可加入整顆本機磁碟（例如 C:\\）。': 'A whole local drive (such as C:\\) cannot be added.',
   '監看程式必須另行啟動，僅填寫此欄不會自動匯入。啟動後，新檔案放入上述資料夾，或插入名稱符合的記憶卡時，就會自動匯入。記憶卡路徑的最後一段請使用 *（例如 /Volumes/*）；變更此清單後，必須重新啟動監看程式。以原始碼安裝的版本，可在 Mac 上設為登入時自動啟動：': 'The watcher is a separate program; filling in this field alone imports nothing. Once it is running, new files in these folders are imported automatically, and so is a card whose name matches when it is inserted. Use * in the last part of a card path (for example /Volumes/*), and restart the watcher after changing this list. If arkiv was installed from source, it can start at login on a Mac: ',
@@ -247,7 +247,7 @@ export default {
   '{n} 支素材 · {gb} GB': '{n} clips · {gb} GB',
   '磁碟': 'Disk',
   '隱私': 'Privacy',
-  '素材都在此電腦上處理，不會傳送到外部，但有兩種例外：將 AI 模型指定至其他伺服器，或允許雲端 AI 透過 MCP 讀取素材庫。': 'Your footage is processed on this computer and is not sent anywhere, with two exceptions: the AI model is set to run on another server, or a cloud AI is allowed to read the library over MCP.',
+  '素材都在此電腦上處理，不會傳送到外部，但有兩種例外：AI 模型設定為使用其他伺服器，或允許雲端 AI 透過 MCP 讀取素材庫。': 'Your footage is processed on this computer and is not sent anywhere, with two exceptions: the AI model is set to run on another server, or a cloud AI is allowed to read the library over MCP.',
   '回報問題': 'Report a problem',
 
   // ── settings page: labels that were English in both languages ──
