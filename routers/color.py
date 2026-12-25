@@ -42,7 +42,7 @@ def list_color_profiles(_tok: dict = Depends(require_scopes("videos_read"))):
 def get_cube(profile_id: str, _tok: dict = Depends(require_scopes("videos_read"))):
     path = color_profiles.lut_file_for(profile_id)
     if not path:
-        raise HTTPException(404, "找不到這個 LUT")
+        raise HTTPException(404, "找不到此 LUT")
     with open(path, encoding="utf-8-sig") as fh:
         return PlainTextResponse(fh.read(), headers={"Cache-Control": "private, max-age=3600"})
 

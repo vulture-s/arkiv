@@ -245,7 +245,7 @@ def scan_media(
     _tok: dict = Depends(require_scopes("ingest_write")),
 ):
     """Quick scan — return file list without processing."""
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄")
+    target = _user_dir_or_400(body.path, "此路徑不是有效的資料夾")
     _assert_ingest_path_safe(target)
     files = []
     unsupp: dict = {}  # ext -> count, for the MANIFEST "skipped" line
@@ -361,12 +361,12 @@ def _timeout_detail(e) -> str:
 def _timeout_error(e) -> "ApiError":
     mins = lambda s: int((s or 0) // 60)
     if getattr(e, "kind", None) == "stall":
-        return ApiError(504, "匯入停滯：已 {idle} 分鐘沒有任何進度輸出（門檻 {limit} 分鐘），"
-                        "研判卡住，已停止整個處理程序。已完成的素材都已寫進素材庫，"
-                        "重跑會從中斷處接續。", idle=mins(e.idle), limit=mins(e.timeout))
-    return ApiError(504, "匯入超過預估時間的上限（{limit} 分鐘）並被停止 —— 它當時仍在輸出進度，"
-                    "所以多半只是估值偏低而非卡住。已完成的素材都已寫進素材庫，"
-                    "重跑會從中斷處接續。", limit=mins(e.timeout))
+        return ApiError(504, "匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。"
+                             "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                             "若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。", idle=mins(e.idle), limit=mins(e.timeout))
+    return ApiError(504, "匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。"
+                         "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                         "若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。", limit=mins(e.timeout))
 
 
 @router.post("/api/ingest")
@@ -388,14 +388,14 @@ def ingest_media(
     scripted ones.
     """
     import subprocess, sys
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄")
+    target = _user_dir_or_400(body.path, "此路徑不是有效的資料夾")
     _assert_ingest_path_safe(target)
     cmd = [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", str(target)]
     if body.limit > 0:
         cmd += ["--limit", str(body.limit)]
     cmd += _ingest_cmd_opts(body)
     if not _acquire_ingest_slot():  # audit H3
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # run_tree_watched, not a single wall-clock cap: the old fixed 1800s could
         # not finish a 200-clip import (measured 94 minutes) yet was still too long
@@ -440,7 +440,7 @@ def reingest_media(
     if not Path(media_path).exists():
         # fable-audit 2026-07-12: don't leak the resolved absolute path in the
         # error body — surface the PROJECT_ROOT-relative/basename form (Phase 16.2).
-        raise ApiError(400, "找不到媒體檔案：{path}", path=_display_path(rec.get('path') or ''))
+        raise ApiError(400, "找不到素材檔案：{path}", path=_display_path(rec.get('path') or ''))
     # G2/G7: a fresh ingest re-runs Whisper and overwrites media.transcript — which
     # would silently destroy a hand-corrected transcript (e.g. via the 9.6b
     # correction dictionary). Snapshot the current transcript into the per-language
@@ -454,7 +454,7 @@ def reingest_media(
         )
     import subprocess, sys, proctree
     if not _acquire_ingest_slot():  # audit H3 — don't run concurrently with another ingest
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # Single-file mode (ingest.py handles a file path as --dir). The old
         # `--dir <parent> --limit 1` re-processed the alphabetically-first file of
@@ -476,7 +476,7 @@ def reingest_media(
             return JSONResponse(status_code=500, content=payload)
         return payload
     except subprocess.TimeoutExpired:
-        raise HTTPException(504, "重新處理逾時（>10 分鐘）")  # audit L11
+        raise HTTPException(504, "重新處理逾時（超過 10 分鐘）")  # audit L11
     except HTTPException:
         raise
     except Exception as e:
@@ -548,7 +548,7 @@ async def ingest_upload(
         await asyncio.wait_for(_upload_sem.acquire(), timeout=_UPLOAD_SEM_TIMEOUT)
         acquired = True
     except asyncio.TimeoutError:
-        raise HTTPException(429, "上傳並發已達上限，請稍後再試")
+        raise HTTPException(429, "同時上傳的數量已達上限，請稍後再試")
     try:
         upload_dir = await asyncio.to_thread(_safe_upload_dir)
         saved = []
@@ -557,10 +557,10 @@ async def ingest_upload(
             raw = uf.filename or ""
             name = PurePosixPath(raw).name
             if not name or name in (".", "..") or "/" in name or "\\" in name:
-                raise ApiError(400, "非法檔名：{name}", name=raw)
+                raise ApiError(400, "檔名無效：{name}", name=raw)
             ext = Path(name).suffix.lower()
             if ext not in MEDIA_EXTS:
-                raise ApiError(400, "不支援的檔案類型：{ext}（僅允許媒體格式）", ext=ext)
+                raise ApiError(400, "不支援的檔案類型：{ext}（僅接受媒體檔案）", ext=ext)
             # Collision-safe name: never overwrite an existing file on disk, nor a
             # media row already indexed at this path. A same-name re-upload is
             # renamed (<stem>__<YYYYMMDD-HHMMSS><ext>) so both clips survive instead
@@ -580,13 +580,13 @@ async def ingest_upload(
             dest = upload_dir / cand
             # basename guarantees containment, but assert defensively
             if dest.resolve() != (upload_dir.resolve() / cand):
-                raise ApiError(400, "非法路徑：{path}", path=raw)
+                raise ApiError(400, "路徑無效：{path}", path=raw)
             await asyncio.to_thread(_save_upload_file, uf, dest, _UPLOAD_MAX_BYTES)
             saved.append(cand)
             if cand != name:
                 renamed.append({"from": name, "to": cand})
         if not saved:
-            raise HTTPException(400, "沒有收到任何檔案")
+            raise HTTPException(400, "未收到任何檔案")
         if background_tasks is not None:
             background_tasks.add_task(_bg_ingest, str(upload_dir))
         return JSONResponse(
@@ -962,11 +962,11 @@ async def ingest_media_ws(
     could drive the ingest pipeline over an arbitrary directory (Codex-class
     finding from the overnight audit).
     """
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄：{path}")
+    target = _user_dir_or_400(body.path, "路徑不是有效的資料夾：{path}")
     _assert_ingest_path_safe(target)
     if not _acquire_ingest_slot():  # audit H3 — shared single-flight with REST ingest/reingest
-        raise HTTPException(409, "已有匯入進行中，請等待完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     task = asyncio.create_task(_run_ingest_with_ws(target, body.limit, _ingest_cmd_opts(body)))
     _ingest_ws_tasks.add(task)
     task.add_done_callback(_on_ingest_ws_done)
-    return {"ok": True, **api_msg("已開始匯入 — 連線 /ws/ingest 取得進度")}
+    return {"ok": True, **api_msg("已開始匯入，可連線 /ws/ingest 取得進度")}

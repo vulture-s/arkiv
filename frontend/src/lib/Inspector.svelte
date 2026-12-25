@@ -181,7 +181,7 @@
       .then((src) => {
         if (!current()) return
         dragState = 'ready'
-        dragMsg = src.keyframe_cut ? $t('從最近的關鍵格開始切，開頭可能多幾格') : ''
+        dragMsg = src.keyframe_cut ? $t('從最接近的編碼關鍵影格（I-frame）開始擷取，開頭可能多出數個影格') : ''
       })
       .catch((e) => { if (current()) { dragState = 'error'; dragMsg = e?.message || String(e) } })
   }
@@ -676,11 +676,11 @@
   function askReprocess(action) {
     if (!onReprocess || reBusy) return
     if (action === 'retranscribe') {
-      reAsk = { action, title: $t('重新轉錄這支素材？'), label: $t('開始重轉錄'),
-        message: $t('會用目前的模型重跑這支的逐字稿並覆寫現有結果，包括手動修正過的地方。開始後無法中途停止。') }
+      reAsk = { action, title: $t('要重新轉錄此素材嗎？'), label: $t('開始重新轉錄'),
+        message: $t('將以目前的模型重新轉錄此素材，並覆寫既有結果，包括手動修正的內容。開始後無法中途停止。') }
     } else if (action === 'reingest') {
-      reAsk = { action, title: $t('完整重建這支素材？'), label: $t('開始重建'),
-        message: $t('會重跑這支的轉錄、視覺分析與索引，覆寫現有結果（包括手動修正的逐字稿）。開始後無法中途停止。') }
+      reAsk = { action, title: $t('要重做此素材的畫面分析嗎？'), label: $t('開始分析'),
+        message: $t('將重新擷取影格、產生畫面描述並更新索引，覆寫既有的畫面描述。逐字稿不受影響。開始後無法中途停止。') }
     } else doReprocess(action)
   }
   function confirmReprocess() {
@@ -697,7 +697,7 @@
       const r = await onReprocess(action, opts)
       reMsg = (r && apiText(r)) || $t('完成')
     } catch (e) {
-      reMsg = $t('失敗: {err}', { err: (e && e.message) || e })
+      reMsg = $t('失敗：{err}', { err: (e && e.message) || e })
     } finally {
       reBusy = null
     }
@@ -711,19 +711,19 @@
   // transcript, with ✂ it is the raw Whisper segment text inside the window —
   // those are not the same document.
   $: EXPORT_TITLES = {
-    txt: $t('逐字稿純文字（完整標點）。設了 ✂ 範圍時，輸出的是範圍內每一段的原文，沒有潤稿'),
+    txt: $t('逐字稿純文字。若已設定 ✂ 範圍，則輸出範圍內各段的原文，未經潤稿。'),
   }
   // B13: CMX3600 only knows 23.976/24/25/29.97/30. media.fps arrives rounded
   // (MainLive), so 24/25/30 cover the NTSC rates too. Off-spec clips still export
   // (the server adds a WARNING comment to the EDL) — this just says so up front.
   $: edlOffSpec = media && typeof media.fps === 'number' && media.fps > 0 && ![24, 25, 30].includes(media.fps)
-  $: edlTitle = edlOffSpec ? $t('EDL 規格（CMX3600）不支援 {fps}p，Resolve conform 時 TC 可能對不上，建議改用 FCPXML', { fps: media.fps }) : ''
+  $: edlTitle = edlOffSpec ? $t('EDL 規格（CMX3600）不支援 {fps}p，在 Resolve 套片（conform）時，時間碼可能不一致，建議改用 FCPXML', { fps: media.fps }) : ''
 
   // 8.2i: same FCPXML, but its markers come from the transcript segments (who
   // said what, when) instead of the scene frames. Resolve: marker name = the
   // line (≤60 chars), marker notes = the full text. Honours ✂ like the others.
   $: TRANSCRIPT_MARKERS_TITLE =
-    $t('FCPXML，用逐字稿當標記：每段話一個標記（名稱＝前 60 字，備註＝全文）。設了 ✂ 只輸出範圍內的段落')
+    $t('FCPXML，以逐字稿作為標記：原則上每段一個標記，過短的段落會合併（名稱為開頭約 60 字，備註最多 500 字）。若已設定 ✂ 範圍，僅輸出範圍內的段落。')
 
   const MOCK_TRANSCRIPT = [
     ['00:05', '我們從上海一路騎到拉薩，第十七天。', false], // i18n-ignore design-mock sample transcript (live=false only)
@@ -740,16 +740,16 @@
   // 語氣詞 readout, appended to the segment count rather than given its own row —
   // it is a footnote on the transcript, not a headline about the clip.
   $: particleLabel = particleStat
-    ? $t(' · 語氣 {n}', { n: particleStat.count }) +
+    ? $t(' · 語氣詞 {n}', { n: particleStat.count }) +
       (particleStat.density != null ? ` · ${particleStat.density.toFixed(1)}%` : '')
     : ''
   $: particleTitle = !particleStat
     ? undefined
     : particleStat.density != null
-      ? $t('語氣詞密度：每 100 字裡的語氣詞（啦齁嘛蛤欸咧吼唷呴）。') +
-        $t('高＝保留了口說語氣，低＝被整理成書面語。') +
-        $t('這是相對指標 —— 比同一段聲音的兩份逐字稿有意義；跨片比較比到的是講話的人，不是引擎。')
-      : $t('這份逐字稿太短，百分比會被單一個字左右，所以只給個數。')
+      ? $t('語氣詞密度：每 100 字中的語氣詞數量（啦、齁、嘛、蛤、欸、咧、吼、唷、呴）。') +
+        $t('數值高表示保留口語語氣，數值低表示已整理為書面語。') +
+        $t('此為相對指標，適合比較同一段聲音的兩份逐字稿；若比較不同素材，差異主要來自說話者，而非轉錄引擎。')
+      : $t('此逐字稿過短，百分比易受單一字詞影響，因此僅顯示次數。')
   $: pathStr = live
     ? (pathLabel ?? media.name)
     : (pathLabel ?? `/vol/nas01/bicycle-diaries/raw/${media.name}`)
@@ -863,7 +863,7 @@
   // still has no timecode.
   $: exposure = media ? [media.iso && `ISO ${media.iso}`, media.ap, media.fl].filter(Boolean).join(' · ') : ''
   $: unread = !media ? [] : [
-    [media.kind !== 'audio' && !media.cam, $t('機身')],
+    [media.kind !== 'audio' && !media.cam, $t('機型')],
     [media.kind !== 'audio' && !media.lens, $t('鏡頭')],
     [media.kind !== 'audio' && !exposure, $t('曝光')],
     [media.kind !== 'image' && !media.tc, $t('時間碼')],
@@ -879,7 +879,7 @@
 <aside class="inspector" on:scroll={() => { if (corr && corr.stage !== 'form') corr = null }}>
   <div class="header">
     <Eyebrow style="margin-bottom:8px;">
-      {$t('檢視')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : [media.fps && `${media.fps}p`, media.res].filter(Boolean).join(' · ') || $t('影片')}
+      {$t('素材資訊')} · {media.kind === 'image' ? $t('圖片') : media.kind === 'audio' ? $t('聲音') : [media.fps && `${media.fps}p`, media.res].filter(Boolean).join(' · ') || $t('影片')}
     </Eyebrow>
     <div class="fname">{media.name}</div>
     <Mono dim style="font-size:10.5px;margin-top:4px;letter-spacing:0.04em;">
@@ -905,7 +905,7 @@
         <Mono dim style="font-size:11px;">{playbackFailureMessage(videoDiag)}</Mono>
         {#if onReprocess && proxyButtonLabel(videoDiag)}
           <button class="ak-btn" disabled={!!reBusy} on:click={() => doReprocess('proxy')}>
-            {reBusy === 'proxy' ? $t('排入中…') : proxyButtonLabel(videoDiag)}
+            {reBusy === 'proxy' ? $t('排入佇列中…') : proxyButtonLabel(videoDiag)}
           </button>
         {/if}
       </div>
@@ -914,13 +914,13 @@
       <video bind:this={playerEl} on:timeupdate={onTimeUpdate} on:loadedmetadata={onLoadedMeta} on:error={onVideoError} class="previmg" controls playsinline preload="metadata" poster={thumbUrl || undefined} src={videoSrc}></video>
       {#if lutShown}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <canvas bind:this={lutCanvas} class="lutcanvas" on:click={lutTogglePlay} title={$t('點擊播放／暫停（空白鍵）')}></canvas>
+        <canvas bind:this={lutCanvas} class="lutcanvas" on:click={lutTogglePlay} title={$t('按一下即可播放或暫停（空白鍵）')}></canvas>
         <!-- The canvas hides the native control bar, scrubber included, so it gets
              its own. Only while the canvas is up: without it the native bar works. -->
         <div class="scrubbar">
           <Mono style="font-size:10.5px;color:#f3f2ee;">{fmtScrub(playProgress * mediaDuration)}</Mono>
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="scrubtrack" class:dragging={scrubbing} title={$t('拖動時間軸')}
+          <div class="scrubtrack" class:dragging={scrubbing} title={$t('拖曳時間軸')}
             on:pointerdown={onScrubDown} on:pointermove={onScrubMove}
             on:pointerup={onScrubUp} on:pointercancel={onScrubUp}>
             <div class="scrubfill" style="width:{playProgress * 100}%"></div>
@@ -933,7 +933,7 @@
         <div class="lutpill">
           <button class="ak-btn lutbtn" class:on={lutOn && !lutErr} on:click={() => { lutOn = !lutOn; lutErr = '' }}
             title={lutOn ? $t('顯示原始 log 畫面') : $t('套用色彩設定檔')}>{lutOn && !lutErr ? 'LUT ●' : 'LOG ○'}</button>
-          {#if lutShown}<button class="ak-btn lutbtn" on:click={lutTogglePlay} title={$t('播放／暫停（空白鍵）')}>▶︎❚❚</button>{/if}
+          {#if lutShown}<button class="ak-btn lutbtn" on:click={lutTogglePlay} title={$t('播放或暫停（空白鍵）')}>▶︎❚❚</button>{/if}
         </div>
       {/if}
     {:else if useAudio}
@@ -969,8 +969,8 @@
   {#if seenLines.length || (!frameScenes && media.seen)}
     <div class="block seen" bind:offsetHeight={seenHeight} style:min-height={frameScenes ? null : `${seenKept}px`}>
       <div class="blockhead">
-        <Eyebrow>{$t('AI 看到的')}</Eyebrow>
-        <span class="caveat">{$t('機器判讀，可能有誤')}</span>
+        <Eyebrow>{$t('AI 畫面分析')}</Eyebrow>
+        <span class="caveat">{$t('由 AI 產生，可能有誤')}</span>
       </div>
       <div class="lines">
         {#each seenShown as s}
@@ -983,7 +983,7 @@
         {/each}
       </div>
       {#if seenLines.length > SEEN_SHORT}
-        <button class="moreexp" aria-expanded={seenAll} on:click={() => (seenAll = !seenAll)}>{seenAll ? $t('收起 ▴') : $t('全部 {n} 句 ▾', { n: seenLines.length })}</button>
+        <button class="moreexp" aria-expanded={seenAll} on:click={() => (seenAll = !seenAll)}>{seenAll ? $t('收合 ▴') : $t('全部 {n} 句 ▾', { n: seenLines.length })}</button>
       {/if}
     </div>
   {/if}
@@ -1017,7 +1017,7 @@
         <button class="ak-btn exp" title={TRANSCRIPT_MARKERS_TITLE}
                 disabled={!!exportBusy} aria-busy={exportBusy === 'clip:fcpxml.transcript'}
                 on:click={() => onExport('fcpxml', { ...(trimArgs || {}), markers: 'transcript' })}
-        >{$t('字幕標記')}{trimArgs ? ' ✂' : ''}{exportBusy === 'clip:fcpxml.transcript' ? ' …' : ''}</button>
+        >{$t('逐字稿標記')}{trimArgs ? ' ✂' : ''}{exportBusy === 'clip:fcpxml.transcript' ? ' …' : ''}</button>
       {:else}
         {#each EXPORT_FMTS as fmt}
           <button class="ak-btn exp">{fmt.toUpperCase()}</button>
@@ -1029,13 +1029,13 @@
         <button class="moreexp" aria-expanded={showMore} on:click={() => (showMore = !showMore)}>{showMore ? $t('更多匯出 ▴') : $t('更多匯出 ▾')}</button>
       {/if}
       {#if onReveal}
-        <button class="ak-btn reveal" on:click={onReveal} title={$t('在 Finder / 檔案總管中顯示原始檔')}>{$t('⊙ 在 Finder 顯示')}</button>
+        <button class="ak-btn reveal" on:click={onReveal} title={$t('在 Finder 或檔案總管中顯示原始檔')}>{$t('⊙ 顯示檔案位置')}</button>
       {/if}
     </div>
     {#if (onChapters || onRemotion) && showMore}
       <div class="exports sub">
-        {#if onChapters}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'chapters'} on:click={() => onChapters('youtube')} title={$t('YouTube 章節（貼在影片說明欄的時間碼文字）')}>{$t('YT 章節')}</button>{/if}
-        {#if onRemotion}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'remotion'} on:click={() => onRemotion(trimArgs)} title={$t('Remotion 字幕資料（給用 Remotion 做影片的人）')}>Remotion{trimArgs ? ' ✂' : ''}{exportBusy === 'remotion' ? ' …' : ''}</button>{/if}
+        {#if onChapters}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'chapters'} on:click={() => onChapters('youtube')} title={$t('YouTube 章節（用於影片說明欄的時間碼文字）')}>{$t('YT 章節')}</button>{/if}
+        {#if onRemotion}<button class="ak-btn exp ghost" disabled={!!exportBusy} aria-busy={exportBusy === 'remotion'} on:click={() => onRemotion(trimArgs)} title={$t('Remotion 字幕資料（供以 Remotion 製作影片時使用）')}>Remotion{trimArgs ? ' ✂' : ''}{exportBusy === 'remotion' ? ' …' : ''}</button>{/if}
       </div>
     {/if}
   </div>
@@ -1043,7 +1043,7 @@
   <!-- Below Rate/export: three tabs instead of one long scroll. Panes are hidden,
        not unmounted, so transcript edits and scroll state survive a
        tab switch and the player's keyboard shortcuts keep working. -->
-  <div class="tabs" role="tablist" aria-label={$t('檢視面板分頁')}>
+  <div class="tabs" role="tablist" aria-label={$t('資訊面板分頁')}>
     {#each INSP_TABS as [key, label]}
       <button class="tab" role="tab" class:on={tab === key} aria-selected={tab === key}
         on:click={() => (tab = key)}>{$t(label)}</button>
@@ -1054,7 +1054,7 @@
   <div class="block">
     <Eyebrow style="margin-bottom:8px;">{$t('檔案資訊')}</Eyebrow>
     <div class="metagrid">
-      {#if media.cam}<Mono dim>{$t('機身')}</Mono><Mono>{media.cam}</Mono>{/if}
+      {#if media.cam}<Mono dim>{$t('機型')}</Mono><Mono>{media.cam}</Mono>{/if}
       {#if media.lens}<Mono dim>{$t('鏡頭')}</Mono><Mono>{media.lens}</Mono>{/if}
       {#if exposure}<Mono dim>{$t('曝光')}</Mono><Mono>{exposure}</Mono>{/if}
       {#if media.tc}<Mono dim>TC</Mono><Mono>{media.tc}</Mono>{/if}
@@ -1062,7 +1062,7 @@
       {#if onSetColorProfile && media.kind !== 'audio'}
         <Mono dim>{$t('色彩')}</Mono>
         <div class="cprow">
-          <select class="cpsel" value={colorProfile || ''} disabled={cpBusy} on:change={pickProfile} title={$t('log 素材的色彩設定檔（縮圖、關鍵畫面、播放器套用）')}>
+          <select class="cpsel" value={colorProfile || ''} disabled={cpBusy} on:change={pickProfile} title={$t('log 素材的色彩設定檔。縮圖與播放器會立即套用，關鍵影格會在執行「重做畫面分析」之後套用。')}>
             <option value="">{$t('未指定')}</option>
             <option value="none">{$t('非 log（不套用）')}</option>
             {#each vendors as v}
@@ -1084,7 +1084,7 @@
         {#if cpMsg || lutErr}<span></span><Mono style="font-size:10px;color:var(--danger);">{cpMsg || lutErr}</Mono>{/if}
       {/if}
     </div>
-    {#if unread.length}<div class="unread">{$t('檔案裡沒有讀到{list}。', { list: unread.join($t('、')) })}</div>{/if}
+    {#if unread.length}<div class="unread">{$t('檔案中找不到{list}的資料。', { list: unread.join($t('、')) })}</div>{/if}
   </div>
 
   {#if tags || hasCanon}
@@ -1096,7 +1096,7 @@
             <Mono dim style="font-size:9.5px;letter-spacing:0.06em;">{$t('自動 {auto} · 手動 {manual}', { auto: autoCount, manual: manualCount })}</Mono>
           {/if}
           {#if hasCanon}
-            <button class="tagtoggle" on:click={toggleTagView} title={$t('切換：AI 給的全部標籤 ⇄ 合併同義詞之後的標籤')}>
+            <button class="tagtoggle" on:click={toggleTagView} title={$t('切換顯示：所有原始標籤 ⇄ 合併同義詞後的標籤')}>
               {useCanon ? $t('精簡') : $t('原始')} ⇄
             </button>
           {/if}
@@ -1122,7 +1122,7 @@
         </div>
         {#if onAddTag}
           <form class="tagadd" on:submit|preventDefault={submitTag}>
-            <input class="ak-input taginput" placeholder={$t('加標籤…')} bind:value={tagInput} />
+            <input class="ak-input taginput" placeholder={$t('新增標籤…')} bind:value={tagInput} />
             <button class="ak-btn tagaddbtn" type="submit" disabled={!tagInput.trim()}>＋</button>
           </form>
         {/if}
@@ -1141,7 +1141,7 @@
           <div class="person">
             <span class="pname">{p.name}</span>
             {#if p.start_s != null && (useVideo || useAudio)}
-              <button class="ptime seek" title={$t('跳到 {range} 起點', { range: formatIdentityRange(p) })} on:click={() => seekTo(p.start_s)}>{formatIdentityRange(p)}</button>
+              <button class="ptime seek" title={$t('跳至 {range} 的起點', { range: formatIdentityRange(p) })} on:click={() => seekTo(p.start_s)}>{formatIdentityRange(p)}</button>
             {:else}
               <Mono dim style="font-size:10px;">{formatIdentityRange(p)}</Mono>
             {/if}
@@ -1157,9 +1157,9 @@
       {#if onAddIdentity}
         {#if personOpen}
           <div class="personadd">
-            <Mono dim style="font-size:9.5px;">{$t('範圍：{range}', { range: formatIdentityRange(personRange) })}{personRange.start_s == null ? $t('（未設 IN/OUT）') : '（IN/OUT）'}</Mono>
+            <Mono dim style="font-size:9.5px;">{$t('範圍：{range}', { range: formatIdentityRange(personRange) })}{personRange.start_s == null ? $t('（未設定 IN/OUT）') : '（IN/OUT）'}</Mono>
             <div class="personrow">
-              <input class="ak-input taginput" placeholder={$t('名字… Enter 送出 · Esc 取消')} bind:this={personEl}
+              <input class="ak-input taginput" placeholder={$t('姓名… Enter 送出 · Esc 取消')} bind:this={personEl}
                 bind:value={personInput} on:keydown={onPersonKey} disabled={personBusy}
                 role="combobox" aria-expanded={personSuggest.length > 0} aria-autocomplete="list" aria-controls="person-suggest" />
               <button class="ak-btn tagaddbtn" on:click={() => submitPerson(personHi >= 0 ? personSuggest[personHi] : personInput)}
@@ -1178,8 +1178,8 @@
           </div>
         {:else}
           <button class="ak-btn personbtn" on:click={openPerson}
-            title={personRange.start_s == null ? $t('標註整支片出現的人物') : $t('標註 IN/OUT 範圍內出現的人物')}>
-            {$t('標人物')}{personRange.start_s == null ? $t('（整支片）') : `（${formatIdentityRange(personRange)}）`}
+            title={personRange.start_s == null ? $t('標註整支素材中出現的人物') : $t('標註 IN/OUT 範圍內出現的人物')}>
+            {$t('標註人物')}{personRange.start_s == null ? $t('（整支素材）') : `（${formatIdentityRange(personRange)}）`}
           </button>
         {/if}
       {/if}
@@ -1195,7 +1195,7 @@
       <Mono dim style="font-size:9.5px;">IN {_tcf(inSec)} · OUT {_tcf(outSec)}</Mono>
     </div>
     {#if useVideo || useAudio}
-      <div class="keyhints" aria-label={$t('快捷鍵')}>
+      <div class="keyhints" aria-label={$t('鍵盤快速鍵')}>
         {#each KEY_HINTS as [k, what]}<span class="kh"><kbd>{$t(k)}</kbd>{$t(what)}</span>{/each}
       </div>
     {/if}
@@ -1203,8 +1203,8 @@
       <!-- frame-exact stepper: step one frame, mark at the exact frame boundary.
            The readout shows the frame rVFC confirms is actually on screen. -->
       <div class="frametools">
-        <button class="ak-btn fstep" on:click={() => stepFrame(-1)} title={$t('上一格（,）')}>◂ {$t('格')}</button>
-        <button class="ak-btn fstep" on:click={() => stepFrame(1)} title={$t('下一格（.）')}>{$t('格')} ▸</button>
+        <button class="ak-btn fstep" on:click={() => stepFrame(-1)} title={$t('上一影格（,）')}>◂ {$t('影格')}</button>
+        <button class="ak-btn fstep" on:click={() => stepFrame(1)} title={$t('下一影格（.）')}>{$t('影格')} ▸</button>
         <Mono dim style="font-size:9.5px;margin-left:6px;align-self:center;">
           f{curFrame} · {_tcf(curFrame / fps)} · {fps.toFixed(fps % 1 ? 3 : 0)}fps
         </Mono>
@@ -1212,12 +1212,12 @@
     {/if}
     {#if useVideo || useAudio}
       <div class="inout">
-        <button class="ak-btn io" on:click={setIn} title={frameExact ? $t('設 IN（貼齊目前影格 · i）') : $t('設 IN（目前播放位置 · i）')}>{$t('設 IN')}</button>
-        <button class="ak-btn io" on:click={setOut} title={frameExact ? $t('設 OUT（貼齊目前影格 · o）') : $t('設 OUT（目前播放位置 · o）')}>{$t('設 OUT')}</button>
+        <button class="ak-btn io" on:click={setIn} title={frameExact ? $t('設定 IN（對齊目前影格 · i）') : $t('設定 IN（目前播放位置 · i）')}>{$t('設定 IN')}</button>
+        <button class="ak-btn io" on:click={setOut} title={frameExact ? $t('設定 OUT（對齊目前影格 · o）') : $t('設定 OUT（目前播放位置 · o）')}>{$t('設定 OUT')}</button>
         {#if inSec != null || outSec != null}
           <button class="ak-btn io clr" on:click={clearInOut} title={$t('清除 IN/OUT')}>{$t('清除')}</button>
           <Mono dim style="font-size:9.5px;margin-left:auto;align-self:center;">
-            {#if frameExact && inSec != null && outSec != null}{$t('{n} 格', { n: secToFrame(outSec) - secToFrame(inSec) })}{:else}{$t('匯出將套用此區間')}{/if}
+            {#if frameExact && inSec != null && outSec != null}{$t('{n} 個影格', { n: secToFrame(outSec) - secToFrame(inSec) })}{:else}{$t('標有 ✂ 的匯出項目套用此區間')}{/if}
           </Mono>
         {/if}
       </div>
@@ -1226,14 +1226,14 @@
       <div class="dragout">
         {#if dragState === 'ready'}
           <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="draghandle" draggable="true" on:dragstart={onDragHandle} title={$t('拖到 DaVinci Resolve、Premiere 或 Finder')}>
+          <div class="draghandle" draggable="true" on:dragstart={onDragHandle} title={$t('拖曳至 DaVinci Resolve、Premiere，或 Finder／檔案總管')}>
             <img bind:this={dragImgEl} src={thumbUrl || ''} alt="" draggable="false" style="display:none;" />
             ⇱ {dragTrim ? $t('拖出 IN/OUT 片段') : $t('拖出原始檔')}
           </div>
         {:else if dragState === 'preparing'}
-          <Mono dim style="font-size:10.5px;">{dragTrim ? $t('切 IN/OUT 片段中…') : $t('準備中…')}</Mono>
+          <Mono dim style="font-size:10.5px;">{dragTrim ? $t('正在擷取 IN/OUT 片段…') : $t('準備中…')}</Mono>
         {:else if dragState === 'error'}
-          <button class="ak-btn" on:click={() => prepareDrag()}>{$t('重試拖出')}</button>
+          <button class="ak-btn" on:click={() => prepareDrag()}>{$t('重新拖出')}</button>
         {/if}
         {#if dragMsg}<Mono dim style="font-size:10px;display:block;margin-top:3px;">{dragMsg}</Mono>{/if}
       </div>
@@ -1251,7 +1251,7 @@
           <button
             class="langtab"
             class:on={lt.lang === viewLang}
-            title={lt.active ? $t('主要（被搜尋／匯出）') : $t('檢視此語言')}
+            title={lt.active ? $t('主要逐字稿（用於搜尋與匯出）') : $t('檢視此語言')}
             on:click={() => onViewLang && onViewLang(lt.lang)}
           >{(lt.lang || '?').toUpperCase()}{lt.active ? ' ●' : ''}</button>
         {/each}
@@ -1263,7 +1263,7 @@
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <div class="lines" class:correctable={!!onCorrect} bind:this={linesEl} on:mouseup={onLinesMouseUp}>
       {#if lines.length === 0}
-        <Mono dim style="font-size:11px;">{$t('（沒有說話聲）')}</Mono>
+        <Mono dim style="font-size:11px;">{$t('（沒有逐字稿）')}</Mono>
       {:else}
         {#each lines as [tc, text, hl, t], i}
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -1276,13 +1276,13 @@
       {/if}
     </div>
     {#if onCorrect && lines.length}
-      <div class="corrhint">{$t('選取一段字（或雙擊一個詞）可校正錯字')}</div>
+      <div class="corrhint">{$t('選取一段文字（或按兩下單一詞彙）即可校正錯字')}</div>
     {/if}
     {#if corr}
       <div class="corrpop" class:form={corr.stage === 'form'} bind:this={corrEl}
         style={popStyle(corr)}>
         {#if corr.stage === 'chip'}
-          <button class="corrchip" on:click={openCorrForm} title={$t('把這段字的正確寫法教給本專案')}>{$t('校正「{from}」…', { from: corr.from })}</button>
+          <button class="corrchip" on:click={openCorrForm} title={$t('將此段文字的正確寫法加入素材庫的校正字典')}>{$t('校正「{from}」…', { from: corr.from })}</button>
         {:else if corr.stage === 'refuse'}
           <div class="corrrefuse" role="status">{corr.reason}</div>
         {:else}
@@ -1293,7 +1293,7 @@
               disabled={corr.busy} aria-label={$t('正確寫法')} placeholder={$t('正確寫法')} />
             <label class="corrapply">
               <input type="checkbox" bind:checked={corr.apply} disabled={corr.busy} />
-              {$t('套用到本專案所有逐字稿')}
+              {$t('套用至素材庫的所有逐字稿')}
             </label>
             {#if corr.err}<div class="correrr" role="alert">{corr.err}</div>{/if}
             <div class="corractions">
@@ -1313,7 +1313,7 @@
     <div class="block">
       <div class="blockhead">
         <Eyebrow>{$t('場景時間軸')}</Eyebrow>
-        <Mono dim style="font-size:9.5px;">{$t('{n} 場景', { n: frameScenes.length })}</Mono>
+        <Mono dim style="font-size:9.5px;">{$t('{n} 個場景', { n: frameScenes.length })}</Mono>
       </div>
       <div class="scenes">
         {#each frameScenes as sc, i}
@@ -1329,7 +1329,7 @@
                 {#if sc.content_type && sc.content_type !== 'Undefined'}<span class="chip">{sc.content_type}</span>{/if}
                 {#if sc.edit_position}<span class="chip pos">{sc.edit_position}</span>{/if}
                 {#if sc.atmosphere}<span class="chip dim">{sc.atmosphere}</span>{/if}
-                {#if sc.energy}<span class="chip dim">{$t('能量 {energy}', { energy: sc.energy })}</span>{/if}
+                {#if sc.energy}<span class="chip dim">{$t('動感 {energy}', { energy: sc.energy })}</span>{/if}
               </div>
               {#if sc.description}<div class="scenedesc">{sc.description}</div>{/if}
               {#if sc.edit_reason}<div class="scenereason">▸ {sc.edit_reason}</div>{/if}
@@ -1350,26 +1350,26 @@
           {/each}
         </select>
         <button class="ak-btn rebtn" disabled={!!reBusy} on:click={() => askReprocess('retranscribe')}>
-          {reBusy === 'retranscribe' ? (reProgress ? $t('轉錄中… {progress}', { progress: reProgress }) : $t('轉錄中…')) : $t('重轉錄')}
+          {reBusy === 'retranscribe' ? (reProgress ? $t('轉錄中… {progress}', { progress: reProgress }) : $t('轉錄中…')) : $t('重新轉錄')}
         </button>
       </div>
       <div class="reprow">
         <button class="ak-btn rebtn" disabled={!!reBusy} on:click={() => doReprocess('retry-vision')}>
-          {reBusy === 'retry-vision' ? (reProgress ? $t('分析中… {progress}', { progress: reProgress }) : $t('分析中…')) : $t('重新分析畫面')}
+          {reBusy === 'retry-vision' ? (reProgress ? $t('分析中… {progress}', { progress: reProgress }) : $t('分析中…')) : $t('補齊畫面描述')}
         </button>
         <button class="ak-btn rebtn" disabled={!!reBusy} on:click={() => askReprocess('reingest')}>
-          {reBusy === 'reingest' ? $t('重建中…') : $t('完整重建')}
+          {reBusy === 'reingest' ? $t('分析中…') : $t('重做畫面分析')}
         </button>
       </div>
       <div class="reprow">
         <button class="ak-btn rebtn" disabled={!!reBusy} on:click={() => doReprocess('proxy')}>
-          {reBusy === 'proxy' ? $t('排入中…') : $t('建立 proxy')}
+          {reBusy === 'proxy' ? $t('排入佇列中…') : $t('建立 proxy')}
         </button>
         <!-- ProRes Proxy into <source dir>/Proxy/<name>.mov, with source TC and
              every audio track, so Resolve can relink it. Not the button above:
              that one is the 720p H.264 the browser plays. -->
-        <button class="ak-btn rebtn" disabled={!!reBusy} title={$t('ProRes Proxy 寫到原始檔旁的 Proxy/，保留 TC 與全部音軌；不覆蓋既有檔')} on:click={() => doReprocess('editor-proxy')}>
-          {reBusy === 'editor-proxy' ? (reProgress ? $t('生成中… {progress}', { progress: reProgress }) : $t('生成中…')) : $t('剪輯用 proxy')}
+        <button class="ak-btn rebtn" disabled={!!reBusy} title={$t('ProRes Proxy 儲存在原始檔旁的 Proxy/ 資料夾，保留時間碼與所有音軌，不覆寫既有檔案')} on:click={() => doReprocess('editor-proxy')}>
+          {reBusy === 'editor-proxy' ? (reProgress ? $t('建立中… {progress}', { progress: reProgress }) : $t('建立中…')) : $t('剪輯用 proxy')}
         </button>
       </div>
       {#if reMsg}<Mono dim style="font-size:10px;line-height:1.45;display:block;">{reMsg}</Mono>{/if}
@@ -1381,7 +1381,7 @@
     <!-- Last thing in the panel, away from the export buttons: the one action here
          that takes a clip out of the library (Trash keeps it for a while). -->
     <div class="block">
-      <button class="ak-btn del" on:click={onDelete} title={$t('刪除素材（移至回收桶，可還原）')}>{$t('刪除素材')}</button>
+      <button class="ak-btn del" on:click={onDelete} title={$t('從素材庫刪除此素材。原始檔若位於素材庫資料夾內，會移至回收桶。')}>{$t('刪除素材')}</button>
     </div>
   {/if}
 

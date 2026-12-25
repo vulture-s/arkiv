@@ -101,8 +101,7 @@ def _write_export(dest: Path, content: str) -> None:
             except PermissionError:
                 if attempt == 4:
                     raise ApiError(
-                        409, "無法取代 {path}：檔案正被其他程式開著，或是唯讀。"
-                             "關閉後再匯出一次；原本的檔案沒有被動到。", path=str(dest))
+                        409, "無法取代 {path}：檔案可能已在其他程式中開啟，或是唯讀檔案。請先關閉該檔案再重新匯出；原有檔案未受影響。", path=str(dest))
                 time.sleep(0.25)
     finally:
         try:
@@ -199,7 +198,7 @@ def export_metadata_csv_to(
         try:
             media_ids = [int(i) for i in body.ids]
         except (TypeError, ValueError):
-            raise HTTPException(400, "ids 必須是整數 list")
+            raise HTTPException(400, "ids 必須是整數陣列")
     _write_export(dest, _build_metadata_csv(media_ids=media_ids))
     return {"ok": True, "path": str(dest), "size": dest.stat().st_size, "rows": len(media_ids) if media_ids is not None else None}
 
@@ -241,9 +240,9 @@ def export_media(
     # frames (the default, unchanged) or the transcript's segments (8.2i).
     markers = (markers or "frames").lower()
     if markers not in MARKER_SOURCES:
-        raise ApiError(422, "markers 必須是 {allowed}", allowed="/".join(MARKER_SOURCES))
+        raise ApiError(422, "markers 的值必須為 {allowed}", allowed="/".join(MARKER_SOURCES))
     if markers != "frames" and fmt not in MARKER_FMTS:
-        raise ApiError(422, "markers={markers} 只適用於 {fmts}", markers=markers, fmts="/".join(MARKER_FMTS))
+        raise ApiError(422, "markers={markers} 僅適用於 {fmts}", markers=markers, fmts="/".join(MARKER_FMTS))
     rec = db.get_record_by_id(media_id)
     if not rec:
         raise HTTPException(404, "找不到")
@@ -458,7 +457,7 @@ def export_media(
             headers=_attachment_headers(stem, "fcpxml"),
         )
 
-    raise ApiError(400, "不支援的格式：{fmt}。請使用 srt/vtt/txt/edl/edl-markers/fcpxml", fmt=fmt)
+    raise ApiError(400, "不支援的格式：{fmt}。可用格式：srt、vtt、txt、edl、edl-markers、fcpxml", fmt=fmt)
 
 
 class ExportToRequest(BaseModel):
@@ -585,16 +584,16 @@ def export_timeline(
     """
     fmt = (fmt or "").lower()
     if fmt not in ("edl", "srt", "fcpxml"):
-        raise ApiError(400, "批次匯出僅支援 edl / srt / fcpxml，收到：{fmt}", fmt=fmt)
+        raise ApiError(400, "時間軸匯出僅支援 edl、srt、fcpxml，收到的格式為：{fmt}", fmt=fmt)
 
     try:
         id_list = [int(x) for x in ids.split(",") if x.strip()]
     except ValueError:
-        raise HTTPException(400, "ids 必須是逗號分隔的整數，例如 ids=3,1,7")
+        raise HTTPException(400, "ids 必須是以逗號分隔的整數，例如 ids=3,1,7")
     if not id_list:
         raise HTTPException(400, "ids 不可為空")
     if len(id_list) > 500:
-        raise HTTPException(400, "一次最多 500 支")
+        raise HTTPException(400, "單次最多處理 500 支素材")
 
     recs = []
     missing = []

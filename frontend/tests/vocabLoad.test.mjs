@@ -14,12 +14,12 @@ test('request failure blocks saving and says why', () => {
   const s = vocabLoadState(null, new Error('arkiv API 503 on /api/corrections'))
   assert.deepEqual(s.rules, [])
   assert.equal(s.canSave, false)
-  assert.match(s.msg, /讀取失敗/)
+  assert.match(s.msg, /無法讀取/)
   assert.match(s.msg, /503/)
 })
 
 test('backend load_error is shown; saving stays allowed (server keeps a .bak)', () => {
-  const s = vocabLoadState({ rules: [], load_error: 'corrections.json 無法讀取（JSONDecodeError: …）' }, null)
+  const s = vocabLoadState({ rules: [], load_error: '無法讀取 corrections.json（JSONDecodeError: …）' }, null)
   assert.equal(s.canSave, true)
   assert.match(s.msg, /無法讀取/)
   assert.match(s.msg, /\.bak/)

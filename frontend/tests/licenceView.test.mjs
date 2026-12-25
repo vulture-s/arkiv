@@ -19,9 +19,9 @@ const fileOf = (text, size = text.length) => ({ size, text: async () => text })
 
 test('a picked file becomes a record, or a sentence a person can act on', async () => {
   assert.deepEqual(await readLicenceFile(fileOf('{"key":"K"}')), { key: 'K' })
-  await assert.rejects(readLicenceFile(fileOf('not json')), /不是 arkiv 授權檔（不是 JSON）/)
-  await assert.rejects(readLicenceFile(fileOf('{}', 20000)), /檔案太大/)
-  await assert.rejects(readLicenceFile(null), /沒有選擇檔案/)
+  await assert.rejects(readLicenceFile(fileOf('not json')), /不是 arkiv 授權檔（不是 JSON 格式）/)
+  await assert.rejects(readLicenceFile(fileOf('{}', 20000)), /檔案過大/)
+  await assert.rejects(readLicenceFile(null), /未選擇檔案/)
 })
 
 test('a rejection reads as a next step; unknown reasons and other errors pass through', async () => {
@@ -29,7 +29,7 @@ test('a rejection reads as a next step; unknown reasons and other errors pass th
   const rej = (message) => ({ code: 'licence_rejected', body: { detail: { code: 'licence_rejected', message } }, message: 'arkiv API 400 on /api/licence：' + message })
   assert.match(rejectReason(rej('this licence file is not signed; licences issued before 2026-10-08 need to be re-issued by the licensor')), /沒有簽章/)
   assert.match(rejectReason(rej('signature does not match')), /簽章不符/)
-  assert.match(rejectReason(rej('licence was signed with an unknown key')), /更新到最新版/)
+  assert.match(rejectReason(rej('licence was signed with an unknown key')), /更新至最新版本/)
   assert.equal(rejectReason(rej('something new')), 'something new')
-  assert.equal(rejectReason(new Error('這個檔案不是 arkiv 授權檔（不是 JSON）')), '這個檔案不是 arkiv 授權檔（不是 JSON）')
+  assert.equal(rejectReason(new Error('此檔案不是 arkiv 授權檔（不是 JSON 格式）')), '此檔案不是 arkiv 授權檔（不是 JSON 格式）')
 })

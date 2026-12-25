@@ -27,13 +27,13 @@ test('edge whitespace (double-click / triple-click) is trimmed', () => {
 test('cross-segment selection is refused, not spliced', () => {
   const r = selectionToFrom({ startSeg: 1, endSeg: 2, text: '第十七天。\n中間', segText: SEG })
   assert.equal(r.ok, false)
-  assert.match(r.reason, /跨了兩段/)
+  assert.match(r.reason, /跨越兩段/)
 })
 
 test('an inner newline is treated as cross-segment even if the DOM said one segment', () => {
   const r = selectionToFrom({ startSeg: 1, endSeg: 1, text: '天。\n中間', segText: SEG })
   assert.equal(r.ok, false)
-  assert.match(r.reason, /跨了兩段/)
+  assert.match(r.reason, /跨越兩段/)
 })
 
 test('an end outside transcript text (timecode column) is refused', () => {
@@ -74,8 +74,8 @@ test('describeLearn: applied → names the rule and how many clips changed', () 
     applied: { media_updated: 3, total_hits: 7, backup: 'recorrect-x.json' },
   }, true)
   assert.match(msg, /「李東煙」→「李多慧」/)
-  assert.match(msg, /熱詞/)
-  assert.match(msg, /3 支素材、7 處/)
+  assert.match(msg, /下次轉錄時將提供給模型參考/)
+  assert.match(msg, /3 支素材，共 7 處/)
 })
 
 test('describeLearn: applied but zero hits says so; update says 更新', () => {
@@ -84,17 +84,17 @@ test('describeLearn: applied but zero hits says so; update says 更新', () => {
     applied: { media_updated: 0, total_hits: 0, backup: null },
   }, true)
   assert.match(msg, /更新既有規則/)
-  assert.match(msg, /沒有命中/)
-  assert.doesNotMatch(msg, /熱詞/)
+  assert.match(msg, /沒有符合的文字/)
+  assert.doesNotMatch(msg, /下次轉錄時/)
 })
 
 test('describeLearn: not applied says existing transcripts were left alone', () => {
   const msg = describeLearn({ rule: { from: 'a', to: 'b' }, created: true, hotword: false }, false)
-  assert.match(msg, /未改寫既有逐字稿/)
+  assert.match(msg, /未修改既有逐字稿/)
 })
 
 test('one end unresolved but the text spans a line break → cross-segment reason', () => {
   const r = selectionToFrom({ startSeg: 0, endSeg: null, text: '來賓是李東煙。\n00:04\n她剛', segText: SEG })
   assert.equal(r.ok, false)
-  assert.match(r.reason, /跨了兩段/)
+  assert.match(r.reason, /跨越兩段/)
 })

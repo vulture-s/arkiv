@@ -35,7 +35,7 @@ def _parse_ids_query(ids_query):
         try:
             parsed.append(int(raw))
         except ValueError:
-            raise ApiError(400, "無效的 media id: {raw}", raw=repr(raw))
+            raise ApiError(400, "無效的 media id：{raw}", raw=repr(raw))
     return parsed  # may be [] if all entries were blank → caller treats as filter-with-no-rows
 
 

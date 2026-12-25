@@ -372,13 +372,13 @@ fn kill_backend(app: &tauri::AppHandle) {
 /// Start the backend for `root` on a fresh port and wait for it. Ok(port) or Err.
 fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, String> {
     let port = free_port();
-    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動後端：{e}"))?;
+    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動 arkiv 服務：{e}"))?;
     app.state::<Backend>().0.lock().unwrap().replace(child);
     if wait_ready(port, Duration::from_secs(45)) {
         Ok(port)
     } else {
         kill_backend(app);
-        Err("後端 45 秒內沒有啟動".into())
+        Err("arkiv 服務未在 45 秒內啟動".into())
     }
 }
 
@@ -413,17 +413,17 @@ fn library_state(lib: tauri::State<'_, Library>) -> HashMap<&'static str, String
 fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let target = PathBuf::from(path.trim());
     if !target.is_absolute() || !target.is_dir() {
-        return Err("找不到這個資料夾，或它不是資料夾".into());
+        return Err("找不到此資料夾，或此路徑不是資料夾".into());
     }
     let lib = app.state::<Library>();
     let mut st = lib.0.lock().unwrap();
-    let spec = st.spec.clone().ok_or("後端尚未就緒")?;
+    let spec = st.spec.clone().ok_or("arkiv 服務尚未就緒")?;
     if same_dir(&st.active, &target) {
         return Ok(format!("http://127.0.0.1:{}", st.port));
     }
     match http_get_body(st.port, "/api/library/busy") {
         Some(body) if body.contains("\"busy\":true") => {
-            return Err(format!("有工作正在進行，等它完成再切換素材庫：{body}"));
+            return Err(format!("有工作正在進行中，請在完成後再切換素材庫：{body}"));
         }
         Some(_) => {}
         // The old backend is unreachable: nothing of its can be interrupted, so
@@ -445,9 +445,9 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
                 Ok(port) => {
                     st.port = port;
                     navigate_main(&app, port);
-                    Err(format!("{e}；已回到原本的素材庫"))
+                    Err(format!("{e}；已恢復為原本的素材庫"))
                 }
-                Err(e2) => Err(format!("{e}；原本的素材庫也起不來：{e2}")),
+                Err(e2) => Err(format!("{e}；原本的素材庫也無法啟動：{e2}")),
             }
         }
     }

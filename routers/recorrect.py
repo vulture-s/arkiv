@@ -75,7 +75,7 @@ def learn_correction(
     _assert_same_site(request)
     if body.apply and "ingest_write" not in _tok.get("scopes", ()):
         # rewriting transcripts is what /api/recorrect gates on ingest_write
-        raise HTTPException(403, "apply 需要 ingest_write scope")
+        raise HTTPException(403, "apply 需要 ingest_write 權限")
     raw = body.rule or {}
     try:
         learned = corrections.learn(raw.get("from"), raw.get("to"), raw.get("scope", "global"))

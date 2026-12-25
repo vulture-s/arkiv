@@ -195,9 +195,9 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("sony-slog3-sgamut3cine", "S-Log3 / S-Gamut3.Cine", "Sony", _slog3, _SGAMUT3_CINE),
     Profile("sony-slog3-sgamut3", "S-Log3 / S-Gamut3", "Sony", _slog3, _SGAMUT3),
     Profile("dji-dlog", "D-Log / D-Gamut", "DJI", _dlog, _DGAMUT,
-            "不是 D-Log M：DJI 沒有公開 D-Log M 的算式，請改匯入 DJI 的 .cube"),
+            "不適用於 D-Log M：DJI 未公開 D-Log M 的轉換公式，請改為匯入 DJI 提供的 .cube 檔"),
     Profile("insta360-ilog", "I-Log / BT.2020", "Insta360", _ilog, _BT2020,
-            "照 2025 年 7 月修訂的曲線；較舊韌體拍的 I-Log 可能不同"),
+            "依據 2025 年 7 月修訂的曲線；較舊韌體拍攝的 I-Log 可能不同"),
     Profile("canon-clog2-cinemagamut", "C-Log2 / Cinema Gamut", "Canon", _clog2, _CINEMA_GAMUT),
     Profile("canon-clog3-cinemagamut", "C-Log3 / Cinema Gamut", "Canon", _clog3, _CINEMA_GAMUT),
     Profile("nikon-nlog", "N-Log / BT.2020", "Nikon", _nlog, _BT2020),
@@ -205,7 +205,7 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("fujifilm-flog2", "F-Log2 / F-Gamut", "Fujifilm", _flog2, _BT2020),
     Profile("fujifilm-flog2c", "F-Log2 C / F-Gamut C", "Fujifilm", _flog2, _FGAMUT_C),
     Profile("apple-log", "Apple Log / BT.2020", "Apple", _applelog, _BT2020,
-            "不含 Apple Log 2（iPhone 17 Pro）：它的色域沒有公開"),
+            "不適用於 Apple Log 2（iPhone 17 Pro）：arkiv 尚未提供對應的設定檔"),
     Profile("panasonic-vlog", "V-Log / V-Gamut", "Panasonic", _vlog, _VGAMUT),
 ]}
 
@@ -400,7 +400,7 @@ def validate_cube(text: str) -> int:
             continue
         head = line.split()[0].upper()
         if head == "LUT_1D_SIZE":
-            raise InvalidLUT("只支援 3D LUT（這是 1D LUT）")
+            raise InvalidLUT("僅支援 3D LUT（此檔為 1D LUT）")
         if head == "LUT_3D_SIZE":
             try:
                 size = int(line.split()[1])
@@ -430,11 +430,11 @@ def save_user_lut(filename: str, data: bytes) -> str:
     """Validate and store an uploaded .cube in USER_LUT_DIR. Returns its profile id.
     Same-named file is replaced (re-import an updated vendor LUT)."""
     if len(data) > MAX_USER_LUT_BYTES:
-        raise InvalidLUT("檔案太大（上限 16 MB）")
+        raise InvalidLUT("檔案過大（上限 16 MB）")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise InvalidLUT("不是文字格式的 .cube")
+        raise InvalidLUT("不是文字格式的 .cube 檔")
     validate_cube(text)
     stem = _UNSAFE_NAME.sub("_", Path(filename or "").stem).strip(" ._") or "imported"
     USER_LUT_DIR.mkdir(parents=True, exist_ok=True)

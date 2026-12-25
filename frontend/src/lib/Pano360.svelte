@@ -93,7 +93,7 @@
   bind:this={container}
   on:pointerdown={down}
   role="img"
-  aria-label={$t('360 全景，拖曳可以環視')}
+  aria-label={$t('360 全景，拖曳即可環視')}
 >
   {#if !ready}<div class="loading">360 · {$t('載入中…')}</div>{/if}
   <div class="hint">{$t('360 · 拖曳環視')}</div>

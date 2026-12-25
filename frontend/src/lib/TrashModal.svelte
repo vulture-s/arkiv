@@ -28,7 +28,7 @@
       const r = await api.getTrash()
       items = (r && r.trash) || []
     } catch (e) {
-      msg = $t('讀取回收桶失敗: {error}', { error: e.message })
+      msg = $t('回收桶讀取失敗：{error}', { error: e.message })
     } finally {
       loading = false
     }
@@ -41,11 +41,11 @@
       const r = await api.restoreTrash(item.id)
       msg =
         r.ingest === 'triggered'
-          ? $t('已還原並觸發重新匯入：{name}', { name: r.restored_to || item.filename })
+          ? $t('已還原：{name}（已排入重新匯入）', { name: r.restored_to || item.filename })
           : $t('已還原：{name}', { name: r.restored_to || item.filename })
       items = items.filter((x) => x.id !== item.id)
     } catch (e) {
-      msg = $t('還原失敗: {error}', { error: e.message })
+      msg = $t('還原失敗：{error}', { error: e.message })
     } finally {
       busyId = null
     }
@@ -56,11 +56,11 @@
     msg = ''
     try {
       const r = await api.purgeTrash(ttlDays)
-      msg = $t('已清空 {n} 項', { n: r.purged })
+      msg = $t('已清除 {n} 個項目', { n: r.purged })
       items = ttlDays ? [] : items
       await load()
     } catch (e) {
-      msg = $t('清空失敗: {error}', { error: e.message })
+      msg = $t('清空失敗：{error}', { error: e.message })
     } finally {
       busyId = null
     }
@@ -82,7 +82,7 @@
   $: expiredItems = items.filter((it) => it.expires_at && Date.parse(it.expires_at) <= Date.now())
   $: purgeExpiredBytes = expiredItems.reduce((a, it) => a + (it.size_bytes || 0), 0)
   function askPurgeExpired() {
-    if (!expiredItems.length) { msg = $t('目前沒有過期的項目'); return }
+    if (!expiredItems.length) { msg = $t('目前沒有超過保留期限的項目'); return }
     confirmPurgeExpired = true
   }
 
@@ -129,7 +129,7 @@
       <div class="head">
         <Eyebrow>{$t('回收桶')}</Eyebrow>
         <div class="head-actions">
-          <button class="ak-btn" on:click={askPurgeExpired} disabled={busyId === 'purge' || !items.length} title={$t('清掉已經過了保留期限的素材')}>{$t('清空過期')}</button>
+          <button class="ak-btn" on:click={askPurgeExpired} disabled={busyId === 'purge' || !items.length} title={$t('清除超過保留期限的原始檔')}>{$t('清除過期項目')}</button>
           <button class="ak-btn danger" on:click={() => (confirmPurgeAll = true)} disabled={busyId === 'purge' || !items.length} title={$t('立即清空全部')}>{$t('清空全部')}</button>
           <button class="ak-btn" on:click={() => dispatch('close')}>{$t('關閉')}</button>
         </div>
@@ -140,14 +140,14 @@
       {#if loading}
         <div class="empty"><Mono dim>{$t('讀取中…')}</Mono></div>
       {:else if items.length === 0}
-        <div class="empty"><Mono dim>{$t('回收桶是空的。')}</Mono></div>
+        <div class="empty"><Mono dim>{$t('回收桶中沒有項目。')}</Mono></div>
       {:else}
         <div class="rows">
           {#each items as item (item.id)}
             <div class="row">
               <div class="meta">
                 <div class="fname">{item.filename}</div>
-                <Mono dim style="font-size:10px;">{$t('刪除 {deleted} · 過期 {expires}', { deleted: fmt(item.deleted_at), expires: fmt(item.expires_at) })}</Mono>
+                <Mono dim style="font-size:10px;">{$t('刪除日期 {deleted} · 保留至 {expires}', { deleted: fmt(item.deleted_at), expires: fmt(item.expires_at) })}</Mono>
               </div>
               <button class="ak-btn" on:click={() => restore(item)} disabled={busyId === item.id}>{$t('還原')}</button>
             </div>
@@ -162,7 +162,7 @@
 <ConfirmDialog
   open={confirmPurgeAll}
   danger
-  title={$t('永久清空回收桶？')}
+  title={$t('要永久清空回收桶嗎？')}
   message={$t('將永久刪除 {n} 個原始檔（共 {size}），無法復原。', { n: items.length, size: fmtBytes(purgeAllBytes) })}
   confirmLabel={$t('永久刪除')}
   busy={busyId === 'purge'}
@@ -173,8 +173,8 @@
 <ConfirmDialog
   open={confirmPurgeExpired}
   danger
-  title={$t('清空過期項目？')}
-  message={$t('將永久刪除 {n} 個已過保留期限的原始檔（共 {size}），無法復原。', { n: expiredItems.length, size: fmtBytes(purgeExpiredBytes) })}
+  title={$t('要清除超過保留期限的項目嗎？')}
+  message={$t('將永久刪除 {n} 個超過保留期限的原始檔（共 {size}），無法復原。', { n: expiredItems.length, size: fmtBytes(purgeExpiredBytes) })}
   confirmLabel={$t('永久刪除')}
   busy={busyId === 'purge'}
   on:cancel={() => (confirmPurgeExpired = false)}

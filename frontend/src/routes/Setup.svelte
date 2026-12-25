@@ -79,15 +79,15 @@
   $: pullItems = setup?.pull?.items || []
   $: itemFor = (name) => pullItems.find((i) => i.name === name)
   $: steps = [
-    { n: 1, title: $t('檢查這台電腦'), sub: $t('硬體、轉錄裝置、ffmpeg') },
-    { n: 2, title: $t('下載 AI 模型'), sub: missing.length ? $t('還缺 {n} 個', { n: missing.length }) : $t('都已就緒') },
-    { n: 3, title: $t('加入素材'), sub: $t('選資料夾、開始匯入') },
+    { n: 1, title: $t('檢查此電腦'), sub: $t('硬體、轉錄裝置、ffmpeg') },
+    { n: 2, title: $t('下載 AI 模型'), sub: missing.length ? $t('尚缺 {n} 個', { n: missing.length }) : $t('都已就緒') },
+    { n: 3, title: $t('加入素材'), sub: $t('選擇資料夾並開始匯入') },
   ].map((s) => ({ ...s, status: s.n < step ? 'done' : s.n === step ? 'active' : 'pending' }))
 </script>
 
 <div class="wiz" class:narrow={$win.w <= 900}>
   <PageBar title={$t('首次設定')} home={false} back={false}>
-    <button class="ak-btn" on:click={() => finish(true)}>{$t('略過，直接開始')}</button>
+    <button class="ak-btn" on:click={() => finish(true)}>{$t('略過設定，直接開始')}</button>
   </PageBar>
 
   <div class="body">
@@ -105,41 +105,41 @@
         {/each}
       </div>
       <div class="grow"></div>
-      <div class="stepnote"><Mono dim style="font-size:10.5px;line-height:1.6;">{$t('全部在這台電腦上執行。只會下載模型，你的素材不會上傳到任何地方。')}</Mono></div>
+      <div class="stepnote"><Mono dim style="font-size:10.5px;line-height:1.6;">{$t('素材都在此電腦上處理，不會上傳；arkiv 只會下載模型。')}</Mono></div>
     </div>
 
     <div class="detail">
       {#if error}
-        <Mono>{$t('讀不到設定狀態：{error}', { error })}</Mono>
+        <Mono>{$t('無法讀取設定狀態：{error}', { error })}</Mono>
         <button class="ak-btn" style="margin-top:12px;" on:click={refresh}>{$t('重試')}</button>
       {:else if !setup}
         <Mono dim>{$t('檢查中…')}</Mono>
       {:else if step === 1}
-        <Eyebrow style="margin-bottom:10px;">{$t('步驟 {n}/3', { n: 1 })} · {$t('這台電腦')}</Eyebrow>
-        <div class="ak-display big">{$t('先看看你的')}<br />{$t('硬體。')}</div>
+        <Eyebrow style="margin-bottom:10px;">{$t('步驟 {n}/3', { n: 1 })} · {$t('此電腦')}</Eyebrow>
+        <div class="ak-display big">{$t('檢查此電腦的')}<br />{$t('硬體。')}</div>
         <div class="grid2">
           <Mono dim>{$t('系統')}</Mono><Mono>{hw.os} · {hw.arch}</Mono>
-          <Mono dim>{$t('處理器')}</Mono><Mono>{hw.cpu} · {$t('{n} 核', { n: hw.cores })}</Mono>
-          <Mono dim>{$t('記憶體')}</Mono><Mono>{hw.ram_gb != null ? `${hw.ram_gb} GB` : $t('不明')}</Mono>
-          <Mono dim>{$t('顯示卡')}</Mono><Mono>{hw.gpu ? `${apiText(hw.gpu, 'name')}${hw.gpu.vram_gb && !hw.apple_silicon ? ` · ${hw.gpu.vram_gb} GB` : ''}` : $t('沒有偵測到獨立顯示卡')}</Mono>
+          <Mono dim>{$t('處理器')}</Mono><Mono>{hw.cpu} · {$t('{n} 核心', { n: hw.cores })}</Mono>
+          <Mono dim>{$t('記憶體')}</Mono><Mono>{hw.ram_gb != null ? `${hw.ram_gb} GB` : $t('未知')}</Mono>
+          <Mono dim>{$t('顯示卡')}</Mono><Mono>{hw.gpu ? `${apiText(hw.gpu, 'name')}${hw.gpu.vram_gb && !hw.apple_silicon ? ` · ${hw.gpu.vram_gb} GB` : ''}` : $t('未偵測到 NVIDIA 顯示卡')}</Mono>
           <Mono dim>{$t('轉錄裝置')}</Mono><Mono>{setup.transcribe.label}{setup.transcribe.note ? ` — ${apiText(setup.transcribe, 'note')}` : ''}</Mono>
-          <Mono dim>ffmpeg</Mono><Mono>{setup.ffmpeg ? $t('已安裝') : $t('沒有')}</Mono>
+          <Mono dim>ffmpeg</Mono><Mono>{setup.ffmpeg ? $t('已安裝') : $t('無')}</Mono>
         </div>
         {#if problems.length}
           <div class="warn">
             {#each problems as p}<Mono style="display:block;">◇ {p}</Mono>{/each}
-            <button class="ak-btn" style="margin-top:10px;" on:click={refresh}>{$t('處理好了，重新檢查')}</button>
+            <button class="ak-btn" style="margin-top:10px;" on:click={refresh}>{$t('已處理，重新檢查')}</button>
           </div>
         {/if}
         <div class="grow"></div>
         <div class="nav"><button class="ak-btn ak-btn--primary" on:click={() => (step = 2)}>{$t('下一步：AI 模型')}</button></div>
       {:else if step === 2}
         <Eyebrow style="margin-bottom:10px;">{$t('步驟 {n}/3', { n: 2 })} · {$t('AI 模型')}</Eyebrow>
-        <div class="ak-display big">{$t('在本機跑的')}<br />{$t('模型。')}</div>
+        <div class="ak-display big">{$t('在本機執行的')}<br />{$t('模型。')}</div>
         {#if !setup.ollama.running}
           <div class="warn">
-            <Mono style="display:block;">◇ {$t('Ollama 沒有在執行。畫面描述、語意搜尋與對話需要它——到 ollama.com 下載安裝並打開，再按重新檢查。')}</Mono>
-            <Mono dim style="display:block;margin-top:4px;">{$t('沒有 Ollama 也能匯入與轉錄，只是少了這三項。')}</Mono>
+            <Mono style="display:block;">◇ {$t('Ollama 未執行。畫面描述、語意搜尋與對話功能都需要 Ollama：請至 ollama.com 下載並安裝，開啟後按「重新檢查」。')}</Mono>
+            <Mono dim style="display:block;margin-top:4px;">{$t('未安裝 Ollama 時仍可匯入與轉錄，但無法使用上述三項功能，逐字稿也不會經過 AI 潤稿。')}</Mono>
             <button class="ak-btn" style="margin-top:10px;" on:click={refresh}>{$t('重新檢查')}</button>
           </div>
         {/if}
@@ -156,27 +156,27 @@
         </div>
         <div class="dlbox">
           {#if missing.length}
-            <Mono>{$t('還缺 {n} 個模型。可以現在下載，或等第一次匯入時再自動下載。', { n: missing.length })}</Mono>
+            <Mono>{$t('尚缺 {n} 個模型，請先下載。匯入時僅會自動下載 Whisper 語音模型。', { n: missing.length })}</Mono>
             <div class="grow"></div>
-            <button class="ak-btn ak-btn--primary" disabled={pulling} on:click={startPull}>{pulling ? $t('下載中…') : $t('現在下載')}</button>
-            <button class="ak-btn" on:click={() => (step = 3)}>{$t('等匯入時再下載')}</button>
+            <button class="ak-btn ak-btn--primary" disabled={pulling} on:click={startPull}>{pulling ? $t('下載中…') : $t('立即下載')}</button>
+            <button class="ak-btn" on:click={() => (step = 3)}>{$t('稍後下載')}</button>
           {:else}
-            <Mono>{$t('模型都已就緒。')}</Mono>
+            <Mono>{$t('所有模型都已就緒。')}</Mono>
             <div class="grow"></div>
             <button class="ak-btn ak-btn--primary" on:click={() => (step = 3)}>{$t('下一步：加入素材')}</button>
           {/if}
         </div>
         <div class="grow"></div>
-        <Mono dim style="font-size:10.5px;margin-top:16px;">{$t('想換畫面描述的模型：設定 → 畫面描述。關掉這頁，下載會繼續在背景跑。')}</Mono>
+        <Mono dim style="font-size:10.5px;margin-top:16px;">{$t('如需更換畫面描述模型，請至「設定 → 畫面描述」。關閉此頁後，下載仍會在背景繼續。')}</Mono>
       {:else}
         <Eyebrow style="margin-bottom:10px;">{$t('步驟 {n}/3', { n: 3 })} · {$t('加入素材')}</Eyebrow>
-        <div class="ak-display big">{$t('指給 arkiv')}<br />{$t('看你的素材。')}</div>
+        <div class="ak-display big">{$t('選擇素材的')}<br />{$t('存放位置。')}</div>
         <Mono dim style="font-size:13px;margin-top:14px;line-height:1.65;max-width:640px;display:block;">
-          {$t('arkiv 不會搬動或複製你的檔案，只在原地建索引。NAS 上的資料夾請先在 Finder／檔案總管連上，再到匯入畫面選它。')}
+          {$t('arkiv 不會移動或複製素材檔案，僅在原位置建立索引。若資料夾位於 NAS，請先在 Finder 連線（Mac），或對應為網路磁碟機（Windows），再在匯入畫面選擇。')}
         </Mono>
         <div class="grow"></div>
         <div class="nav">
-          <button class="ak-btn" on:click={() => finish(true)}>{$t('先看範例片')}</button>
+          <button class="ak-btn" on:click={() => finish(true)}>{$t('先以範例影片試用')}</button>
           <button class="ak-btn ak-btn--primary" on:click={() => finish(false)}>{$t('前往匯入')}</button>
         </div>
       {/if}

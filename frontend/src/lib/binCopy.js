@@ -20,30 +20,30 @@ export function createCopyTracker() {
     switch (ev.type) {
       case 'gate':
         return ev.action === 'skipped'
-          ? tr('⤫ 跳過 {clip} · {status}', { clip: `${ev.project_name}#${ev.media_id}`, status: ev.status })
-          : tr('＋ 排入 {clip}', { clip: `${ev.project_name}#${ev.media_id}` })
+          ? tr('⤫ 略過 {clip} · {status}', { clip: `${ev.project_name}#${ev.media_id}`, status: ev.status })
+          : tr('＋ 已排入 {clip}', { clip: `${ev.project_name}#${ev.media_id}` })
       case 'copy':
-        if (ev.error) { problems.push(tr('複製失敗 {file}', { file: ev.file })); return tr('✗ 複製失敗 {file}: {error}', { file: ev.file, error: ev.error }) }
-        return tr('⇄ 複製 {file} ({done}/{total})', { file: ev.file, done: ev.done, total: ev.total })
+        if (ev.error) { problems.push(tr('複製失敗：{file}', { file: ev.file })); return tr('✗ 複製失敗：{file}（{error}）', { file: ev.file, error: ev.error }) }
+        return tr('⇄ 複製 {file}（{done}/{total}）', { file: ev.file, done: ev.done, total: ev.total })
       case 'index':
-        if (ev.status === 'start') return tr('▸ 索引 {n} 檔…', { n: ev.files })
+        if (ev.status === 'start') return tr('▸ 正在為 {n} 個檔案建立索引…', { n: ev.files })
         if (ev.status === 'busy') {
-          problems.push(tr('未索引（已有匯入任務進行中，略過索引）')); busySkipped = true
-          return tr('✗ 略過索引：{reason}', { reason: (ev.error && tr(ev.error)) || tr('已有匯入任務進行中') })
+          problems.push(tr('未建立索引（另一項匯入正在進行中）')); busySkipped = true
+          return tr('✗ 未建立索引：{reason}', { reason: (ev.error && tr(ev.error)) || tr('另一項匯入正在進行中') })
         }
         if (ev.status === 'done' && ev.code === 0) return tr('▸ 索引完成')
-        problems.push(tr('索引失敗（代碼 {code}）', { code: ev.code }))
-        return tr('✗ 索引失敗（代碼 {code}）', { code: ev.code })
+        problems.push(tr('索引建立失敗（代碼 {code}）', { code: ev.code }))
+        return tr('✗ 索引建立失敗（代碼 {code}）', { code: ev.code })
       case 'log':
         return ev.line || null
       case 'registered':
-        if (ev.error) { problems.push(tr('註冊專案失敗：{error}', { error: ev.error })); return tr('✗ 註冊: {error}', { error: ev.error }) }
-        return tr('✓ 已註冊新專案「{name}」', { name: ev.name })
+        if (ev.error) { problems.push(tr('無法加入專案清單：{error}', { error: ev.error })); return tr('✗ 無法加入專案清單：{error}', { error: ev.error }) }
+        return tr('✓ 已將新專案「{name}」加入專案清單', { name: ev.name })
       case 'done':
         sawDone = true
         summary = ev.summary || null
         if (summary && summary.index_skipped_busy && !busySkipped) {
-          problems.push(tr('未索引（已有匯入任務進行中，略過索引）')); busySkipped = true
+          problems.push(tr('未建立索引（另一項匯入正在進行中）')); busySkipped = true
         }
         return null
       default:
@@ -53,16 +53,16 @@ export function createCopyTracker() {
 
   function outcome() {
     if (!sawDone) {
-      const msg = tr('複製中斷：沒有收到完成訊號，結果不完整 — 請檢查目的專案')
+      const msg = tr('複製已中斷，未收到完成訊號，結果可能不完整。請檢查目的地專案。')
       return { kind: 'error', msg: problems.length ? tr('{msg}（{problems}）', { msg, problems: problems.join(tr('；')) }) : msg }
     }
     const s = summary || {}
     const skipped = (s.skipped || []).length
     const base = skipped
-      ? tr('→ {dest}：{n} 支，略過 {skipped}', { dest: s.dest, n: s.copied ?? 0, skipped })
+      ? tr('→ {dest}：{n} 支，略過 {skipped} 支', { dest: s.dest, n: s.copied ?? 0, skipped })
       : tr('→ {dest}：{n} 支', { dest: s.dest, n: s.copied ?? 0 })
-    if (problems.length) return { kind: 'error', msg: tr('複製未完整 {base} · {problems}', { base, problems: problems.join(tr('；')) }) }
-    return { kind: 'ok', msg: tr('複製完成 {base}', { base }) }
+    if (problems.length) return { kind: 'error', msg: tr('未全部完成 {base} · {problems}', { base, problems: problems.join(tr('；')) }) }
+    return { kind: 'ok', msg: tr('已完成 {base}', { base }) }
   }
 
   return { handle, outcome, get summary() { return summary } }

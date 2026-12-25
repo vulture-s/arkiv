@@ -33,18 +33,18 @@
   // status → { label, sev }. sev: ok | warn | bad. Drives the badge colour.
   $: STATUS = {
     ok: { label: '✓', sev: 'ok' },
-    project_unregistered: { label: $t('未登記'), sev: 'warn' },
-    db_missing: { label: $t('庫無索引'), sev: 'warn' },
-    chroma_missing: { label: $t('庫無向量'), sev: 'warn' },
-    nas_unmounted: { label: $t('庫離線'), sev: 'warn' },
-    path_not_found: { label: $t('庫不存在'), sev: 'bad' },
+    project_unregistered: { label: $t('不在專案清單'), sev: 'warn' },
+    db_missing: { label: $t('素材庫無索引'), sev: 'warn' },
+    chroma_missing: { label: $t('無語意搜尋索引'), sev: 'warn' },
+    nas_unmounted: { label: $t('素材庫離線'), sev: 'warn' },
+    path_not_found: { label: $t('找不到素材庫'), sev: 'bad' },
     inaccessible: { label: $t('無法存取'), sev: 'warn' },
     timeout: { label: $t('逾時'), sev: 'warn' },
-    row_missing: { label: $t('已從庫刪除'), sev: 'bad' },
+    row_missing: { label: $t('已從素材庫刪除'), sev: 'bad' },
     // 這個 id 現在是另一支素材了（SQLite 會把刪掉的 id 發給下一次匯入）。
     // 是壞的一種，不是「找不到」——標成 bad，並在 title 說清楚。
-    id_reused: { label: $t('已換成別支'), sev: 'bad' },
-    file_missing: { label: $t('檔案不在'), sev: 'bad' },
+    id_reused: { label: $t('對應至其他素材'), sev: 'bad' },
+    file_missing: { label: $t('找不到原始檔'), sev: 'bad' },
     error: { label: $t('錯誤'), sev: 'warn' },
   }
   $: badge = (s) => STATUS[s] || { label: s || '?', sev: 'warn' }
@@ -67,7 +67,7 @@
       bins = r.bins || []
       if (!activeId && bins.length) select(bins[0].id)
       else if (activeId && !bins.find((b) => b.id === activeId)) { activeId = null; detail = null }
-    } catch (e) { loadErr = e.message; pushToast($t('讀取精選集失敗: {msg}', { msg: e.message }), 'error') }
+    } catch (e) { loadErr = e.message; pushToast($t('精選集讀取失敗：{msg}', { msg: e.message }), 'error') }
   }
 
   async function select(id) {
@@ -86,7 +86,7 @@
       // wrong bin). Mirrors MainLive.fetchDetail's guard.
       if (activeId === id) detail = d
     } catch (e) {
-      if (activeId === id) { pushToast($t('讀取精選集失敗: {msg}', { msg: e.message }), 'error'); detail = null }
+      if (activeId === id) { pushToast($t('精選集讀取失敗：{msg}', { msg: e.message }), 'error'); detail = null }
     }
     if (activeId === id) loading = false
   }
@@ -100,7 +100,7 @@
       await loadBins()
       select(b.id)
       pushToast($t('已建立精選集「{name}」', { name }))
-    } catch (e) { pushToast($t('建立失敗: {msg}', { msg: e.message }), 'error') }
+    } catch (e) { pushToast($t('建立失敗：{msg}', { msg: e.message }), 'error') }
   }
 
   async function removeItem(it) {
@@ -113,7 +113,7 @@
       const d = await api.removeBinItem(id, it.project_name, it.media_id)
       if (activeId === id) detail = d
       loadBins() // refresh counts
-    } catch (e) { pushToast($t('移除失敗: {msg}', { msg: e.message }), 'error') }
+    } catch (e) { pushToast($t('移除失敗：{msg}', { msg: e.message }), 'error') }
   }
 
   // ── copy-into-project dialog ──
@@ -152,17 +152,17 @@
   async function runCopy() {
     const body = { mode: copyMode, create_new: destKind === 'new', skip_vision: fastMode, no_embed: fastMode }
     if (destKind === 'new') {
-      if (!destPath.trim()) { pushToast($t('請填新專案路徑'), 'error'); return }
+      if (!destPath.trim()) { pushToast($t('請填寫新專案的路徑'), 'error'); return }
       body.dest = destPath.trim()
       if (destName.trim()) body.dest_name = destName.trim()
     } else {
-      if (!existingProj) { pushToast($t('請選目的專案'), 'error'); return }
+      if (!existingProj) { pushToast($t('請選擇目的地專案'), 'error'); return }
       body.dest = existingProj
     }
     // round-5 #35 (codex): copy the bin whose detail is OPEN (detail.id), not
     // whichever bin happens to be active at click time.
     const binId = detail && detail.id
-    if (!binId) { pushToast($t('請先選一個精選集'), 'error'); return }
+    if (!binId) { pushToast($t('請先選擇精選集'), 'error'); return }
     copyRunning = true; copyLog = []; copySummary = null
     copyTracker = createCopyTracker()
     try {
@@ -184,7 +184,7 @@
       const out = copyTracker.outcome()
       pushToast(out.msg, out.kind)
       loadBins(); select(binId)
-    } catch (e) { pushToast($t('複製失敗: {msg}', { msg: e.message }), 'error') }
+    } catch (e) { pushToast($t('複製失敗：{msg}', { msg: e.message }), 'error') }
     copyRunning = false
   }
 
@@ -201,8 +201,8 @@
       await api.renameBin(binId, name)
       renaming = false
       await loadBins(); await select(binId)
-      pushToast($t('已改名'))
-    } catch (e) { pushToast($t('改名失敗: {msg}', { msg: e.message }), 'error') }
+      pushToast($t('已重新命名'))
+    } catch (e) { pushToast($t('重新命名失敗：{msg}', { msg: e.message }), 'error') }
   }
 
   // Was the browser's native confirm() — the only one in an app that already has
@@ -215,30 +215,30 @@
       if (activeId === id) { activeId = null; detail = null }
       await loadBins()
       pushToast($t('已刪除精選集'))
-    } catch (e) { pushToast($t('刪除失敗: {msg}', { msg: e.message }), 'error') }
+    } catch (e) { pushToast($t('刪除失敗：{msg}', { msg: e.message }), 'error') }
     finally { delAsk = null }
   }
 
   onMount(loadBins)
 </script>
 
-<ConfirmDialog open={!!delAsk} danger title={$t('刪除精選集「{name}」？', { name: delAsk?.name || '' })}
-  message={$t('只刪這份清單，不動任何原始素材。')} confirmLabel={$t('刪除')}
+<ConfirmDialog open={!!delAsk} danger title={$t('要刪除精選集「{name}」嗎？', { name: delAsk?.name || '' })}
+  message={$t('僅刪除此清單，原始素材不受影響。')} confirmLabel={$t('刪除')}
   on:cancel={() => (delAsk = null)} on:confirm={doDel} />
 
 <div class="artboard" data-theme={theme}>
   <PageBar title={$t('精選集')}>
-    <a class="ak-btn" href="#/search-live">{$t('⌕ 搜尋加片')}</a>
+    <a class="ak-btn" href="#/search-live">{$t('⌕ 搜尋並加入素材')}</a>
   </PageBar>
 
   <div class="body">
     <!-- left: bin list + create -->
     <aside class="side">
-      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨庫引用')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨素材庫')}</Eyebrow>
       <div class="createrow">
         <input class="ak-input newname" placeholder={$t('新精選集名稱…')} bind:value={newName}
                on:keydown={(e) => e.key === 'Enter' && create()} />
-        <button class="ak-btn" on:click={create} title={$t('新建精選集')} aria-label={$t('新建精選集')}>＋</button>
+        <button class="ak-btn" on:click={create} title={$t('新增精選集')} aria-label={$t('新增精選集')}>＋</button>
       </div>
       <div class="binlist">
         {#each bins as b (b.id)}
@@ -249,11 +249,11 @@
         {/each}
         {#if loadErr}
           <div class="loaderr">
-            <Mono style="font-size:10.5px;display:block;">⚠ {$t('讀取精選集失敗: {msg}', { msg: loadErr })}</Mono>
+            <Mono style="font-size:10.5px;display:block;">⚠ {$t('精選集讀取失敗：{msg}', { msg: loadErr })}</Mono>
             <button class="ak-btn retry" on:click={loadBins}>{$t('重試')}</button>
           </div>
         {:else if !bins.length}
-          <Mono dim style="font-size:10.5px;display:block;padding:8px 2px;">{$t('尚無精選集 — 上方新建，或到搜尋頁把片加入')}</Mono>
+          <Mono dim style="font-size:10.5px;display:block;padding:8px 2px;">{$t('尚無精選集。請在上方新增，或在素材庫、搜尋頁選取素材後加入。')}</Mono>
         {/if}
       </div>
     </aside>
@@ -261,7 +261,7 @@
     <!-- right: active bin detail -->
     <main class="detail">
       {#if !detail}
-        <div class="empty">{bins.length ? $t('選一個精選集') : $t('精選集是跨素材庫的手動清單：在搜尋結果或格線選取片段後加入。')}</div>
+        <div class="empty">{bins.length ? $t('選擇精選集') : $t('精選集是手動挑選的清單，可以跨素材庫。請在搜尋結果或素材庫選取素材後加入。')}</div>
       {:else}
         <div class="dhead">
           {#if renaming}
@@ -269,15 +269,15 @@
             <!-- svelte-ignore a11y-autofocus -->
             <input class="ak-input renameinput" bind:value={renameVal} autofocus
                    on:keydown={(e) => { if (e.key === 'Enter') saveRename(); if (e.key === 'Escape') renaming = false }} />
-            <button class="ak-btn" on:click={saveRename}>{$t('存')}</button>
+            <button class="ak-btn" on:click={saveRename}>{$t('儲存')}</button>
           {:else}
             <div class="ak-display dname">{detail.name}</div>
-            <button class="ak-btn renamebtn" title={$t('改名')} aria-label={$t('改名')} on:click={startRename}>✎</button>
+            <button class="ak-btn renamebtn" title={$t('重新命名')} aria-label={$t('重新命名')} on:click={startRename}>✎</button>
           {/if}
-          <Mono dim style="font-size:10.5px;">{$t('{reachable}/{total} 可達', { reachable: detail.reachable, total: detail.item_count })}</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('{reachable}/{total} 可讀取', { reachable: detail.reachable, total: detail.item_count })}</Mono>
           <div class="grow"></div>
           {#if detail.item_count}
-            <button class="ak-btn ak-btn--primary" on:click={openCopy}>{$t('複製進新案 →')}</button>
+            <button class="ak-btn ak-btn--primary" on:click={openCopy}>{$t('加入專案 →')}</button>
           {/if}
           <button class="ak-btn danger" on:click={() => del(detail.id, detail.name)}>{$t('刪除精選集')}</button>
         </div>
@@ -291,7 +291,7 @@
             </div>
             {#if destKind === 'new'}
               <div class="cprow">
-                <input class="ak-input" style="flex:1" placeholder={$t('新專案資料夾路徑（例 /Volumes/NAS/新案）')} bind:value={destPath} />
+                <input class="ak-input" style="flex:1" placeholder={$t('新專案的資料夾路徑（例如 /Volumes/NAS/新專案）')} bind:value={destPath} />
                 <input class="ak-input" style="flex:0 1 160px" placeholder={$t('專案名稱（選填）')} bind:value={destName} />
               </div>
             {:else}
@@ -303,16 +303,16 @@
             {/if}
             <div class="cprow">
               <Mono dim style="font-size:10px;letter-spacing:0.08em;">{$t('方式')}</Mono>
-              <label class="radio" title={$t('新專案只記住舊庫原始檔的位置，不複製檔案（原檔不動、不佔空間；舊庫離線時會讀不到）')}>
-                <input type="radio" bind:group={copyMode} value="reference" /> {$t('索引引用（原檔不動）')}
+              <label class="radio" title={$t('新專案僅記錄原始檔的位置，不複製檔案；仍會產生縮圖與 proxy。原素材庫離線時無法讀取原始檔。')}>
+                <input type="radio" bind:group={copyMode} value="reference" /> {$t('參照原始檔（不複製）')}
               </label>
-              <label class="radio" title={$t('把檔案複製進新專案並校驗（可以單獨帶走，不怕舊庫離線；會多佔空間）')}>
+              <label class="radio" title={$t('將檔案複製至新專案並驗證。可單獨攜帶，不受原素材庫離線影響，但會占用額外空間。')}>
                 <input type="radio" bind:group={copyMode} value="copy" /> {$t('複製檔案')}
               </label>
             </div>
             <div class="cprow">
-              <label class="radio" title={$t('不重做畫面描述和搜尋索引（舊庫已經分析過，比較快；補跑之前，新專案不能用語意搜尋）')}>
-                <input type="checkbox" bind:checked={fastMode} /> {$t('快速（略過重分析）')}
+              <label class="radio" title={$t('僅重新轉錄，不產生畫面描述，也不建立語意搜尋索引。原素材庫的分析結果不會帶入新專案；如有需要，之後請在新專案中重新處理素材。')}>
+                <input type="checkbox" bind:checked={fastMode} /> {$t('快速（僅轉錄，不分析畫面）')}
               </label>
               <div class="grow"></div>
               <button class="ak-btn" on:click={() => (copyOpen = false)} disabled={copyRunning}>{$t('取消')}</button>
@@ -327,12 +327,12 @@
             {/if}
             {#if copySummary}
               <div class="cpsummary">
-                <Mono style="font-size:11px;font-weight:600;">{$t('完成 → {dest}：複製 {n} 支（{mode}）', { dest: copySummary.dest, n: copySummary.copied, mode: copySummary.mode === 'copy' ? $t('實體複製') : $t('索引引用') })}</Mono>
+                <Mono style="font-size:11px;font-weight:600;">{$t('完成 → {dest}：{n} 支（{mode}）', { dest: copySummary.dest, n: copySummary.copied, mode: copySummary.mode === 'copy' ? $t('檔案已複製') : $t('參照原始檔') })}</Mono>
                 {#if copySummary.index_skipped_busy}
-                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 還沒建索引：當時另一個匯入正在跑。檔案已經放好，但目的專案還搜不到，請稍後到目的專案再匯入一次')}</Mono>
+                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 尚未建立索引：另一項匯入正在進行中，目前無法在目的地專案搜尋這些素材。若方式為「複製檔案」，請稍後在目的地專案重新匯入；若為「參照原始檔」，請稍後重新執行一次。')}</Mono>
                 {/if}
                 {#if copySummary.skipped.length}
-                  <Mono style="font-size:10px;color:var(--ink);">{$t('略過 {n}：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>
+                  <Mono style="font-size:10px;color:var(--ink);">{$t('略過 {n} 支：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>
                 {/if}
               </div>
             {/if}
@@ -342,7 +342,7 @@
         {#if loading}
           <Mono dim style="font-size:10.5px;">{$t('載入中…')}</Mono>
         {:else if !detail.item_count}
-          <div class="empty">{$t('這個精選集還沒有片 — 到')} <a href="#/search-live">{$t('搜尋頁')}</a> {$t('選片「加入精選集」')}</div>
+          <div class="empty">{$t('此精選集尚無素材。請至')} <a href="#/search-live">{$t('搜尋頁')}</a> {$t('，將搜尋範圍設為「所有專案」，選取素材後按「加入精選集」。')}</div>
         {:else}
           {#each groups as g (g.name)}
             <section class="rgroup">
@@ -351,7 +351,7 @@
                 <div class="ak-display gproj">{g.name}</div>
                 <Mono dim style="font-size:10.5px;">{g.items.length}</Mono>
                 <div class="grow"></div>
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('結果在其他專案的資料庫 · 唯讀，無法在此開啟/播放')}>{$t('唯讀 · 跨庫')}</Mono>
+                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('素材位於各自的素材庫，此處僅供檢視，無法開啟或播放')}>{$t('唯讀 · 跨素材庫')}</Mono>
               </div>
               <div class="rows">
                 {#each g.items as it (it.project_name + ':' + it.media_id)}
@@ -364,11 +364,11 @@
                     <div class="rbadge">
                       <span class="badge {bd.sev}"
                             title={it.status === 'id_reused'
-                              ? $t('這個編號現在指到另一支素材（當初加入的是 {file}）', { file: it.filename || '?' })
+                              ? $t('此編號目前對應另一支素材（加入時為 {file}）', { file: it.filename || '?' })
                               : it.status}>{bd.label}</span>
                     </div>
                     <div class="raction">
-                      <button class="ak-btn xbtn" title={$t('從精選集移除（不動原檔）')} aria-label={$t('從精選集移除（不動原檔）')} on:click={() => removeItem(it)}>×</button>
+                      <button class="ak-btn xbtn" title={$t('從精選集移除（原始檔不受影響）')} aria-label={$t('從精選集移除（原始檔不受影響）')} on:click={() => removeItem(it)}>×</button>
                     </div>
                   </div>
                 {/each}

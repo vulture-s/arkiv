@@ -21,7 +21,7 @@
   $: narrow = $shell.layout === 'narrow'
 
   // Tooltip on ◐: which theme is on, in the words the settings page uses.
-  $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('跟隨系統') }[$themePref] || $themePref
+  $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('使用系統設定') }[$themePref] || $themePref
 
   let searchEl
   // Enter → ranked search screen; SearchLive reads ?q= (+ ?all=1) on mount, so the
@@ -55,7 +55,7 @@
   <div class="logo">
     {#if panels}
       <button class="ptoggle" class:on={$shell.poolMode !== 'hidden'} aria-pressed={$shell.poolMode !== 'hidden'}
-        title={$t('側欄')} aria-label={$t('側欄')} on:click={togglePool}>◧</button>
+        title={$t('側邊欄')} aria-label={$t('側邊欄')} on:click={togglePool}>◧</button>
     {/if}
     <ArkivLogo size={16} />
     {#if !narrow}<Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>{/if}
@@ -66,7 +66,7 @@
     <input
       class="ak-input searchinput"
       placeholder={$t('搜尋畫面、對白或標籤…')}
-      title={$t('也可以限定範圍：camera:a7s3、tag:騎車、who:小明、lang:zh')}
+      title={$t('可加上條件限定範圍，例如 camera:ILCE-7SM3、tag:騎車、who:小明、lang:zh')}
       bind:this={searchEl}
       bind:value={query}
       on:keydown={(e) => e.key === 'Enter' && runSearch()}
@@ -80,19 +80,19 @@
          全部專案 is the cross-project ranked search. Replaces the lone
          "All projects" toggle, whose off state didn't say what it was instead. -->
     <div class="scope" role="group" aria-label={$t('搜尋範圍')}>
-      <button class="allproj" class:on={!crossProject} aria-pressed={!crossProject} on:click={() => (crossProject = false)}>{$t('此庫')}</button>
-      <button class="allproj" class:on={crossProject} aria-pressed={crossProject} on:click={() => (crossProject = true)}>{$t('全部專案')}</button>
+      <button class="allproj" class:on={!crossProject} aria-pressed={!crossProject} on:click={() => (crossProject = false)}>{$t('目前專案')}</button>
+      <button class="allproj" class:on={crossProject} aria-pressed={crossProject} on:click={() => (crossProject = true)}>{$t('所有專案')}</button>
     </div>
   </div>
 
   <div class="actions">
     <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>{$t('＋ 匯入')}</button>
-    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 問你的素材庫')}>{$t('對話')}</button>
-    <button class="ak-btn" on:click={() => push('/offload')} title={$t('收卡 · 記憶卡 → 備份')}>{$t('收卡')}</button>
+    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 向素材庫提問')}>{$t('對話')}</button>
+    <button class="ak-btn" on:click={() => push('/offload')} title={$t('過卡 · 記憶卡 → 備份')}>{$t('過卡')}</button>
     <div class="vrule"></div>
     {#if panels}
       <button class="ak-btn ptoggle-r" class:on={$shell.inspOpen} aria-pressed={$shell.inspOpen}
-        title={$t('檢視面板')} aria-label={$t('檢視面板')} on:click={toggleInspector}>◨</button>
+        title={$t('資訊面板')} aria-label={$t('資訊面板')} on:click={toggleInspector}>◨</button>
     {/if}
     <button class="ak-btn" title={$t('主題：{name}', { name: themeName })} on:click={cycleTheme}>◐</button>
     <button class="ak-btn" title={$t('設定')} on:click={() => push('/settings')}>···</button>

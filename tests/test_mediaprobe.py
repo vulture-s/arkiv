@@ -337,7 +337,7 @@ def test_a_batch_is_refused_when_nothing_on_this_machine_is_readable(
     r = fastapi_client.post("/api/retranscribe-all", json={})
 
     assert r.status_code == 422, r.text
-    assert "讀不了" in r.text and "missing" in r.text
+    assert "無法讀取" in r.text and "missing" in r.text
 
 
 def test_a_batch_still_runs_when_only_some_media_is_unusable(

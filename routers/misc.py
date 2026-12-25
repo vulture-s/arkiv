@@ -67,9 +67,9 @@ class ClientLogRequest(BaseModel):
 # tests and the frontend agree on the code without either re-typing the prose.
 PROXIES_DISABLED_CODE = "proxies_disabled"
 PROXIES_DISABLED_MESSAGE = (
-    "這個庫關閉了 proxy（ingest.proxies = never），所以這支沒有可在瀏覽器播的版本。"
-    "請用能直接播放原檔的播放器（macOS App／Safari），"
-    "或只為這一支建立 proxy，或執行 `ingest.py --regenerate-proxies` 補齊整庫。"
+    "此素材庫已停用 proxy（ingest.proxies = never），因此此素材沒有可在瀏覽器播放的版本。"
+    "請改用能直接播放原始檔的 macOS App 或 Safari，或只為此素材建立 proxy；"
+    "若要為整個素材庫建立，請執行 `ingest.py --regenerate-proxies`。"
 )
 
 
@@ -121,7 +121,7 @@ def original_media(media_id: int, _tok: dict = Depends(require_scopes("videos_re
     reach — then it can fall back knowingly instead of cutting with a proxy."""
     rec = db.get_record_by_id(media_id)
     if not rec:
-        raise HTTPException(404, "找不到媒體")
+        raise HTTPException(404, "找不到素材")
     file_path = Path(_resolve_media_path(rec["path"]))
     if not file_path.is_file():
         raise HTTPException(404, "找不到檔案")
@@ -142,7 +142,7 @@ def stream_media(media_id: int, _tok: dict = Depends(require_scopes("videos_read
     """
     rec = db.get_record_by_id(media_id)
     if not rec:
-        raise HTTPException(404, "找不到媒體")
+        raise HTTPException(404, "找不到素材")
     # Proxy filename is hash-scoped by absolute source path so that a
     # proxies/ directory copied between installations cannot serve another
     # user's content under the same media_id.
@@ -260,9 +260,9 @@ def embed_rebuild(request: Request, background_tasks: BackgroundTasks, _tok: dic
     if not total:
         return {"message": "尚無素材可建立索引", "queued": 0}
     if not _embed_guard.acquire():  # audit M8: refuse concurrent rebuilds
-        raise HTTPException(409, "向量索引重建已在進行中，請稍候")
+        raise HTTPException(409, "語意搜尋索引正在重建，請在完成後再試")
     background_tasks.add_task(_rebuild_embeddings)
-    return {**api_msg("開始重建向量索引（{n} 筆素材，背景執行）", n=total), "queued": total}
+    return {**api_msg("已開始重建語意搜尋索引（{n} 支素材，在背景執行）", n=total), "queued": total}
 
 
 @router.get("/api/embed/status")
@@ -318,13 +318,13 @@ def open_file(
     if body.media_id is not None:
         rec = db.get_record_by_id(body.media_id)
         if not rec or not rec.get("path"):
-            raise HTTPException(403, "只能開啟已索引的媒體檔案")
+            raise HTTPException(403, "僅能開啟素材庫中的素材檔案")
         resolved_path = _resolve_media_path(rec["path"])
     else:
         file_path = body.path
         # Validate: only allow paths that exist in our database
         if not file_path or not db.is_processed(file_path):
-            raise HTTPException(403, "只能開啟已索引的媒體檔案")
+            raise HTTPException(403, "僅能開啟素材庫中的素材檔案")
         resolved_path = _resolve_media_path(file_path)
     if not Path(resolved_path).exists():
         raise HTTPException(404, "找不到檔案")

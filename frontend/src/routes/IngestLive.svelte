@@ -96,7 +96,7 @@
   $: stageText = { done: $t('完成'), running: $t('進行中'), queued: '·', skipped: $t('略過') }
   // What the log says about a file and a stage; an unknown word is shown as it comes.
   $: fileWord = { transcribing: $t('處理中'), done: $t('完成'), skipped: $t('略過') }
-  $: stageWord = { probe: $t('讀取'), transcribe: $t('轉錄'), thumbnail: $t('縮圖'), frames: $t('抽格'), 'camera motion': $t('運鏡'), vision: $t('畫面描述') }
+  $: stageWord = { probe: $t('讀取'), transcribe: $t('轉錄'), thumbnail: $t('縮圖'), frames: $t('擷取影格'), 'camera motion': $t('運鏡'), vision: $t('畫面描述') }
 
   const wsUrl = () => {
     // /ws/ingest requires ingest_write; a WebSocket can't send an Authorization
@@ -176,8 +176,8 @@
         halted = msg
         pushLog(msg.reason === 'cancelled' ? $t('匯入已停止 · 手動停止')
           : msg.reason === 'stall'
-          ? $t('匯入已停止 · {idle} 分鐘沒有進度（門檻 {stall} 分）', { idle: Math.round(msg.idle_s / 60), stall: Math.round(msg.stall_s / 60) })
-          : $t('匯入已停止 · 跑了 {elapsed} 分，超過上限 {budget} 分', { elapsed: Math.round(msg.elapsed_s / 60), budget: Math.round(msg.budget_s / 60) }))
+          ? $t('匯入已停止 · {idle} 分鐘沒有進度（上限 {stall} 分鐘）', { idle: Math.round(msg.idle_s / 60), stall: Math.round(msg.stall_s / 60) })
+          : $t('匯入已停止 · 已執行 {elapsed} 分鐘，超過上限 {budget} 分鐘', { elapsed: Math.round(msg.elapsed_s / 60), budget: Math.round(msg.budget_s / 60) }))
       } else if (msg.type === 'complete') {
         complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed }
         busy = false
@@ -223,7 +223,7 @@
   }
 
   async function trigger() {
-    if (!path.trim()) { err = $t('請填要匯入的資料夾路徑'); return }
+    if (!path.trim()) { err = $t('請填寫要匯入的資料夾路徑'); return }
     err = ''
     busy = true
     triggering = true
@@ -237,7 +237,7 @@
       // remote backend.
       await api.ingestWs(path.trim(), Number(limit) || 0)
       serverRunning = true
-      pushLog($t('已送出匯入：{path}（上限 {limit}）', { path, limit: Number(limit) || $t('全部') }))
+      pushLog($t('已送出匯入：{path}（數量上限 {limit}）', { path, limit: Number(limit) || $t('全部') }))
     } catch (e) {
       err = e.message
       busy = false
@@ -254,7 +254,7 @@
     rebuilding = true
     try {
       const res = await api.rebuildEmbedIndex()
-      pushLog(apiText(res) || $t('重建向量索引：已排入背景'))
+      pushLog(apiText(res) || $t('重建語意搜尋索引：已排入背景工作'))
     } catch (e) {
       err = e.message
     } finally {
@@ -350,13 +350,13 @@
         <div class="dbhead">
           <Eyebrow style="color:var(--ink);">◇ {$t('連線中斷')}</Eyebrow>
           {#if retry < MAX_RETRY}
-            <Mono dim style="font-size:10px;">{$t('第 {n} 次重試（最多 {max} 次）', { n: retry, max: MAX_RETRY })} · {reconnectIn ? $t('{s} 秒後再試', { s: reconnectIn }) : $t('重新連線中…')}</Mono>
+            <Mono dim style="font-size:10px;">{$t('第 {n} 次重試（最多 {max} 次）', { n: retry, max: MAX_RETRY })} · {reconnectIn ? $t('{s} 秒後重試', { s: reconnectIn }) : $t('重新連線中…')}</Mono>
           {:else}
             <Mono dim style="font-size:10px;">{$t('已停止自動重試，請手動重新連線')}</Mono>
           {/if}
         </div>
         <Mono dim style="font-size:11px;line-height:1.5;display:block;margin-top:4px;">
-          {$t('匯入還在背景繼續，每完成一支就寫進素材庫；斷掉的只是這個即時畫面，重新連線就會接上。')}
+          {$t('中斷的是此頁的即時連線。若 arkiv 服務仍在執行，匯入會在背景繼續，每完成一支素材就會寫入素材庫；重新連線後會恢復顯示進度。')}
         </Mono>
       </div>
       <button class="ak-btn ak-btn--primary" on:click={reconnectNow}>{$t('立即重新連線')}</button>
@@ -369,7 +369,7 @@
       <div class="hero">
         <div class="herohead">
           <Eyebrow>{$t('匯入進度')}</Eyebrow>
-          <Mono dim style="font-size:10.5px;">{#if startedAt}{joinedLate ? $t('{time}（從連上這頁算起）', { time: elapsed }) : $t('已經過 {time}', { time: elapsed })}{/if}</Mono>
+          <Mono dim style="font-size:10.5px;">{#if startedAt}{joinedLate ? $t('{time}（從開啟此頁起算）', { time: elapsed }) : $t('已經過 {time}', { time: elapsed })}{/if}</Mono>
         </div>
 
         {#if active}
@@ -377,11 +377,11 @@
             <div class="ak-display bignum">{doneCount}<span class="quiet">/{total || '—'}</span></div>
             <div class="herometa">
               <Mono dim style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;">{$t('已處理的檔案')}</Mono>
-              <Mono style="font-size:13px;font-weight:500;display:block;margin-top:4px;">{path || (complete || halted ? '—' : $t('— 資料夾匯入中 —'))}</Mono>
+              <Mono style="font-size:13px;font-weight:500;display:block;margin-top:4px;">{path || (complete || halted ? '—' : $t('資料夾匯入中'))}</Mono>
               <Mono dim style="font-size:10.5px;display:block;margin-top:2px;">
-                {#if complete && complete.missed}{$t('已結束 · 結束時連線中斷，結果請到素材庫查看')}
+                {#if complete && complete.missed}{$t('已結束 · 結束時連線中斷，請至素材庫查看結果')}
                 {:else if complete}{$t('結束 · 成功 {ok} · 略過 {skip} · 失敗 {fail}', { ok: complete.ok, skip: complete.skipped, fail: complete.failed })}
-                {:else}{$t('還有 {n} 支在排隊 · 已開始 {m} 支', { n: remaining, m: rows.length })}{/if}
+                {:else}{$t('尚有 {n} 支排隊中 · 已開始 {m} 支', { n: remaining, m: rows.length })}{/if}
               </Mono>
               {#if serverRunning && !complete && !halted}
                 <button class="ak-btn stopbtn" on:click={() => (stopAsk = true)} disabled={stopping}>
@@ -394,17 +394,17 @@
           <!-- empty state: trigger here for standalone use (op-01 is the main path) -->
           <div class="herobig">
             <div class="trigger">
-              <input class="ak-input pathinput" placeholder={$t('要匯入的資料夾路徑（例 ~/Desktop/Test）')} bind:value={path} disabled={busy} />
+              <input class="ak-input pathinput" placeholder={$t('要匯入的資料夾路徑（例如 ~/Desktop/Test）')} bind:value={path} disabled={busy} />
               <div class="triggerrow">
-                <label class="limitlbl"><Mono dim style="font-size:10px;letter-spacing:0.08em;">{$t('上限')}</Mono>
-                <input class="ak-input limitinput" type="number" min="0" bind:value={limit} disabled={busy} title={$t('最多處理幾支（0 = 全部）')} aria-label={$t('最多處理幾支（0 = 全部）')} /></label>
+                <label class="limitlbl"><Mono dim style="font-size:10px;letter-spacing:0.08em;">{$t('數量上限')}</Mono>
+                <input class="ak-input limitinput" type="number" min="0" bind:value={limit} disabled={busy} title={$t('處理數量上限（0 表示全部）')} aria-label={$t('處理數量上限（0 表示全部）')} /></label>
                 <button class="ak-btn ak-btn--primary" on:click={trigger} disabled={busy || conn !== 'open'}>{busy ? $t('匯入中…') : $t('開始匯入 →')}</button>
-                <button class="ak-btn" on:click={rebuildIndex} disabled={rebuilding || busy} title={$t('重建語意搜尋索引（背景執行）')}>{rebuilding ? $t('排入中…') : $t('重建索引')}</button>
+                <button class="ak-btn" on:click={rebuildIndex} disabled={rebuilding || busy} title={$t('重建語意搜尋索引（背景執行）')}>{rebuilding ? $t('排入佇列中…') : $t('重建索引')}</button>
               </div>
               {#if embedStatus && (embedStatus.stale_media || embedStatus.unindexed_media)}
                 <!-- Stale = text/tags changed after embedding; search on those clips is
                      out of date until the next ingest or a rebuild. -->
-                <Mono style="font-size:11px;color:var(--quiet);margin-top:6px;display:block;">{$t('索引：{stale} 支內容已變更待更新 · {unindexed} 支尚未索引', { stale: embedStatus.stale_media, unindexed: embedStatus.unindexed_media })}</Mono>
+                <Mono style="font-size:11px;color:var(--quiet);margin-top:6px;display:block;">{$t('索引：{stale} 支素材的內容已變更，待更新 · {unindexed} 支尚未建立索引', { stale: embedStatus.stale_media, unindexed: embedStatus.unindexed_media })}</Mono>
               {/if}
             </div>
           </div>
@@ -419,20 +419,20 @@
             <div class="halthead">
               <Mono style="font-size:11px;font-weight:600;">
                 {halted.reason === 'cancelled' ? $t('匯入已停止 · 手動停止')
-                  : halted.reason === 'stall' ? $t('匯入已停止 · 研判卡住') : $t('匯入已停止 · 超過預估上限')}
+                  : halted.reason === 'stall' ? $t('匯入已停止 · 長時間沒有進度') : $t('匯入已停止 · 超過時間上限')}
               </Mono>
             </div>
             <Mono dim style="font-size:10.5px;line-height:1.65;display:block;">
               {#if halted.reason === 'cancelled'}
-                {$t('你停止了這一批，處理中的那支沒有寫入。')}
+                {$t('本次匯入已手動停止，停止時正在處理的素材未完成。')}
               {:else if halted.reason === 'stall'}
-                {$t('已 {idle} 分鐘沒有任何進度輸出（門檻 {stall} 分鐘），整個處理程序已被停止。', { idle: Math.round((halted.idle_s || 0) / 60), stall: Math.round((halted.stall_s || 0) / 60) })}
-                {$t('可能是 ffmpeg 或視覺模型沒有回應 —— 先確認 ollama 還活著再重跑。')}
+                {$t('已連續 {idle} 分鐘沒有進度（上限 {stall} 分鐘），因此自動停止本次匯入。', { idle: Math.round((halted.idle_s || 0) / 60), stall: Math.round((halted.stall_s || 0) / 60) })}
+                {$t('可能是 ffmpeg 或畫面描述模型沒有回應，請先確認 Ollama 正在執行，再重新匯入。')}
               {:else}
-                {$t('已跑 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。它當時仍在輸出進度，', { elapsed: Math.round((halted.elapsed_s || 0) / 60), budget: Math.round((halted.budget_s || 0) / 60) })}
-                {$t('所以多半只是估值偏低而不是卡住。')}
+                {$t('已執行 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。停止時仍有進度，', { elapsed: Math.round((halted.elapsed_s || 0) / 60), budget: Math.round((halted.budget_s || 0) / 60) })}
+                {$t('可能是預估時間偏低，不是停滯。')}
               {/if}
-              <br/><b>{$t('已完成的素材都已寫進素材庫，重跑會從中斷處接續。')}</b>
+              <br/><b>{$t('已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。')}</b>
             </Mono>
           </div>
         {/if}
@@ -453,11 +453,11 @@
 
       <div class="queue">
         <div class="qhead">
-          <Eyebrow>{$t('佇列')} {#if total}· {$t('還有 {n} 支', { n: remaining })}{/if}</Eyebrow>
+          <Eyebrow>{$t('佇列')} {#if total}· {$t('尚有 {n} 支', { n: remaining })}{/if}</Eyebrow>
           {#if startedAt}<Mono dim style="font-size:10.5px;">{$t('已開始 {m} / {n} 支', { m: rows.length, n: total })}</Mono>{/if}
         </div>
         {#if rows.length === 0}
-          <div class="empty"><Mono dim>{$t('還沒開始匯入。填好資料夾路徑按「開始匯入 →」，或按右上角的「新的匯入 →」。')}</Mono></div>
+          <div class="empty"><Mono dim>{$t('尚未開始匯入。請填寫資料夾路徑並按「開始匯入 →」，或按右上角的「新的匯入 →」。')}</Mono></div>
         {:else}
           <div class="qrow qheadrow" style="grid-template-columns:{cols};">
             {#each [$t('檔案'), ...COLS.map((c) => c.head), $t('進度')] as h}<Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">{h}</Mono>{/each}
@@ -500,8 +500,8 @@
 <ConfirmDialog
   open={stopAsk}
   danger
-  title={$t('停止匯入？')}
-  message={$t('會停止目前這一批。已完成的素材會留在素材庫，正在處理的那支不會寫入；之後重跑同一個資料夾會從中斷處接續。')}
+  title={$t('要停止匯入嗎？')}
+  message={$t('將停止本次匯入。已寫入素材庫的素材會保留，正在處理的素材不會完成。重新匯入同一資料夾時會略過已有的素材；若停止時正在分析畫面，請在重新匯入時開啟「重新處理素材庫中已有的檔案」，才會補上缺少的畫面描述。')}
   confirmLabel={$t('停止匯入')}
   busy={stopping}
   on:confirm={stopIngest}

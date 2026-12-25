@@ -11,13 +11,13 @@ dictionary. The backend reuses that instead of growing a second dictionary:
     the formatted Chinese text exactly as before (old clients, tests and MCP
     callers see no change) and ADDS the template and its params next to it:
 
-      raise ApiError(404, "找不到媒體檔案：{path}", path=p)
+      raise ApiError(404, "找不到素材檔案：{path}", path=p)
         → {"detail": "找不到媒體檔案：/x.mov",
-           "detail_key": "找不到媒體檔案：{path}", "detail_params": {"path": "/x.mov"}}
+           "detail_key": "找不到素材檔案：{path}", "detail_params": {"path": "/x.mov"}}
 
-      return {"ok": True, **api_msg("開始生成 {n} 個 proxy（背景執行）", n=3)}
+      return {"ok": True, **api_msg("已開始建立 {n} 個 proxy（在背景執行）", n=3)}
         → {"message": "開始生成 3 個 proxy（背景執行）",
-           "message_key": "開始生成 {n} 個 proxy（背景執行）", "message_params": {"n": 3}}
+           "message_key": "已開始建立 {n} 個 proxy（在背景執行）", "message_params": {"n": 3}}
 
 Placeholders are `{name}` — the same syntax translate() fills on the frontend.
 Param VALUES are shown verbatim (they are user data: names, paths, OS reasons),

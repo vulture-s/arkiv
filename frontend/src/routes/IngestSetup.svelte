@@ -56,7 +56,7 @@
   $: hhmm = (s) => {
     if (!s || s < 60) return $t('{n} 秒', { n: Math.max(1, Math.round(s || 0)) })
     const m = Math.round(s / 60)
-    return m < 60 ? $t('{m} 分', { m }) : $t('{h} 小時 {m} 分', { h: Math.floor(m / 60), m: m % 60 })
+    return m < 60 ? $t('{m} 分鐘', { m }) : $t('{h} 小時 {m} 分鐘', { h: Math.floor(m / 60), m: m % 60 })
   }
 
   // The header button has read "ESC · CANCEL" since this screen shipped, but the
@@ -82,7 +82,7 @@
       const p = await pickFolder(path)
       if (p) path = p
     } catch (e) {
-      pushToast($t('資料夾選擇器打不開：{name} {error}', { name: e?.name || '', error: e?.message || e }), 'error')
+      pushToast($t('無法開啟資料夾選擇視窗：{name} {error}', { name: e?.name || '', error: e?.message || e }), 'error')
     }
   }
 
@@ -92,14 +92,14 @@
     // inline text is easy to miss. `err` stays for operation failures below, so
     // validation and runtime errors do not compete for the same slot.
     if (!path.trim()) {
-      pushToast($t('請先填來源資料夾的路徑'), 'error')
+      pushToast($t('請先填寫來源資料夾的路徑'), 'error')
       return
     }
     err = ''; notice = ''; scanning = true; manifest = null; estimate = null
     try {
       const d = await api.scanMedia(path.trim())
       manifest = d.manifest; total = d.total; fresh = d.new; estimate = d.estimate || null
-      if (total === 0) notice = $t('這個資料夾沒有可匯入的媒體檔。')
+      if (total === 0) notice = $t('此資料夾沒有可匯入的媒體檔案。')
     } catch (e) { err = e.message } finally { scanning = false }
   }
 
@@ -110,10 +110,10 @@
     // different sentences — manifest is null only before a scan has run.
     const missing = []
     if (!path.trim()) missing.push($t('來源資料夾的路徑'))
-    if (manifest === null) missing.push($t('先按「掃描」讀取來源資料夾'))
-    else if (total === 0) missing.push($t('可匯入的媒體檔（這個資料夾掃到 0 個）'))
+    if (manifest === null) missing.push($t('請先按「掃描」讀取來源資料夾'))
+    else if (total === 0) missing.push($t('可匯入的媒體檔案（此資料夾掃描結果為 0 個）'))
     if (missing.length) {
-      pushToast($t('無法開始匯入 — 缺少：{list}', { list: missing.join($t('、')) }), 'error')
+      pushToast($t('無法開始匯入，尚缺：{list}', { list: missing.join($t('、')) }), 'error')
       return
     }
     err = ''; starting = true
@@ -146,13 +146,13 @@
   const PRESET_UNSAFE = /[;|]/
   async function savePreset() {
     const val = path.trim()
-    if (!val) { presetNote = $t('先填路徑'); return }
-    if (presets.some((p) => p.path === val)) { presetNote = $t('這個路徑已在捷徑裡'); return }
+    if (!val) { presetNote = $t('請先填寫路徑'); return }
+    if (presets.some((p) => p.path === val)) { presetNote = $t('此路徑已在捷徑中'); return }
     const bad = val.match(PRESET_UNSAFE)
-    if (bad) { presetNote = $t('路徑含有「{ch}」，捷徑格式存不了這個字元', { ch: bad[0] }); return }
+    if (bad) { presetNote = $t('路徑包含「{ch}」，捷徑格式不支援此字元', { ch: bad[0] }); return }
     if (presets.some((p) => PRESET_UNSAFE.test(p.path) || PRESET_UNSAFE.test(p.label))) {
       // Writing now would persist the damage to the existing entries too.
-      presetNote = $t('有捷徑含「;」或「|」，現在加不進去。到「設定 → 進階」把 ingest.source_presets 重設（所有捷徑都會清掉），再重新加入')
+      presetNote = $t('現有捷徑包含「;」或「|」，因此無法新增。請至「設定 → 進階」重設 ingest.source_presets（所有捷徑將一併清除），再重新加入。')
       return
     }
     const label = (val.replace(/\/+$/, '').split('/').pop() || val).slice(0, 24)
@@ -169,7 +169,7 @@
 
   async function saveVisionModel() {
     visionNote = $t('儲存中…')
-    try { await api.putSettings({ 'vision.model': visionModel }); visionNote = $t('已設為全庫預設 ✓') }
+    try { await api.putSettings({ 'vision.model': visionModel }); visionNote = $t('已設為預設模型 ✓') }
     catch (e) { visionNote = $t('儲存失敗') }
   }
 
@@ -193,11 +193,11 @@
   })
 
   $: TOGGLES = [
-    ['skip_vision', $t('略過畫面分析'), $t('只轉錄，不做 AI 畫面描述')],
-    ['refresh', $t('重跑庫裡已有的檔案'), $t('重抽畫面、重做描述（360 會重新投影）')],
-    ['recursive', $t('包含子資料夾'), $t('裡面每一層資料夾都掃')],
-    ['skip_failed', $t('容許畫面分析失敗'), $t('零星幾格失敗不中斷（適合過夜跑）')],
-    ['no_embed', $t('不重建索引'), $t('匯入後不自動重建搜尋索引')],
+    ['skip_vision', $t('略過畫面分析'), $t('僅轉錄，不產生 AI 畫面描述')],
+    ['refresh', $t('重新處理素材庫中已有的檔案'), $t('重新擷取畫面並產生描述，360 素材會重新投影；沿用原有的逐字稿')],
+    ['recursive', $t('包含子資料夾'), $t('掃描所有層級的子資料夾')],
+    ['skip_failed', $t('容許畫面分析失敗'), $t('少數影格失敗時不中斷（適合整夜執行的匯入）')],
+    ['no_embed', $t('不重建索引'), $t('匯入後不自動重建語意搜尋索引')],
   ]
 </script>
 
@@ -208,7 +208,7 @@
 
   <div class="dialog">
     <div class="dhead">
-      <Eyebrow>{$t('這次的設定')}</Eyebrow>
+      <Eyebrow>{$t('本次設定')}</Eyebrow>
       <div class="ak-display title">{total ? $t('匯入 {n} 個檔案', { n: fresh }) : $t('匯入素材')}{gb ? ` · ${gb} GB` : ''}</div>
       <button class="esc" on:click={() => push('/')}>ESC · {$t('取消')}</button>
     </div>
@@ -219,7 +219,7 @@
         <div class="field">
           <Eyebrow>{$t('來源資料夾')}</Eyebrow>
           <div class="srcrow">
-            <input class="ak-input" placeholder={$t('/Volumes/CARD/DCIM  或  ~/footage')} bind:value={path} spellcheck="false" on:keydown={(e)=>e.key==='Enter'&&scan()} />
+            <input class="ak-input" placeholder={$t('/Volumes/CARD  或  ~/footage')} bind:value={path} spellcheck="false" on:keydown={(e)=>e.key==='Enter'&&scan()} />
             {#if canBrowse}
               <button class="seg" on:click={browsePath} disabled={scanning} title={$t('選擇資料夾')} aria-label={$t('選擇資料夾')}>⋯</button>
             {/if}
@@ -231,9 +231,9 @@
                       title={p.path} on:click={() => { path = p.path; scan() }}>{p.label}</button>
             {/each}
             <button class="seg preset add" on:click={savePreset}
-                    title={$t('把目前的路徑存成捷徑')}>＋</button>
+                    title={$t('將目前路徑儲存為捷徑')}>＋</button>
             {#if presetNote}<Mono dim style="font-size:9.5px;">{presetNote}</Mono>
-            {:else if !presets.length}<Mono dim style="font-size:9.5px;">{$t('按 ＋ 把常用路徑存成捷徑')}</Mono>{/if}
+            {:else if !presets.length}<Mono dim style="font-size:9.5px;">{$t('按 ＋ 可將常用路徑儲存為捷徑')}</Mono>{/if}
           </div>
         </div>
 
@@ -247,11 +247,11 @@
           {/each}
           <div class="optrow">
             <input class="ak-input num" type="number" min="0" bind:value={maxFailures} title={$t('畫面分析失敗上限')} />
-            <div class="optlabel"><span>{$t('畫面分析失敗上限')}</span><Mono dim style="font-size:10px;">{$t('累計幾格失敗才停（0 = 第一格失敗就停）')}</Mono></div>
+            <div class="optlabel"><span>{$t('畫面分析失敗上限')}</span><Mono dim style="font-size:10px;">{$t('可容許的失敗影格數，超過即停止（0 表示任一影格失敗即停止）')}</Mono></div>
           </div>
           <div class="optrow">
             <input class="ak-input num" type="number" min="0" bind:value={limit} title={$t('數量上限')} />
-            <div class="optlabel"><span>{$t('數量上限')}</span><Mono dim style="font-size:10px;">{$t('只處理前 N 個（0 = 全部）')}</Mono></div>
+            <div class="optlabel"><span>{$t('數量上限')}</span><Mono dim style="font-size:10px;">{$t('僅處理前 N 個檔案（0 表示全部）')}</Mono></div>
           </div>
         </div>
 
@@ -265,7 +265,7 @@
                 <option value={String(m.mode)}>{$presetName(m)}</option>
               {/each}
             </select>
-            <div class="optlabel"><span>{$t('模型 · 品質')}</span><Mono dim style="font-size:10px;">{$t('0 最快，4 最準')}</Mono></div>
+            <div class="optlabel"><span>{$t('模型 · 品質')}</span><Mono dim style="font-size:10px;">{$t('數字越大，處理步驟越多')}</Mono></div>
           </div>
           <div class="optrow">
             <select class="ak-input sel" bind:value={language} title={$t('語言')}>
@@ -274,7 +274,7 @@
                 <option value={l.code}>{l.label} · {l.code}</option>
               {/each}
             </select>
-            <div class="optlabel"><span>{$t('語言')}</span><Mono dim style="font-size:10px;">{$t('不會自動偵測。素材不是中文時，要在這裡選對應的語言。')}</Mono></div>
+            <div class="optlabel"><span>{$t('語言')}</span><Mono dim style="font-size:10px;">{$t('不自動偵測語言。若素材不是中文，請在此選擇對應的語言。')}</Mono></div>
           </div>
         </div>
 
@@ -285,15 +285,15 @@
           <Eyebrow>{$t('畫面描述')} · Ollama</Eyebrow>
           <div class="optrow">
             <select class="ak-input sel" bind:value={visionModel} on:change={saveVisionModel}
-                    title={$t('畫面描述用的模型')}
+                    title={$t('畫面描述模型')}
                     disabled={!engines || !(engines.vision_models?.length)}>
               {#each (engines?.vision_models ?? []) as m}
                 <option value={m}>{m}</option>
               {/each}
             </select>
-            <div class="optlabel"><span>{$t('模型')}{visionNote ? ` · ${visionNote}` : ''}</span><Mono dim style="font-size:10px;">{$t('整個素材庫的預設，選了就會存（跟設定裡的是同一個）')}{engines && !(engines.vision_models?.length) ? $t(' · 連不到 Ollama') : ''}</Mono></div>
+            <div class="optlabel"><span>{$t('模型')}{visionNote ? ` · ${visionNote}` : ''}</span><Mono dim style="font-size:10px;">{$t('選擇後立即儲存為預設值（與「設定 → 畫面描述」為同一項設定）')}{engines && !(engines.vision_models?.length) ? $t(' · 無法連線至 Ollama') : ''}</Mono></div>
           </div>
-          <div class="pendrow"><Mono dim>{$t('標籤清單 · 抽幾格')}</Mono><span class="pend">{$t('還不能選')}</span></div>
+          <div class="pendrow"><Mono dim>{$t('標籤詞庫 · 擷取影格數')}</Mono><span class="pend">{$t('尚未開放選擇')}</span></div>
         </div>
       </div>
 
@@ -301,7 +301,7 @@
       <div class="col manifest">
         <Eyebrow>{$t('檔案清單')}</Eyebrow>
         {#if !manifest}
-          <div class="empty"><Mono dim>{scanning ? $t('掃描中…') : $t('填好路徑，按「掃描」看清單')}</Mono></div>
+          <div class="empty"><Mono dim>{scanning ? $t('掃描中…') : $t('填寫路徑並按「掃描」，即可檢視檔案清單')}</Mono></div>
         {:else}
           <div class="mtotal"><Mono>{$t('{n} 個檔案 · {gb} GB', { n: total, gb })}</Mono></div>
           <div class="mrow"><span>{$t('影片')}</span><Mono dim>{manifest.video.count}</Mono><Mono dim>{manifest.video.size_mb} MB</Mono></div>
@@ -313,9 +313,9 @@
             <Eyebrow>{$t('預估時間')}</Eyebrow>
             {#if estimate}
               <div class="estrow"><span>{$t('約需')}</span><Mono>{hhmm(estimate.seconds)}</Mono></div>
-              <div class="estrow dim"><span>{$t('上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
+              <div class="estrow dim"><span>{$t('時間上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
               <Mono dim style="font-size:9.5px;line-height:1.5;display:block;margin-top:4px;">
-                {$t('依 {probed}/{of} 支的實際長度推算（時間主要花在分析畫面，看的是格數，不是檔案數）。超過上限，或連續 {stall}沒有進度，就會停下來並說明原因；已完成的素材都會留在庫裡，重跑會接著做。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
+                {$t('依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
               </Mono>
             {:else}
               <span class="pend">{$t('掃描後顯示')}</span>
@@ -323,7 +323,7 @@
           </div>
         {/if}
         <div class="noticebox">
-          <Mono dim style="font-size:10px;">◇ {$t('提醒')}<br/>{$t('檔案在這台電腦上處理，不會上傳；只有你自己把 AI 模型指到別台伺服器時，畫面和逐字稿才會送過去。收卡不會刪掉來源。')}</Mono>
+          <Mono dim style="font-size:10px;">◇ {$t('提醒')}<br/>{$t('檔案在此電腦上處理，不會上傳。只有 AI 模型設定為使用其他伺服器時，畫面與逐字稿才會傳送到那台伺服器。匯入與過卡都不會刪除來源檔案。')}</Mono>
         </div>
       </div>
     </div>
@@ -335,7 +335,7 @@
       <!-- Disabled only while a start is actually in flight; every other refusal
            is a toast naming what is missing, same as Offload's Run. -->
       <button class="ak-btn ak-btn--primary" on:click={start} disabled={starting}
-              title={total > 0 ? $t('開始匯入 {n} 個檔案', { n: total }) : $t('開始匯入')}>{starting ? $t('開始中…') : $t('開始匯入 →')}</button>
+              title={total > 0 ? $t('開始匯入 {n} 個檔案', { n: total }) : $t('開始匯入')}>{starting ? $t('啟動中…') : $t('開始匯入 →')}</button>
     </div>
   </div>
 </div>

@@ -37,8 +37,8 @@
 
   $: fieldLabel = {
     semantic: $t('語意相近'), transcript: $t('逐字稿'), tag: $t('標籤'), who: $t('人物'), filename: $t('檔案名稱'),
-    camera: $t('攝影機型號'), content_type: $t('內容類型'), lang: $t('語言'), rating: $t('評分'),
-    media_type: $t('媒體類型'), duration: $t('時長（秒）'), iso: 'ISO',
+    camera: $t('機型'), content_type: $t('內容類型'), lang: $t('語言'), rating: $t('評分'),
+    media_type: $t('媒體類型'), duration: $t('長度（秒）'), iso: 'ISO',
     shot: $t('拍攝日期'), date: $t('匯入日期'),
   }
   $: opLabel = { contains: $t('包含'), eq: $t('等於'), range: $t('介於') }
@@ -99,14 +99,14 @@
 
   async function run() {
     const spec = buildSpec()
-    if (!spec.length) { state = 'idle'; results = []; total = 0; err = $t('至少填一個條件'); return }
+    if (!spec.length) { state = 'idle'; results = []; total = 0; err = $t('請至少填寫一個條件'); return }
     err = ''; degraded = ''; state = 'loading'
     const t0 = performance.now()
     try {
       const r = await api.structuredQuery({ match, conditions: spec, limit: 60 })
       elapsedMs = Math.round(performance.now() - t0)
       total = r.total ?? (r.items || []).length
-      if (r.search_degraded) degraded = $t('語意搜尋現在不能用，這次的結果不完整')
+      if (r.search_degraded) degraded = $t('目前無法使用語意搜尋，本次結果可能不完整')
       results = (r.items || []).map((it) => ({
         id: it.id,
         name: it.filename || `#${it.id}`,
@@ -184,7 +184,7 @@
             <button class="cx" title={$t('移除')} aria-label={$t('移除')} on:click={() => removeCondition(i)} disabled={conditions.length === 1}>✕</button>
           </div>
         {/each}
-        <button class="addclause" on:click={addCondition}>{$t('+ 新增條件')}</button>
+        <button class="addclause" on:click={addCondition}>{$t('＋ 新增條件')}</button>
       </div>
 
       <div class="brun">

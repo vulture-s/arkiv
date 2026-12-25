@@ -92,8 +92,8 @@ def _assert_export_dest_safe(dest: Path) -> None:
     # boundary. Return stable labels instead.
     raise HTTPException(
         403,
-        "匯出路徑必須在批准的目錄下（Desktop / Documents / Downloads / Movies / Videos / temp，"
-        "或 ARKIV_EXPORT_ROOTS 指定的目錄）",
+        "匯出位置必須在允許的資料夾內（桌面、文件、下載、影片或暫存資料夾；"
+        "若已設定 ARKIV_EXPORT_ROOTS，則只以該設定為準）",
     )
 
 
@@ -207,9 +207,9 @@ def _assert_offload_dst_safe(dst: str) -> None:
     for candidate in candidates:
         reason = _offload_deny_reason(_norm_offload_path(candidate))
         if reason == "sensitive":
-            raise HTTPException(403, "拒絕寫入系統敏感目錄（LaunchAgents / .ssh / cron / systemd 等）")
+            raise HTTPException(403, "不允許寫入系統資料夾（LaunchAgents、.ssh、cron、systemd 等）")
         if reason == "system":
-            raise HTTPException(403, "拒絕寫入系統目錄")
+            raise HTTPException(403, "不允許寫入系統資料夾")
 
 
 # ── ingest path allowlist (filesystem-inventory-leak boundary) ───────────────
@@ -304,9 +304,9 @@ def _extra_root_problem(entry: str) -> str:
     that got into the DB some other way is still filtered at use."""
     p = Path(entry).expanduser()
     if not p.is_absolute():
-        return "不是完整路徑（要從磁碟機或 \\\\伺服器\\分享 開頭）：{0}".format(entry)
+        return "不是完整路徑（必須以磁碟機代號或 \\\\伺服器\\共用資料夾 開頭）：{0}".format(entry)
     if _is_bare_local_root(p, _windows_network_drives()):
-        return "不能把整顆本機磁碟加入允許清單：{0}".format(entry)
+        return "不可將整個本機磁碟加入允許清單：{0}".format(entry)
     return ""
 
 
@@ -413,12 +413,12 @@ def ingest_forbidden_message(target) -> str:
 
 # #634: template behind ingest_forbidden_message (ApiError sends it as detail_key).
 INGEST_FORBIDDEN_KEY = (
-        "這個資料夾不在 arkiv 允許匯入的位置：{path}\n"
-        "如果是 NAS／網路資料夾：在 Windows 上先把它對應成網路磁碟機（例如 Z:），"
-        "或到 設定 → 匯入 → 額外允許的資料夾 加入這個路徑"
-        "（Mac 上先在 Finder 連上伺服器，掛在 /Volumes 底下就能直接匯入）。\n"
-        "預設允許：這個庫的資料夾、Desktop、Documents、Movies／Videos、Pictures、已連上的網路磁碟。"
-        "進階：ARKIV_INGEST_ROOTS 環境變數可整份取代預設清單。"
+        "此資料夾不在 arkiv 允許匯入的範圍內：{path}\n"
+        "若為 NAS 或網路資料夾：在 Windows 請先對應為網路磁碟機（例如 Z:）；"
+        "在 Mac 請先在 Finder 連線至伺服器，出現在 /Volumes 後即可匯入。"
+        "其他位置（包含 Windows 的外接硬碟與記憶卡）請至「設定 → 匯入 → 額外允許的資料夾」加入資料夾路徑。"
+        "\n預設允許的範圍：目前素材庫的資料夾、桌面、文件、影片、圖片資料夾，以及已連線的網路磁碟。"
+        "進階用法：環境變數 ARKIV_INGEST_ROOTS 可取代整份預設清單。"
 )
 
 
