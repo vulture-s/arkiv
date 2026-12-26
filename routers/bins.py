@@ -325,8 +325,8 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
                     # In reference mode the sources sit OUTSIDE dest_root, so this
                     # stores an absolute media.path (resolvable from the dest); in copy
                     # mode the copied files sit under dest_root/media, so they store
-                    # relative. cwd points at the dest .arkiv so ingest's
-                    # bench_ingest.json / state don't dirty the install dir (mirrors
+                    # relative. cwd points at the dest .arkiv so nothing it writes
+                    # relative to that lands in the install dir (mirrors
                     # /api/offload's state_cwd).
                     ingest_env = orphan_guard.child_env()  # die with the server (audit N1)
                     ingest_env["ARKIV_PROJECT_ROOT"] = str(dest_root)
