@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { POOL_SORTS, DEFAULT_POOL_SORT, loadPoolSort, savePoolSort } from '../src/lib/poolSort.js'
 import { mediaParams } from '../src/lib/shotYear.js'
 
@@ -50,4 +51,18 @@ test('column header click picks a first direction, then toggles', async () => {
   assert.equal(columnArrow('date', 'shot_new'), '')
   // A search is not in any of the menu's orders, so no column is marked.
   assert.equal(columnArrow('name', ''), '')
+})
+
+test('a search shows "Relevance", not the order picked for browsing', () => {
+  const live = readFileSync(new URL('../src/routes/MainLive.svelte', import.meta.url), 'utf8')
+  assert.ok(live.includes("orderedBy = r.ranked ? 'match' : 'sort'"), 'the server says whether text ranked the result')
+  const from = live.indexOf("{#if orderedBy === 'sort'}")
+  const menu = live.slice(from, live.indexOf('{/if}', from))
+  assert.ok(from > 0 && menu.includes('bind:value={poolSort}'), 'the menu is there while browsing')
+  assert.match(menu.slice(menu.indexOf("orderedBy === 'match'")), /disabled[^>]*>.*依相關度/)
+  const heads = live.split('\n').filter((line) => line.includes('class="sorth"'))
+  assert.equal(heads.length, 6)
+  for (const head of heads) {
+    assert.ok(head.includes('disabled={!shownSort}') && !head.includes('poolSort'), head.trim().slice(0, 80))
+  }
 })
