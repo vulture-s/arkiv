@@ -463,8 +463,9 @@ def list_media(
                 if tid not in lexical_ids:
                     lexical_ids.append(tid)
         else:
-            # Filters only, no text: the matching set IS the result, newest first.
-            lexical_ids = sorted(cond_ids, reverse=True)[:SEARCH_CAP]
+            # Filters only, no text: the matching set IS the result, in the order
+            # the caller asked for, like the list without a filter.
+            lexical_ids = db.in_order(cond_ids, sort)[:SEARCH_CAP]
 
         # Stable, offset-independent ordering: semantic hits by score desc, then
         # lexical hits in id order, de-duplicated. Capped at SEARCH_CAP.
@@ -503,7 +504,8 @@ def list_media(
             search_match.attach_matches(items, lines, semantic, q)
         else:    # nothing was searched for, so there is no one picture to show
             filmstrip.attach(items)
-        resp = {"items": items, "total": total, "search": True}
+        # `ranked`: closest first, so `sort` was not used.
+        resp = {"items": items, "total": total, "search": True, "ranked": bool(q)}
         if parsed is not None:
             resp["parsed"] = parsed
         if search_warning:

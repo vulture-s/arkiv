@@ -211,6 +211,7 @@ export default {
   '無法儲存 IN/OUT：{error}': 'Could not save IN/OUT: {error}',
   '已篩選': 'filtered',
   '排名 →': 'Ranked →',
+  '依相關度': 'Relevance',
   '排序方式（搜尋結果依相關度排序；無拍攝日期的素材排在最後）': 'Sort (search results by relevance; clips without a shoot date go last)',
   '排序': 'Sort',
   '回收桶（已刪除、仍可還原的原始檔）': 'Trash (deleted originals that can still be restored)',

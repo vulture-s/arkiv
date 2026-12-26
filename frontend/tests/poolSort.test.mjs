@@ -48,4 +48,6 @@ test('column header click picks a first direction, then toggles', async () => {
   assert.equal(columnArrow('shot', 'shot_new'), '↓')
   assert.equal(columnArrow('name', 'name'), '↑')
   assert.equal(columnArrow('date', 'shot_new'), '')
+  // A search is not in any of the menu's orders, so no column is marked.
+  assert.equal(columnArrow('name', ''), '')
 })
