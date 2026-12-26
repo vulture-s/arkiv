@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
-from apimsg import api_msg
+from apimsg import ApiError, api_msg
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -366,6 +366,37 @@ def client_log(body: ClientLogRequest):
 def api_version():
     """Unauthenticated: identify the build. `curl <host>/api/version`."""
     return {"version": config.VERSION}
+
+
+@router.get("/api/update-check")
+def api_update_check(_tok: dict = Depends(require_scopes("projects_read"))):
+    """Is there a newer release? Answers from this machine unless the user turned
+    the check on (Settings → System) and the last answer is a day old; only then
+    does it ask GitHub. See update_check.py for what is sent."""
+    import update_check
+
+    return update_check.refresh()
+
+
+class UpdateCheckBody(BaseModel):
+    enabled: bool
+
+
+@router.post("/api/update-check")
+def api_update_check_set(
+    request: Request,
+    body: UpdateCheckBody,
+    _tok: dict = Depends(require_scopes("projects_write")),
+):
+    """Turn the check on or off. Turning it on (or on again) asks right away."""
+    _assert_same_site(request)
+    import update_check
+
+    try:
+        update_check.set_enabled(body.enabled)
+    except OSError as e:
+        raise ApiError(500, "設定存不進去：{reason}", reason=e.strerror or str(e))
+    return update_check.refresh(force=True)
 
 
 @router.get("/api/entitlements")
