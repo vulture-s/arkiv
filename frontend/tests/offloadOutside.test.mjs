@@ -67,8 +67,10 @@ test('a check that failed is said; only a folder that is not there is left to th
   assert.match(check, /e\?\.status === 400 \? null : \{ root: null, checked: false, items: \[\] \}/)
 })
 
-test('the result speaks of the source that was copied, not of the one in the field', () => {
-  assert.match(page, /\$: notIncluded = phase === 'done' \? outsideLine\(outsideBySrc\[runSrc\]\) : ''/)
+test('the result speaks of the card as it was at the run, not of the field or of a later check', () => {
+  assert.match(page, /\$: notIncluded = phase === 'done' \? outsideLine\(runOutside\) : ''/)
+  assert.match(between('async function doRun()', 'getReader'), /checkOutside\(runSrc\)\s+runOutside = outsideBySrc\[runSrc\]/)
+  assert.match(page, /if \(runOutside\?\.checking && runOutside === outsideBySrc\[path\]\) runOutside = answer/)
   assert.match(page, /\{#if notIncluded\}<div class="notincluded" role="status">\{notIncluded\}<\/div>\{\/if\}/)
 })
 

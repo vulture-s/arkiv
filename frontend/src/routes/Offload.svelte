@@ -85,11 +85,16 @@
   // source in the field, the line in the result to the source that was copied. Asked for on
   // its own, so counting a full card never holds up the preview or the start.
   let outsideBySrc = {}
+  let runOutside // stays as it was at the run: the card may be ejected or swapped by the next check
   $: outside = outsideBySrc[src.trim()]
-  $: notIncluded = phase === 'done' ? outsideLine(outsideBySrc[runSrc]) : ''
+  $: notIncluded = phase === 'done' ? outsideLine(runOutside) : ''
   async function checkOutside(path) {
     if (!path || outsideBySrc[path]?.checking) return
-    const keep = (answer) => { outsideBySrc = { ...outsideBySrc, [path]: answer } }
+    const keep = (answer) => {
+      // The run was waiting for this very answer.
+      if (runOutside?.checking && runOutside === outsideBySrc[path]) runOutside = answer
+      outsideBySrc = { ...outsideBySrc, [path]: answer }
+    }
     keep({ root: null, checked: true, items: [], checking: true })
     try {
       keep(await api.offloadOutside({ src: path }))
@@ -193,6 +198,7 @@
     card = ''; renameRows = []; renameOpen = false; renameBusy = ''; doneEvent = null
     runSrc = src.trim(); runHeic = includeHeic
     if (!outsideBySrc[runSrc]) checkOutside(runSrc)
+    runOutside = outsideBySrc[runSrc]
     abortCtl = new AbortController()
     try {
       const res = await api.offloadRun({
