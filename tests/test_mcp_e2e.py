@@ -237,7 +237,7 @@ db.upsert_frame(media_id=1, frame_index=0, timestamp_s=0.0,
 def test_mcp_boots_and_degrades_without_chromadb(seeded_project):
     """The server must import and serve on a box with NO vector backend.
 
-    Six of the seven tools never touch a vector index, yet before the lazy-import
+    Only `search_media` touches a vector index, yet before the lazy-import
     change `import mcp_server` died at module load if chromadb was missing. Here a
     FRESH interpreter (no conftest fake) blocks both `vectordb` and `chromadb`,
     imports the server, and drives the impls: the non-vector tools work and

@@ -38,8 +38,8 @@ arkiv 介於素材硬碟與 DaVinci Resolve 之間：自動 ingest footage、附
 
 ```
 ┌─────────────┐    ┌──────────────┐    ┌─────────────┐
-│  index.html │◄──►│  server.py   │◄──►│   db.py      │
-│  (Tailwind) │    │  (FastAPI)   │    │  (SQLite)    │
+│  frontend/  │◄──►│  server.py   │◄──►│   db.py      │
+│  (Svelte)   │    │  (FastAPI)   │    │  (SQLite)    │
 └─────────────┘    └──────┬───────┘    └─────────────┘
                           │
                    ┌──────┴───────┐
@@ -80,7 +80,7 @@ arkiv 介於素材硬碟與 DaVinci Resolve 之間：自動 ingest footage、附
 
 **AI 標註**
 - Whisper large-v3-turbo 轉錄 + **四層反幻覺防護**（VAD 靜音過濾 → no_speech 門檻 → 空白/重複過濾 → LLM 校正）
-- 幀視覺分析（含品牌／物件辨識）；360 素材（Insta360 / GoPro Max）自動重投影後索引
+- 幀視覺分析（含品牌／物件辨識）；360 素材（Insta360 `.insv`）自動重投影後索引
 - 中文逐字稿存檔即轉台灣繁體（含既有素材的批次轉換工具）
 - 相機 metadata 全吃：EXIF + Sony XAVC sidecar，FX 系列機型不會掉
 
@@ -119,7 +119,7 @@ arkiv 介於素材硬碟與 DaVinci Resolve 之間：自動 ingest footage、附
 - **DIT 轉存 UI（`/dit`）** — 瀏覽器控制台做記憶卡→備份轉存：預覽目的端排版、執行時**即時逐檔進度串流**、多目的地 + `xxh3` 校驗 + ASC MHL v2。**絕不刪來源卡**
 - **轉存歸檔規則** — `offload.py --organize "{date}/{camera}/{reel}"` 把素材歸進 日期/攝影機/Reel 樹狀（token：`{date}/{camera}/{reel}/{stem}/{ext}`，檔名安全、防路徑逃逸）；留空則鏡射原結構
 - **記憶卡監看** — `offload.py --watch` 插卡自動轉存（偵測 DCIM / 媒體卷宗），含重插 / 掛載抖動防護，晃動的卡不會重複複製
-- **360 重投影** — 雙魚眼 `.insv` / `.360` 在 vision tagging 前重投影成**等距柱狀（equirectangular）**（FFmpeg `v360`），讓原始魚眼藏住的畫面文字與事件變得可搜尋
+- **360 重投影** — 雙魚眼 `.insv` 在 vision tagging 前重投影成**等距柱狀（equirectangular）**（FFmpeg `v360`），讓原始魚眼藏住的畫面文字與事件變得可搜尋
 - **Vision 失敗容錯** — `ingest.py --max-failures N` / `--skip-failed` 容忍長時間無人值守時的零星幀 vision 失敗；失敗幀留空，之後可用 `--vision-only` 續跑（整個 Ollama 掛掉仍會快速停止）
 
 </details>
@@ -128,11 +128,13 @@ arkiv 介於素材硬碟與 DaVinci Resolve 之間：自動 ingest footage、附
 
 arkiv 不只是「另一個素材管理器」——它直接活在你的 NLE 裡：
 
-- **Resolve plugin**（`resolve_plugin/`）：在 Resolve 內搜尋 arkiv 素材庫、把結果**帶 clip color 匯入**時間軸、對片段加 frame marker，全程不離開 NLE。
+- **Resolve plugin**（`resolve_plugin/`）：在 Resolve 內搜尋 arkiv 素材庫、把結果**帶 clip color 匯入** Media Pool、對片段加 frame marker，全程不離開 NLE。
 - **評級直通**：arkiv 的 GOOD / NG / 待審會變成 Resolve 的片段顏色。
 - **metadata CSV**：`/api/export/metadata-csv` 產出可直接餵 Resolve「檔案 → 從 CSV 匯入詮釋資料」的欄位（Camera／Lens／ISO／Shutter／Aperture／GPS／CreateDate），plugin 匯入後會自動提示。
 - **時間軸交換**：EDL（DF/NDF 時間碼）與 FCPXML 1.8 匯出，FCPX 與 DaVinci 皆相容。
 
+> DaVinci Resolve 21.1 起，要付費的 Studio 版才能跑 Python 腳本（[Blackmagic 的版本說明](https://www.blackmagicdesign.com/us/support/content/readme/59dd4eef1f4941c29fb8dc48b33f5c87)），這個 plugin 也一樣。免費版請從桌面 App 把素材拖進去，或匯入 arkiv 匯出的 EDL／FCPXML。
+>
 > macOS 上 Resolve 需要 python.org 官方 Python 3.10 Framework（見下方前置需求）。
 
 ## API / MCP
@@ -350,7 +352,7 @@ Invoke-RestMethod "http://localhost:8501/api/media?q=關鍵字&limit=5"
 | `ARKIV_THUMBNAILS_DIR` | `<PROJECT_ROOT>/.arkiv/thumbnails` | 縮圖輸出目錄 |
 | `ARKIV_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama API 端點 |
 | `ARKIV_EMBED_MODEL` | `bge-m3` | 嵌入模型 —— **建索引後請勿更換**（見下方說明） |
-| `ARKIV_VISION_MODEL` | `qwen2.5vl:7b` | 視覺模型（幀描述）。**預設刻意用 2.5-VL 而非 qwen3-vl:8b**：Qwen3-VL 在 Ollama 下的視覺路徑約慢 10×（實測 ~60s/幀 vs ~8s/幀），2000 幀就是 30 小時 vs 3.5 小時、標註品質相當。要更高上限可設 `ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b` |
+| `ARKIV_VISION_MODEL` | `qwen2.5vl:7b` | 視覺模型（幀描述）。**預設刻意用 2.5-VL 而非 qwen3-vl:8b**：Qwen3-VL 在 Ollama 下的視覺路徑慢 7–8 倍（同一批畫面在 M2 Max 上：約 60 秒/幀 vs 約 8 秒/幀），2,000 幀約 33 小時 vs 4.4 小時、標註品質相當。要更高上限可設 `ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b` |
 | `ARKIV_CHAT_MODEL` | `qwen2.5:14b` | Chat 模型 —— 回答與（預設）意圖分類 |
 | `ARKIV_INTENT_MODEL` | *(= `ARKIV_CHAT_MODEL`)* | 選用的較快意圖分類模型；必須已安裝 |
 | `ARKIV_WHISPER_MODEL` | `mlx-community/whisper-large-v3-turbo` (macOS) / `large-v3-turbo` (其他) | Whisper 模型 |
@@ -372,7 +374,7 @@ Invoke-RestMethod "http://localhost:8501/api/media?q=關鍵字&limit=5"
 
 | 層級 | 技術 |
 |------|------|
-| 前端 | Tailwind CSS + 原生 JS |
+| 前端 | Svelte 5 + Vite |
 | 後端 | FastAPI + Uvicorn |
 | 資料庫 | SQLite（詮釋資料）+ ChromaDB（向量） |
 | 嵌入 | Ollama bge-m3（1024d, cosine） |
@@ -404,7 +406,7 @@ Invoke-RestMethod "http://localhost:8501/api/media?q=關鍵字&limit=5"
 
 **Q：支援哪些檔案格式？**
 影片：`.mp4`、`.mov`、`.mkv`、`.avi`、`.webm`、`.m4v`、`.mts`、`.mxf`（Sony FX6／FX9／Venice 的 XAVC）
-360：`.insv`（Insta360）、`.360`（GoPro Max）— 雙魚眼會在 vision tagging 前重投影成等距柱狀（equirectangular）（單鏡頭 360 素材則以原狀索引）
+360：`.insv`（Insta360）— 雙魚眼會在 vision tagging 前重投影成等距柱狀（equirectangular）（單鏡頭 360 素材則以原狀索引）
 音訊：`.wav`、`.mp3`、`.m4a`、`.aac`、`.flac`、`.ogg`
 相機 metadata（機型/鏡頭/timecode）同時讀內嵌 EXIF **與** Sony XAVC NRT sidecar XML — FX30／FX 系列素材機型不會掉。
 

@@ -98,7 +98,7 @@ services:
       # LIKE scan with NO search_degraded flag (only a dimension mismatch sets
       # that). Semantic search over MCP would be dead on arrival and look
       # perfectly healthy. Measured 2026-09-05. The read-only guarantee comes
-      # from the tool surface — all seven tools only read — not from the mount.
+      # from the tool surface — every tool only reads — not from the mount.
       - ./chroma_db:/app/chroma_db
       # ⚠️ Single-FILE bind mount hides the host's WAL. SQLite keeps `-wal` /
       # `-shm` as siblings of the db file; mounting only the file gives this

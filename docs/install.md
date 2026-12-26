@@ -22,7 +22,7 @@ ollama pull bge-m3 && ollama pull qwen2.5vl:7b && ollama pull qwen2.5:14b   # + 
 python health.py
 ```
 
-> **Resolve plugin:** Requires Python 3.10 Framework .pkg from [python.org](https://www.python.org/downloads/release/python-31011/) — Homebrew Python is not recognized by Resolve.
+> **Resolve plugin:** Requires Python 3.10 Framework .pkg from [python.org](https://www.python.org/downloads/release/python-31011/) — Homebrew Python is not recognized by Resolve. From Resolve 21.1 on, the plugin also needs the paid Studio edition ([Blackmagic's release notes](https://www.blackmagicdesign.com/us/support/content/readme/59dd4eef1f4941c29fb8dc48b33f5c87)).
 
 ---
 

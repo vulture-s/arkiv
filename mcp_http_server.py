@@ -122,7 +122,7 @@ def _extract_token(scope) -> str:
     return ""
 
 
-# The scope every tool on this transport needs. All seven read media rows,
+# The scope every tool on this transport needs. They all read media rows,
 # transcripts, frames or the vector index — the same thing `routers/media.py`
 # guards with `require_scopes("videos_read")`.
 REQUIRED_SCOPE = "videos_read"

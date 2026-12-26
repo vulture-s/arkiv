@@ -71,7 +71,7 @@ const STEPS = [
       <div><h3>Click a transcript line to jump to it</h3><p>Seek to the exact spot a line is spoken. Export SRT, VTT or plain text. Whisper hallucinations are filtered in four layers.</p></div>
       <div><h3>Waveform and frame-accurate IN / OUT</h3><p>Resolve / Premiere keys: <span class="mono">J K L</span> shuttle, <span class="mono">← →</span> step a frame, <span class="mono">/</span> plays just the range. Mark with <span class="mono">i</span> / <span class="mono">o</span> or drag; marks snap to real frame boundaries, 59.94p included, and exports use the range.</p></div>
       <div class="wide"><h3>First launch: three steps and you're ready</h3><p>arkiv reads this machine's CPU, memory and GPU and tells you whether transcription will run on Metal, CUDA or CPU; a missing ffmpeg, or CUDA selected with no NVIDIA card, is flagged with the fix. Missing models can be downloaded now with per-model progress, or later on the first ingest. Only models are downloaded; your footage never leaves the machine.</p></div>
-      <div class="wide"><h3>Into DaVinci Resolve, timecode intact</h3><p>Search arkiv inside Resolve and import results into the Media Pool with clip colors (GOOD green, REV yellow, N·G orange), binned by camera. EDL and FCPXML use the camera's own start timecode plus your IN point, so relinking lands on the same frame; 29.97 / 59.94 use drop-frame automatically.</p></div>
+      <div class="wide"><h3>Into DaVinci Resolve, timecode intact</h3><p>Search arkiv inside Resolve and import results into the Media Pool with clip colors (GOOD green, REV yellow, N·G orange), binned by camera. EDL and FCPXML use the camera's own start timecode plus your IN point, so relinking lands on the same frame; 29.97 / 59.94 use drop-frame automatically. From Resolve 21.1 on, the plugin needs the paid Studio edition.</p></div>
     </div>
 
     <h3 class="en-also">Also included</h3>
@@ -89,7 +89,7 @@ const STEPS = [
       <li>Several separate libraries, switched from the sidebar (desktop app)</li>
       <li>Drag clips, or just the IN / OUT range, into Resolve, Premiere or Finder (desktop app)</li>
       <li>Cross-project search <span class="more-where tag-pro">Pro</span></li>
-      <li>360 footage (.insv / .360) flattened for review</li>
+      <li>360 footage (Insta360 .insv) flattened for review</li>
       <li>Video, audio and stills in one library; automatic proxies</li>
       <li>Built-in sample library to try search instantly</li>
       <li>HTTP API with scoped tokens, and MCP for AI assistants (text layer only; video never passes through MCP)</li>
@@ -167,7 +167,7 @@ const STEPS = [
   <div class="wrap">
     <h2>Requirements</h2>
     <div class="real">
-      <div><span class="m">01</span><span>The installer bundles the Python backend and ML packages, but <b style="color:var(--ink)">you install FFmpeg and Ollama yourself</b> and pull the models (~15 GB, once). Step-by-step: <a href={`${base}/quickstart-mac.html`}>macOS</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a>.</span></div>
+      <div><span class="m">01</span><span>The installer bundles the Python backend and ML packages, but <b style="color:var(--ink)">you install FFmpeg and Ollama yourself</b> and download the AI models (~18 GB, once). Step-by-step: <a href={`${base}/quickstart-mac.html`}>macOS</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a>.</span></div>
       <div><span class="m">02</span><span>macOS builds are <b style="color:var(--ink)">Apple Silicon only</b>; Windows is x64. Linux runs from source or Docker.</span></div>
       <div><span class="m">03</span><span>Installers are <b style="color:var(--ink)">not code-signed yet</b>: macOS blocks the first launch until you click Open Anyway in System Settings → Privacy &amp; Security (macOS 14 or earlier: right-click → Open); Windows shows SmartScreen once.</span></div>
       <div><span class="m">04</span><span>On Windows without an NVIDIA GPU, set <span class="mono">ARKIV_WHISPER_DEVICE=cpu</span>; transcription works but takes several times longer. Apple Silicon uses MLX.</span></div>
