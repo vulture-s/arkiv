@@ -11,8 +11,7 @@ are declared BEFORE the dynamic `/api/media/{media_id}` — otherwise the typed-
 
 The two bulk-fetch helpers this group shares with the search group live in the
 leaf module mediarecords.py; path resolution in pathres.py; the ?ids= parser in
-reqopts.py — all imported directly, no server import, no cycle. `BASE_DIR`
-(config) replaces server.ROOT for the waveform cache dir.
+reqopts.py — all imported directly, no server import, no cycle.
 """
 import json
 import logging as _logging
@@ -41,7 +40,6 @@ import tag_quality
 import transcript_compare
 import transcript_time
 from auth import require_scopes
-from config import BASE_DIR
 from mediarecords import _get_light_records_by_ids, _get_tags_bulk
 from pathres import (_display_path, _proxy_ready, _resolve_frame,
                      _resolve_media_path, _resolve_record, editor_proxy_for)
@@ -625,7 +623,7 @@ def get_media_waveform(
 ):
     """Return pre-computed audio peaks (0..1) for the inspector waveform.
 
-    Cached per (id, bins, source) under `waveforms/<id>_<bins>_<p|o>.json`, where
+    Cached per (id, bins, source) in the library's `waveforms/<id>_<bins>_<p|e|o>.json`, where
     the last part records where the peaks came from: `p` arkiv proxy, `e` the
     cutting room's own sidecar proxy, `o` the original file."""
     rec = db.get_record_by_id(media_id)
@@ -643,8 +641,7 @@ def get_media_waveform(
     # copy of. The proxy's AAC is a lossy re-encode, which moves a peak by less
     # than one pixel at 60 bins.
     resolved_src = _resolve_media_path(rec["path"])
-    cache_dir = BASE_DIR / "waveforms"
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = config.WAVEFORMS_DIR
 
     def _cache(tag):
         return cache_dir / f"{media_id}_{bins}_{tag}.json"
@@ -690,6 +687,9 @@ def get_media_waveform(
         # audit L5: atomic write (tmp + os.replace) — a direct write_text could
         # leave a concurrent reader a torn/partial JSON. pid-suffixed tmp name so
         # two concurrent writers don't tear each other's tmp file either.
+        # The folder is made here, not before: a library on a locked drive still gets its
+        # waveform, only not a stored one.
+        cache_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = cache_path.with_name("{0}.{1}.tmp".format(cache_path.name, os.getpid()))
         tmp_path.write_text(json.dumps(payload), encoding="utf-8")
         os.replace(tmp_path, cache_path)

@@ -104,9 +104,12 @@ MEDIA_ROOTS = [
     p.strip() for p in os.getenv("ARKIV_MEDIA_ROOTS", "").split(",") if p.strip()
 ]
 TRASH_TTL_DAYS = int(os.getenv("ARKIV_TRASH_TTL_DAYS", "30"))
-# Waveform cache lives under BASE_DIR/waveforms (see routers/media.py waveform);
-# kept here so delete + prune can clean it by media id.
-WAVEFORMS_DIR = BASE_DIR / "waveforms"
+# Waveform peaks, named by media id (routers/media.py). An id only means something inside
+# its own library, so the cache lives there; delete + prune clean it by the same id.
+WAVEFORMS_DIR = _ARKIV_DIR / "waveforms"
+# Where it was before, beside the code and shared by every library opened from this
+# installation. Never read again; "clear waveforms" still empties it.
+OLD_WAVEFORMS_DIR = BASE_DIR / "waveforms"
 # Reviewed library tag alias map (tag_aliases.py) + its proposal staging file.
 # Plain JSON in the project data dir — reviewable, version-controllable, per-project.
 TAG_ALIASES_PATH = _ARKIV_DIR / "tag_aliases.json"
