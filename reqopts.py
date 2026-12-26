@@ -40,7 +40,7 @@ def _parse_ids_query(ids_query):
 
 
 # brick 4 — whisper language codes the setup picker offers (whisper supports many
-# more; this is the curated UI set). Omit / None = auto-detect or the preset hint.
+# more; this is the curated UI set). Omit / None = the preset hint, else zh.
 _INGEST_LANGUAGES = [
     {"code": "zh", "label": "中文"},
     {"code": "en", "label": "English"},

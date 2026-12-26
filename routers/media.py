@@ -1028,7 +1028,7 @@ def retranscribe_media(
         # Extraction/transcription failed — leave the existing transcript untouched
         # rather than blanking it (audit H1/H2).
         transcribe_jobs.finish(media_id, state="error")
-        raise ApiError(500, "retranscribe 失敗：{error}", error=e)
+        raise ApiError(500, "重新轉錄失敗：{error}", error=e)
     finally:
         # Released as soon as whisper is done: the DB writes below are milliseconds
         # and hold no model in memory, and keeping the slot across them would make
@@ -1039,7 +1039,7 @@ def retranscribe_media(
     # refuse to overwrite a good transcript with nothing (audit H1).
     if not (text or "").strip() and (rec.get("transcript") or "").strip():
         transcribe_jobs.finish(media_id, state="error")
-        raise HTTPException(422, "transcribe 回空，拒絕覆寫既有逐字稿（可能是音訊擷取失敗）")
+        raise HTTPException(422, "沒有轉錄出任何文字，沒有蓋掉原本的逐字稿（可能是聲音沒有取出來）")
     active_lang = lang or body.language
     seg_json = json.dumps(segments, ensure_ascii=False) if segments else None
     words_json = json.dumps(words, ensure_ascii=False) if words else None

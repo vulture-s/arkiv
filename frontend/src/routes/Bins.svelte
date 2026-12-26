@@ -303,15 +303,15 @@
             {/if}
             <div class="cprow">
               <Mono dim style="font-size:10px;letter-spacing:0.08em;">{$t('方式')}</Mono>
-              <label class="radio" title={$t('新案索引舊庫原始檔路徑，不搬 bytes（原檔不動、省空間；舊庫離線則讀不到）')}>
+              <label class="radio" title={$t('新專案只記住舊庫原始檔的位置，不複製檔案（原檔不動、不佔空間；舊庫離線時會讀不到）')}>
                 <input type="radio" bind:group={copyMode} value="reference" /> {$t('索引引用（原檔不動）')}
               </label>
-              <label class="radio" title={$t('驗證複製 bytes 進新案（自足可攜、防舊庫離線；佔額外空間）')}>
-                <input type="radio" bind:group={copyMode} value="copy" /> {$t('實體複製 bytes')}
+              <label class="radio" title={$t('把檔案複製進新專案並校驗（可以單獨帶走，不怕舊庫離線；會多佔空間）')}>
+                <input type="radio" bind:group={copyMode} value="copy" /> {$t('複製檔案')}
               </label>
             </div>
             <div class="cprow">
-              <label class="radio" title={$t('略過 vision/embedding 重分析（來源已分析過，較快；新案暫無語意搜尋直到補跑）')}>
+              <label class="radio" title={$t('不重做畫面描述和搜尋索引（舊庫已經分析過，比較快；補跑之前，新專案不能用語意搜尋）')}>
                 <input type="checkbox" bind:checked={fastMode} /> {$t('快速（略過重分析）')}
               </label>
               <div class="grow"></div>
@@ -329,7 +329,7 @@
               <div class="cpsummary">
                 <Mono style="font-size:11px;font-weight:600;">{$t('完成 → {dest}：複製 {n} 支（{mode}）', { dest: copySummary.dest, n: copySummary.copied, mode: copySummary.mode === 'copy' ? $t('實體複製') : $t('索引引用') })}</Mono>
                 {#if copySummary.index_skipped_busy}
-                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 未索引：當時已有匯入任務進行中，檔案已就位但目的專案還搜不到 — 請稍後對目的專案手動 ingest')}</Mono>
+                  <Mono style="font-size:10px;font-weight:600;">{$t('✗ 還沒建索引：當時另一個匯入正在跑。檔案已經放好，但目的專案還搜不到，請稍後到目的專案再匯入一次')}</Mono>
                 {/if}
                 {#if copySummary.skipped.length}
                   <Mono style="font-size:10px;color:var(--cyan);">{$t('略過 {n}：{list}', { n: copySummary.skipped.length, list: copySummary.skipped.map((s) => s.project_name + '#' + s.media_id + '(' + s.status + ')').join($t('、')) })}</Mono>
@@ -347,7 +347,7 @@
           {#each groups as g (g.name)}
             <section class="rgroup">
               <div class="ghead">
-                <Mono dim style="font-size:10px;letter-spacing:0.1em;">PROJECT</Mono>
+                <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('所屬專案')}</Mono>
                 <div class="ak-display gproj">{g.name}</div>
                 <Mono dim style="font-size:10.5px;">{g.items.length}</Mono>
                 <div class="grow"></div>

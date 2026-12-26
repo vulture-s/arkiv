@@ -195,9 +195,9 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("sony-slog3-sgamut3cine", "S-Log3 / S-Gamut3.Cine", "Sony", _slog3, _SGAMUT3_CINE),
     Profile("sony-slog3-sgamut3", "S-Log3 / S-Gamut3", "Sony", _slog3, _SGAMUT3),
     Profile("dji-dlog", "D-Log / D-Gamut", "DJI", _dlog, _DGAMUT,
-            "Not D-Log M — D-Log M has no published math; import DJI's .cube for it"),
+            "不是 D-Log M：DJI 沒有公開 D-Log M 的算式，請改匯入 DJI 的 .cube"),
     Profile("insta360-ilog", "I-Log / BT.2020", "Insta360", _ilog, _BT2020,
-            "Curve as revised 2025-07; older-firmware I-Log may differ"),
+            "照 2025 年 7 月修訂的曲線；較舊韌體拍的 I-Log 可能不同"),
     Profile("canon-clog2-cinemagamut", "C-Log2 / Cinema Gamut", "Canon", _clog2, _CINEMA_GAMUT),
     Profile("canon-clog3-cinemagamut", "C-Log3 / Cinema Gamut", "Canon", _clog3, _CINEMA_GAMUT),
     Profile("nikon-nlog", "N-Log / BT.2020", "Nikon", _nlog, _BT2020),
@@ -205,7 +205,7 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("fujifilm-flog2", "F-Log2 / F-Gamut", "Fujifilm", _flog2, _BT2020),
     Profile("fujifilm-flog2c", "F-Log2 C / F-Gamut C", "Fujifilm", _flog2, _FGAMUT_C),
     Profile("apple-log", "Apple Log / BT.2020", "Apple", _applelog, _BT2020,
-            "Apple Log 2 (iPhone 17 Pro) gamut is unpublished — not covered"),
+            "不含 Apple Log 2（iPhone 17 Pro）：它的色域沒有公開"),
     Profile("panasonic-vlog", "V-Log / V-Gamut", "Panasonic", _vlog, _VGAMUT),
 ]}
 
@@ -382,7 +382,12 @@ _UNSAFE_NAME = __import__("re").compile(r"[^\w\-. ()　-鿿]+")
 
 
 class InvalidLUT(ValueError):
-    pass
+    """Why a .cube is refused: a zh-TW template and its values, so the route can
+    send both and the English UI can translate it (apimsg.ApiError)."""
+
+    def __init__(self, key: str, **params):
+        self.key, self.params = key, params
+        super().__init__(key.format(**params))
 
 
 def validate_cube(text: str) -> int:
@@ -408,16 +413,16 @@ def validate_cube(text: str) -> int:
             continue
         parts = line.split()
         if len(parts) != 3:
-            raise InvalidLUT("資料列格式錯誤：{0}".format(line[:40]))
+            raise InvalidLUT("資料列格式錯誤：{line}", line=line[:40])
         try:
             [float(p) for p in parts]
         except ValueError:
-            raise InvalidLUT("資料列不是數字：{0}".format(line[:40]))
+            raise InvalidLUT("資料列不是數字：{line}", line=line[:40])
         rows += 1
     if size is None:
         raise InvalidLUT("缺少 LUT_3D_SIZE")
     if rows != size ** 3:
-        raise InvalidLUT("資料列數 {0} ≠ {1}³".format(rows, size))
+        raise InvalidLUT("資料列數 {rows} ≠ {size}³", rows=rows, size=size)
     return size
 
 

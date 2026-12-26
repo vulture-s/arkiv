@@ -133,7 +133,7 @@ def clear_cache(
                 # silently reported as done.
                 shutil.rmtree(config.CHROMA_PATH)
             except OSError as exc:
-                raise ApiError(500, "清除 chromadb 失敗：{error}", error=exc)
+                raise ApiError(500, "清除搜尋索引失敗：{error}", error=exc)
             cleared.append("chromadb")
         # #15: invalidate chromadb's in-process System cache so a subsequent rebuild
         # is actually served, instead of the cached (now-deleted) index all session.

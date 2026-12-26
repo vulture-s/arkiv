@@ -1,12 +1,13 @@
 <!-- grid / list view toggle. Bindable. -->
 <script>
+  import { t } from './i18n.js'
   export let view = 'grid'
 </script>
 
 <div class="vt">
-  <button class="vbtn" class:active={view === 'grid'} on:click={() => (view = 'grid')}>Grid</button>
+  <button class="vbtn" class:active={view === 'grid'} on:click={() => (view = 'grid')}>{$t('格狀')}</button>
   <div class="sep"></div>
-  <button class="vbtn" class:active={view === 'list'} on:click={() => (view = 'list')}>List</button>
+  <button class="vbtn" class:active={view === 'list'} on:click={() => (view = 'list')}>{$t('清單')}</button>
 </div>
 
 <style>

@@ -308,7 +308,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
             if not _acquire_ingest_slot():
                 index_skipped_busy = True
                 yield _json.dumps({"type": "index", "status": "busy",
-                                   "error": "已有匯入任務進行中，已複製檔案但略過索引；請稍後手動 ingest"},
+                                   "error": "已有匯入任務進行中，已複製檔案但略過索引；請稍後再匯入一次"},
                                   ensure_ascii=False) + "\n"
             else:
                 # fable-audit round-5 #58: the slot is now held. The FIRST yield below

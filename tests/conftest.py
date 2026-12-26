@@ -22,7 +22,7 @@ import pytest
 # Tests that need a specific root still monkeypatch it themselves.
 for _var in (
     "ARKIV_DB_PATH", "ARKIV_CHROMA_PATH", "ARKIV_THUMBNAILS_DIR",
-    "ARKIV_PROXIES_DIR", "ARKIV_MEDIA_ROOTS",
+    "ARKIV_PROXIES_DIR", "ARKIV_MEDIA_ROOTS", "ARKIV_UI_PREFS",
 ):
     os.environ.pop(_var, None)
 os.environ["ARKIV_PROJECT_ROOT"] = tempfile.mkdtemp(prefix="arkiv-test-root-")

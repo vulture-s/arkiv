@@ -81,7 +81,7 @@ export function describeLearn(res, applyRequested) {
     const a = res && res.applied
     if (!a) parts.push(tr('（未回報改寫結果）'))
     else if (!a.media_updated) parts.push(tr('本專案逐字稿沒有命中，未改寫'))
-    else parts.push(tr('已改寫 {n} 支素材、{hits} 處（可在 設定 → 批次套用 還原）', { n: a.media_updated, hits: a.total_hits }))
+    else parts.push(tr('已改寫 {n} 支素材、{hits} 處（可在 設定 → 進階 → 批次套用 還原）', { n: a.media_updated, hits: a.total_hits }))
   } else {
     parts.push(tr('未改寫既有逐字稿'))
   }

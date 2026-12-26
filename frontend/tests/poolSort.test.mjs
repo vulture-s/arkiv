@@ -7,6 +7,7 @@ const mem = (init = {}) => {
   const m = new Map(Object.entries(init))
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }
 }
+const use = (value) => Object.defineProperty(globalThis, 'localStorage', { value, configurable: true })
 
 test('offers shoot-date sorts in both directions', () => {
   const keys = POOL_SORTS.map(([k]) => k)
@@ -15,16 +16,17 @@ test('offers shoot-date sorts in both directions', () => {
 })
 
 test('round-trips the choice and rejects unknown / broken storage', () => {
-  const s = mem()
-  assert.equal(loadPoolSort(s), DEFAULT_POOL_SORT)
-  savePoolSort('shot_old', s)
-  assert.equal(loadPoolSort(s), 'shot_old')
-  savePoolSort('not-a-sort', s)
-  assert.equal(loadPoolSort(s), 'shot_old')
-  assert.equal(loadPoolSort(mem({ 'arkiv.poolsort': 'bogus' })), DEFAULT_POOL_SORT)
-  const throwing = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }
-  assert.equal(loadPoolSort(throwing), DEFAULT_POOL_SORT)
-  assert.doesNotThrow(() => savePoolSort('name', throwing))
+  use(mem())
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  savePoolSort('shot_old')
+  assert.equal(loadPoolSort(), 'shot_old')
+  savePoolSort('not-a-sort')
+  assert.equal(loadPoolSort(), 'shot_old')
+  use(mem({ 'arkiv.poolsort': 'bogus' }))
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  use({ getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } })
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  assert.doesNotThrow(() => savePoolSort('name'))
 })
 
 test('mediaParams carries the sort to every page request', () => {

@@ -19,7 +19,7 @@ const run = (events) => {
 test('busy index pass is NOT reported as 索引完成, and the run is an error', () => {
   const { lines, outcome } = run([
     { type: 'copy', file: 'a.mov', done: 1, total: 1 },
-    { type: 'index', status: 'busy', error: '已有匯入任務進行中，已複製檔案但略過索引；請稍後手動 ingest' },
+    { type: 'index', status: 'busy', error: '已有匯入任務進行中，已複製檔案但略過索引；請稍後再匯入一次' },
     { type: 'done', summary: { copied: 1, skipped: [], dest: 'P2', mode: 'copy', index_skipped_busy: true } },
   ])
   assert.ok(!lines.some((l) => l && /索引完成/.test(l)), lines.join('\n'))
@@ -34,7 +34,7 @@ test('ingest exit code != 0 makes the run an error', () => {
     { type: 'index', status: 'done', code: 1 },
     { type: 'done', summary: { copied: 2, skipped: [], dest: 'P2', mode: 'reference', index_skipped_busy: false } },
   ])
-  assert.ok(lines.some((l) => l && /✗/.test(l) && /code 1/.test(l)))
+  assert.ok(lines.some((l) => l && /✗/.test(l) && /代碼 1/.test(l)))
   assert.equal(outcome.kind, 'error')
 })
 

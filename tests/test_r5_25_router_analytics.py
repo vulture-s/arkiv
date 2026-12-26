@@ -156,7 +156,7 @@ def test_collection_items_carry_the_real_rating(fastapi_client):
     _seed_clip(db, "rated.mp4")
     _seed_clip(db, "unrated.mp4")
     # a-roll membership is tag-driven, so clip 1 stays in a collection after being
-    # rated — 待審查 is the unrated predicate and would drop it.
+    # rated — 未評分 is the unrated predicate and would drop it.
     db.add_tag(1, "a-roll", "manual")
     db.add_tag(2, "a-roll", "manual")
     db.set_rating(1, "good")
@@ -190,6 +190,6 @@ def test_malformed_collections_file_does_not_break_the_endpoint(
     _seed_clip(db, "c.mp4")
     r = fastapi_client.get("/api/collections")
     assert r.status_code == 200, r.text
-    # the built-ins still classify (every seeded clip is unrated → 待審查)
+    # the built-ins still classify (every seeded clip is unrated → 未評分)
     assert any(c["key"] == "needs_review" for c in r.json()["collections"])
     collection_defs._CACHE["mtime"] = None

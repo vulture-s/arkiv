@@ -17,6 +17,7 @@
   import { pushToast } from '../lib/toast.js'
   import { resolvedTheme } from '../lib/prefs.js'
   import { resultHref, fmtMatchTime } from '../lib/matchTime.js'
+  import { cleanExcerpt, splitHit } from '../lib/excerpt.js'
   import { t } from '../lib/i18n.js'
 
   $: theme = $resolvedTheme
@@ -92,10 +93,10 @@
   // ignored) in federation mode — evidence discipline over a fake toggle.
   let mediaType = 'all' // all | video | audio
   let counts = { all: null, video: null, audio: null } // library totals for labels
-  const FACETS = [
-    { key: 'all', label: 'All' },
-    { key: 'video', label: 'Video' },
-    { key: 'audio', label: 'Audio' },
+  $: FACETS = [
+    { key: 'all', label: $t('全部') },
+    { key: 'video', label: $t('影片') },
+    { key: 'audio', label: $t('聲音') },
   ]
   const PAGE = 200 // rows per search page; "Show more" loads the next page via offset
 
@@ -104,13 +105,6 @@
     const m = Math.floor(s / 60), ss = s % 60
     const p = (n) => String(n).padStart(2, '0')
     return `${p(m)}:${p(ss)}`
-  }
-  // highlight first occurrence of the query inside an excerpt
-  const hl = (text, q) => {
-    if (!text) return { b: '', m: '', a: '' }
-    if (!q) return { b: text, m: '', a: '' }
-    const i = text.indexOf(q)
-    return i === -1 ? { b: text, m: '', a: '' } : { b: text.slice(0, i), m: q, a: text.slice(i + q.length) }
   }
 
   // Update the hash so a query+facet+mode is shareable/reloadable (?q= seed plus
@@ -160,7 +154,7 @@
       matchType: it.match_type || null, // 'semantic' | 'text' — Direction 2 visibility
       // where in the clip the hit is (transcript hits only); null → open at 0 as before
       matchStart: typeof it.match_start_s === 'number' ? it.match_start_s : null,
-      excerpt: it.excerpt || it.transcript || '',
+      excerpt: cleanExcerpt(it.excerpt || it.transcript, it.filename),
       lang: it.lang || '',
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
       tags: (it.tags || []).map((t) => t.name).slice(0, 4),
@@ -201,7 +195,7 @@
       score: typeof it.score === 'number' ? it.score : null,
       matchType: it.match_type || null,
       project_name: it.project_name || $t('（未命名專案）'),
-      excerpt: it.excerpt || '',
+      excerpt: cleanExcerpt(it.excerpt, it.filename),
       lang: it.lang || '',
       thumb: null, // cross-project: this server can't serve another project's thumbs
       tags: [],
@@ -311,7 +305,7 @@
   <div class="main">
     <div class="hero">
       <Eyebrow style="margin-bottom:10px;">
-        Search · {$t('語意 + 關鍵字（{scope}）', { scope: crossProject ? $t('跨專案聯邦') : 'current project' })}
+        {$t('搜尋')} · {$t('語意 + 關鍵字（{scope}）', { scope: crossProject ? $t('全部專案') : $t('目前專案') })}
       </Eyebrow>
       <div class="queryrow">
         <Mono dim style="font-size:26px;font-weight:400;">⌕</Mono>
@@ -331,7 +325,7 @@
             title={crossProject ? $t('跨專案搜尋不支援媒體類型過濾') : ''}
             on:click={() => setType(f.key)}
           >
-            {f.label}{#if counts[f.key] != null} · {counts[f.key]}{/if}
+            {f.label}{#if counts[f.key] != null}{' · '}{counts[f.key]}{/if}
           </button>
         {/each}
         <div class="fvrule"></div>
@@ -339,22 +333,22 @@
           class="facet" class:active={!crossProject}
           title={$t('只搜尋目前開啟的專案')}
           on:click={() => setCrossProject(false)}
-        >Current only</button>
+        >{$t('只搜目前專案')}</button>
         <button
           class="facet" class:active={crossProject}
-          title={$t('跨專案聯邦搜尋 · 讀取 ~/.arkiv-projects.json 登記的所有專案（在設定新增）')}
+          title={$t('一次搜尋所有登記過的專案（在設定新增）')}
           on:click={() => setCrossProject(true)}
-        >All projects{#if projectCount} · {projectCount}{/if}</button>
+        >{$t('全部專案')}{#if projectCount}{' · '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">
-            {total} matches · {elapsedMs}ms
-            {#if crossProject}{$t('· {ok}/{n} 專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{:else}· semantic + lexical{/if}
+            {$t('{n} 筆符合', { n: total })} · {elapsedMs}ms
+            {#if crossProject}{$t('· {ok}/{n} 專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{/if}
           </Mono>
         {:else if state === 'loading'}
-          <Mono dim style="font-size:10.5px;">searching…</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('搜尋中…')}</Mono>
         {:else if state === 'error'}
-          <Mono style="font-size:10.5px;color:var(--cyan);">ERROR: {err}</Mono>
+          <Mono style="font-size:10.5px;color:var(--cyan);">{$t('錯誤：{error}', { error: err })}</Mono>
         {:else}
           <Mono dim style="font-size:10.5px;">{$t('輸入查詢後按 Enter')}</Mono>
         {/if}
@@ -364,7 +358,7 @@
     <div class="results">
       {#if crossProject && state === 'ok' && projectsQueried === 0}
         <div class="emptyresult">
-          {$t('尚未登記任何專案 — 到')} <a href="#/settings">{$t('設定 → 跨庫專案')}</a> {$t('新增要一起搜尋的素材庫')}
+          {$t('尚未登記任何專案 — 到')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('新增要一起搜尋的素材庫')}
         </div>
       {/if}
 
@@ -398,12 +392,12 @@
         {#each groups as g (g.name)}
           <section class="rgroup">
             <div class="ghead">
-              <Mono dim style="font-size:10px;letter-spacing:0.1em;">PROJECT</Mono>
+              <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('所屬專案')}</Mono>
               <div class="ak-display gproj">{g.name}</div>
-              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live} of {g.count}{/if}</Mono>
+              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live}{' / '}{g.count}{/if}</Mono>
               <div class="grow"></div>
               {#if g.live}
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● LIVE</Mono>
+                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● {$t('目前專案')}</Mono>
               {:else}
                 <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('結果在其他專案的資料庫 · 唯讀，無法在此開啟/播放')}>{$t('唯讀 · 跨庫')}</Mono>
               {/if}
@@ -411,7 +405,7 @@
 
             <div class="rows">
               {#each g.items as r, i (g.name + ':' + r.id)}
-                {@const p = hl(r.excerpt, query.trim())}
+                {@const p = splitHit(r.excerpt, query)}
                 <svelte:element
                   this={g.openable ? 'a' : 'div'}
                   class="rrow" class:first={i === 0} class:readonly={!g.openable}
@@ -440,7 +434,7 @@
                         {#if !g.openable && r.lang}<span class="rtag">{r.lang}</span>{/if}
                       </div>
                     </div>
-                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}<span class="mark">{p.m}</span>{p.a}</div>{/if}
+                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}{#if p.m}<span class="mark">{p.m}</span>{/if}{p.a}</div>{/if}
                   </div>
                    <div class="rscore">
                     {#if r.matchType}
@@ -448,7 +442,7 @@
                     {/if}
                     {#if r.score != null}
                       <Mono style="font-size:13px;font-weight:600;color:var(--ink);">{r.score.toFixed(2)}</Mono>
-                      <Mono dim style="font-size:9px;display:block;margin-top:1px;letter-spacing:0.08em;">SCORE</Mono>
+                      <Mono dim style="font-size:9px;display:block;margin-top:1px;letter-spacing:0.08em;text-transform:uppercase;">{$t('分數')}</Mono>
                     {/if}
                   </div>
                   <div class="raction">
