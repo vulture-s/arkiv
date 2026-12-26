@@ -14,11 +14,13 @@ list is extracted from the code rather than maintained by hand:
   * Collection(title="<name>")                     — built-in sidebar groups
   * EXTRA below — fixed sentences returned from a helper (no structural marker)
   * every Chinese string in WHOLE_FILES — modules whose texts all go to a page
+  * msg("<template>", …) in the desktop shell (SHELL)
 
 `remaining` counts text the frontend cannot translate yet:
   * CJK details built by f-string / .format / + inside a plain HTTPException;
   * any other `raise SomeError(<formatted CJK>)` — its str(exc) tends to reach
     an HTTPException(detail=str(exc)) in a router without a key;
+  * a Chinese text in the desktop shell that is not the template of a msg();
   * a path_access_message() call outside health.py / PathAccessError — the
     API must use path_access_error() (ApiError) instead. (#634 R1: a Windows
     share login failure reached the UI through PathAccessError → str(exc).)
@@ -38,12 +40,16 @@ SOURCES = ["reqopts.py", "webguard.py", "health.py", "settings.py", "projects.py
            "smart_collections.py", "corrections.py"] + sorted(
     str(p.relative_to(ROOT)) for p in (ROOT / "routers").glob("*.py"))
 CJK = re.compile(r"[㐀-鿿]")
+CJK_RUN = re.compile(r"[㐀-鿿]+")
 MSG_FIELDS = ("message", "error")
 
 # Every text in these modules is shown as it is, so any new one is a key:
 # setup_check.py = names, notes and size hints on the first-run page;
 # color_profiles.py = notes on the camera profiles, reasons a .cube is refused.
 WHOLE_FILES = ["setup_check.py", "color_profiles.py"]
+
+# The desktop shell answers the page itself when switching libraries (#561).
+SHELL = "src-tauri/src/main.rs"
 
 # Fixed sentences a helper returns into a message field (routers/setup.py
 # _friendly → item["message"]; health._file_manager_name / the action verbs →
@@ -119,8 +125,18 @@ def _scan_whole(tree, rel, keys, remaining):
                 keys.add(n.value)
 
 
+def _scan_shell(code, keys, remaining):
+    """No Rust parser here: take every `msg("…"`, then any Chinese left outside a
+    comment line or the tests is a text the English UI cannot translate."""
+    code = re.sub(r"(?m)^\s*//.*$", "", code.split("#[cfg(test)]")[0])
+    rest = re.sub(r'\bmsg\(\s*"([^"]*)"', lambda m: keys.add(m.group(1)) or "", code)
+    for _ in CJK_RUN.finditer(rest):
+        _bump(remaining, SHELL)
+
+
 def scan():
     keys, remaining = set(EXTRA), {}
+    _scan_shell((ROOT / SHELL).read_text(encoding="utf-8"), keys, remaining)
     for rel in WHOLE_FILES:
         _scan_whole(ast.parse((ROOT / rel).read_text(encoding="utf-8")), rel, keys, remaining)
     for rel in SOURCES:

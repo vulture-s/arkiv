@@ -27,7 +27,7 @@
   import { resolvedTheme, shell, closePoolOverlay, gridDensity, DENSITY_PX } from '../lib/prefs.js'
   import DensityToggle from '../lib/DensityToggle.svelte'
   import { pushToast } from '../lib/toast.js'
-  import { canSwitchLibrary, libraryState, switchLibrary, busyMessage, uniqueName, baseName, libraryRows } from '../lib/librarySwitch.js'
+  import { canSwitchLibrary, libraryState, switchLibrary, shellErrorText, busyMessage, uniqueName, baseName, libraryRows } from '../lib/librarySwitch.js'
   import { pickFolder } from '../lib/pickFolder.js'
   import { addErrorMessage } from '../lib/projectsFirstRun.js'
   import { shouldShowWizard } from '../lib/setupWizard.js'
@@ -706,7 +706,7 @@
     try {
       await switchLibrary(p.path)
     } catch (e) {
-      pushToast($t('未切換素材庫：{error}', { error: e?.message || e }), 'error')
+      pushToast($t('未切換素材庫：{error}', { error: shellErrorText(e) }), 'error')
     } finally {
       switching = false
     }

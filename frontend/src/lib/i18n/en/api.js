@@ -133,6 +133,15 @@ export default {
   '重新轉錄失敗：{error}': 'Re-transcription failed: {error}',
   '清除語意搜尋索引失敗：{error}': 'Could not clear the semantic search index: {error}',
 
+  // ── Desktop shell: why the library was not switched (src-tauri/src/main.rs), after "Library not switched: " ──
+  '找不到此資料夾，或此路徑不是資料夾': 'this folder was not found, or the path is not a folder',
+  'arkiv 服務尚未就緒': 'the arkiv service is not ready yet',
+  '有工作正在進行中，請在完成後再切換素材庫': 'something is still running. Switch libraries when it has finished',
+  '無法啟動 arkiv 服務：{e}': 'the arkiv service could not start ({e})',
+  'arkiv 服務未在 45 秒內啟動': 'the arkiv service did not start within 45 seconds',
+  '{e}；已恢復為原本的素材庫': '{e}; the previous library is open again',
+  '{e}；原本的素材庫也無法啟動：{e2}': '{e}; the previous library could not be opened either: {e2}',
+
   // ── First-run page (setup_check.py) ──
   'Apple GPU（與 CPU 共用記憶體）': 'Apple GPU (shares memory with the CPU)',
   '未偵測到 NVIDIA 顯示卡：請將 ARKIV_WHISPER_DEVICE 設為 cpu（速度會明顯降低）': 'No NVIDIA graphics card found: set ARKIV_WHISPER_DEVICE to cpu (much slower)',
