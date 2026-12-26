@@ -11,18 +11,15 @@
 //   plain .js:   tr('已移至回收桶 · {name}', { name })   (resolved at call time)
 import { writable, derived, get } from 'svelte/store'
 import en from './i18n/en/index.js'
+import { readPref, persist } from './prefStore.js'
 
 const LOCALE_KEY = 'arkiv.locale'
 export const LOCALES = ['system', 'zh-TW', 'en']
 const DICTS = { en }
 
 function readLocale() {
-  try {
-    const v = localStorage.getItem(LOCALE_KEY)
-    return LOCALES.includes(v) ? v : 'system'
-  } catch {
-    return 'system'
-  }
+  const v = readPref(LOCALE_KEY)
+  return LOCALES.includes(v) ? v : 'system'
 }
 
 // Only a real browser/WebView decides "system". Node (node:test) also has a
@@ -44,9 +41,7 @@ export function resolveLocale(pref) {
 
 // 'system' | 'zh-TW' | 'en' — what the user picked in Settings
 export const localePref = writable(readLocale())
-localePref.subscribe((v) => {
-  try { localStorage.setItem(LOCALE_KEY, v) } catch { /* private mode / quota */ }
-})
+persist(localePref, LOCALE_KEY)
 
 // 'zh-TW' | 'en' — what is actually shown
 export const locale = derived(localePref, resolveLocale)

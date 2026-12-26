@@ -1,4 +1,5 @@
-// User preferences — currently just the theme, persisted to localStorage.
+// User preferences: theme, scale, panels, card size. prefStore.js decides where they
+// are kept.
 // Theme is the one Appearance pref that genuinely works: app.css ships full
 // [data-theme='dark'] and [data-theme='light'] token sets, so flipping the
 // data-theme attribute re-themes the whole product. (UI scale / type density
@@ -7,24 +8,19 @@
 // violate the evidence discipline. Settings shows them as deferred.)
 import { writable, derived, get } from 'svelte/store'
 import { shellLayout, togglePanel } from './shellLayout.js'
+import { readPref, persist } from './prefStore.js'
 
 const THEME_KEY = 'arkiv.theme'
 const VALID = new Set(['dark', 'light', 'system'])
 
 function readTheme() {
-  try {
-    const v = localStorage.getItem(THEME_KEY)
-    return VALID.has(v) ? v : 'dark' // default dark — preserves the app's prior look
-  } catch {
-    return 'dark'
-  }
+  const v = readPref(THEME_KEY)
+  return VALID.has(v) ? v : 'dark' // default dark — preserves the app's prior look
 }
 
 // 'dark' | 'light' | 'system'
 export const themePref = writable(readTheme())
-themePref.subscribe((v) => {
-  try { localStorage.setItem(THEME_KEY, v) } catch { /* private mode / quota */ }
-})
+persist(themePref, THEME_KEY)
 
 function systemDark() {
   try { return window.matchMedia('(prefers-color-scheme: dark)').matches } catch { return true }
@@ -60,16 +56,12 @@ const SCALE_KEY = 'arkiv.uiScale'
 export const SCALE_MIN = 0.8
 export const SCALE_MAX = 1.4
 function readScale() {
-  try {
-    const v = parseFloat(localStorage.getItem(SCALE_KEY))
-    return v >= SCALE_MIN && v <= SCALE_MAX ? v : 1.0
-  } catch {
-    return 1.0
-  }
+  const v = parseFloat(readPref(SCALE_KEY))
+  return v >= SCALE_MIN && v <= SCALE_MAX ? v : 1.0
 }
 export const uiScale = writable(readScale())
+persist(uiScale, SCALE_KEY)
 uiScale.subscribe((v) => {
-  try { localStorage.setItem(SCALE_KEY, String(v)) } catch { /* private mode / quota */ }
   try { document.documentElement.style.zoom = String(v) } catch { /* SSR / no DOM */ }
 })
 
@@ -82,7 +74,7 @@ const PANELS_KEY = 'arkiv.panels'
 const PANEL_VALUES = new Set(['auto', 'open', 'closed'])
 function readPanels() {
   try {
-    const v = JSON.parse(localStorage.getItem(PANELS_KEY) || '{}')
+    const v = JSON.parse(readPref(PANELS_KEY) || '{}')
     return {
       pool: PANEL_VALUES.has(v.pool) ? v.pool : 'auto',
       insp: PANEL_VALUES.has(v.insp) ? v.insp : 'auto',
@@ -92,9 +84,7 @@ function readPanels() {
   }
 }
 export const panelPref = writable(readPanels())
-panelPref.subscribe((v) => {
-  try { localStorage.setItem(PANELS_KEY, JSON.stringify(v)) } catch { /* private mode / quota */ }
-})
+persist(panelPref, PANELS_KEY, JSON.stringify)
 
 const winWidth = writable(typeof window === 'undefined' ? 0 : window.innerWidth)
 if (typeof window !== 'undefined') {
@@ -134,14 +124,8 @@ const DENSITY_KEY = 'arkiv.gridDensity'
 /** Card minimum width per density; 'm' is the design's 198px rhythm. */
 export const DENSITY_PX = { s: 150, m: 198, l: 280 }
 function readDensity() {
-  try {
-    const v = localStorage.getItem(DENSITY_KEY)
-    return v in DENSITY_PX ? v : 'm'
-  } catch {
-    return 'm'
-  }
+  const v = readPref(DENSITY_KEY)
+  return v in DENSITY_PX ? v : 'm'
 }
 export const gridDensity = writable(readDensity())
-gridDensity.subscribe((v) => {
-  try { localStorage.setItem(DENSITY_KEY, v) } catch { /* private mode / quota */ }
-})
+persist(gridDensity, DENSITY_KEY)

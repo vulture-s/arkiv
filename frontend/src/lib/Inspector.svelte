@@ -14,6 +14,7 @@
   import { canDragOut, prepare, ready, startDragOut, sourceKey } from './dragOut.js'
   import { keyAction, shuttleNext, KEY_HINTS } from './transport.js'
   import { t, apiText } from './i18n.js'
+  import { readPref, writePref } from './prefStore.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
   export let media
   export let theme = 'dark'
@@ -487,11 +488,10 @@
   // When present, a toggle switches the Tags block raw ⇄ canonical; default
   // canonical (the cleaner view) unless the user flipped it (persisted).
   export let canonicalTags = null
-  let showCanonical =
-    typeof localStorage === 'undefined' || localStorage.getItem('arkiv.tagview') !== 'raw'
+  let showCanonical = readPref('arkiv.tagview') !== 'raw'
   function toggleTagView() {
     showCanonical = !showCanonical
-    try { localStorage.setItem('arkiv.tagview', showCanonical ? 'canonical' : 'raw') } catch (e) { /* private mode */ }
+    writePref('arkiv.tagview', showCanonical ? 'canonical' : 'raw')
   }
   $: hasCanon = !!(canonicalTags && canonicalTags.length)
   $: useCanon = hasCanon && showCanonical
