@@ -26,6 +26,9 @@ for _var in (
 ):
     os.environ.pop(_var, None)
 os.environ["ARKIV_PROJECT_ROOT"] = tempfile.mkdtemp(prefix="arkiv-test-root-")
+# The update check is a per-machine switch in the home folder. On a machine where it
+# is on, a test that reads /api/update-check would really ask GitHub.
+os.environ["ARKIV_UPDATE_STATE"] = os.path.join(os.environ["ARKIV_PROJECT_ROOT"], "update-check.json")
 
 from fastapi.testclient import TestClient  # noqa: E402  (after the env is fixed)
 

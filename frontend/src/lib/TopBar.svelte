@@ -7,6 +7,7 @@
   import Mono from './Mono.svelte'
   import { cycleTheme, themePref, shell, togglePool, toggleInspector } from './prefs.js'
   import { t } from './i18n.js'
+  import { updateState, loadUpdateState, RELEASES_PAGE } from './updateCheck.js'
   export let crossProject = false
   /** The search text. Bindable so the main screen shares one box with the top bar. */
   export let query = ''
@@ -40,7 +41,7 @@
       searchEl?.focus()
     }
   }
-  onMount(() => window.addEventListener('keydown', onGlobalKey))
+  onMount(() => { window.addEventListener('keydown', onGlobalKey); loadUpdateState() })
   onDestroy(() => window.removeEventListener('keydown', onGlobalKey))
 </script>
 
@@ -51,7 +52,15 @@
         title={$t('側欄')} aria-label={$t('側欄')} on:click={togglePool}>◧</button>
     {/if}
     <ArkivLogo size={16} />
-    <Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>
+    <!-- The newer version takes the place of this one's number, not a spot beside it:
+         both together are wider than the pool below, and the two rules part ways.
+         Only when the user turned the check on (Settings → System). -->
+    {#if $updateState?.newer}
+      <a class="newver" href={RELEASES_PAGE} target="_blank" rel="noreferrer"
+        title={$t('現在是 {current}，到下載頁', { current: VERSION })}>{$t('有新版 {v}', { v: $updateState.latest })}</a>
+    {:else}
+      <Mono dim style="font-size:10px;letter-spacing:0.05em;">{VERSION}</Mono>
+    {/if}
   </div>
 
   <div class="search">
@@ -111,6 +120,11 @@
     padding-left: 16px; display: flex; align-items: center; gap: 12px;
     height: 100%; border-right: 1px solid var(--rule);
   }
+  .newver {
+    font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.05em; line-height: 1.4; white-space: nowrap;
+    color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--rule-hi);
+  }
+  .newver:hover { color: var(--ink); border-color: var(--ink); }
   .search {
     display: flex; align-items: center; gap: 14px;
     padding: 0 16px; height: 100%;
