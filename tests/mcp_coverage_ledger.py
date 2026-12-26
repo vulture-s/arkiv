@@ -195,5 +195,7 @@ NOT_EXPOSED = {
     "GET /api/health": ("admin", "service health"),
     "GET /api/embed/status": ("admin", "index freshness; search_media already reports degraded search"),
     "GET /api/version": ("admin", "service version"),
+    "GET /api/update-check": ("admin", "opt-in check for a newer release"),
+    "POST /api/update-check": ("admin", "opt-in check for a newer release: the switch"),
     "GET /api/logs/tail": ("admin", "server logs"),
 }

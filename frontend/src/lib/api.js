@@ -128,6 +128,9 @@ export const getEntitlements = (opts) => req('/api/entitlements', opts)
 export const installLicence = (record, opts) => req('/api/licence', { method: 'POST', body: record, ...opts })
 // ---- first-run: version / sample seed / log tail ----
 export const getVersion = (opts) => req('/api/version', opts)
+// opt-in check for a newer release -> {enabled, current, latest, newer, checked_at, failed}
+export const getUpdateCheck = (opts) => req('/api/update-check', opts)
+export const setUpdateCheck = (body, opts) => req('/api/update-check', { method: 'POST', body, ...opts })
 export const seedSample = (opts) => req('/api/sample/seed', { method: 'POST', ...opts })
 export const getSeedStatus = (opts) => req('/api/sample/seed/status', opts)
 // A1 pre-built (instant) sample library — distinct from seedSample (re-ingest).
