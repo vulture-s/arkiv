@@ -1,4 +1,4 @@
-// Inspector transport keys — Resolve / Premiere layout (Hevin 2026-10-23: 「根據 DAW 的快捷鍵」).
+// Inspector transport keys — Resolve / Premiere layout.
 // Pure functions so the key map and the J/K/L shuttle can be node-tested; the
 // Inspector owns the player and applies the actions.
 

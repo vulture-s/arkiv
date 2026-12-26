@@ -8,8 +8,8 @@ stored (often root-relative) path, so this endpoint hands it over:
   * no IN/OUT (or a window covering the whole clip) → the ORIGINAL file, untouched;
   * an IN/OUT window → a sub-clip in `<project>/.arkiv/dragout/`, reused while it
     exists, swept after 7 days:
-      - up to ACCURATE_MAX_S (2 min): RE-ENCODED, so it starts exactly on IN
-        (Hevin 2026-10-21: 「要剛好從 IN 開始」). VideoToolbox on Apple Silicon
+      - up to ACCURATE_MAX_S (2 min): RE-ENCODED, so it starts exactly on IN.
+        VideoToolbox on Apple Silicon
         (seconds), libx264 elsewhere or when the hardware encoder refuses;
       - longer: ffmpeg stream copy — instant and lossless, but it can only cut on a
         keyframe, so it may start a little before IN (`keyframe_cut: true`, and the

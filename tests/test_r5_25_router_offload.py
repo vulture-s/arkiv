@@ -31,7 +31,7 @@ def test_router_owns_offload_routes_and_slot():
         ("/api/offload/preview", "POST"),
         ("/api/offload/outside", "POST"),  # what the card holds beside the chosen folder
         ("/api/offload", "POST"),
-        ("/api/offload/resolve", "POST"),  # same-name conflict → rename / skip (Hevin 10-09)
+        ("/api/offload/resolve", "POST"),  # same-name conflict → rename / skip
         ("/dit", "GET"),
     }
     for name in ("OffloadPreviewRequest", "OffloadRequest",

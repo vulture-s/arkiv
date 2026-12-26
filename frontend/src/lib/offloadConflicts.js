@@ -1,4 +1,4 @@
-// Offload same-name conflicts → rename dialog (Hevin 2026-10-09 23:14).
+// Offload same-name conflicts → rename dialog.
 //
 // The backend never overwrites an existing backup. When the destination already
 // holds a DIFFERENT file with the incoming clip's name, the run ends with

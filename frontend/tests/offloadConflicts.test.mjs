@@ -1,4 +1,4 @@
-// Same-name conflict on offload → the rename dialog (Hevin 2026-10-09 23:14).
+// Same-name conflict on offload → the rename dialog.
 //
 // The run used to end with an "EXISTS" tag buried in the recent-files list and a
 // red "exit 1" — easy to read past, and nothing told the DIT the card was NOT

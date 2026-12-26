@@ -265,8 +265,8 @@ def offload_resolve(
     body: OffloadResolveRequest,
     _tok: dict = Depends(require_scopes("videos_write")),
 ):
-    """Settle one same-name conflict of a finished offload (Hevin 2026-10-09
-    23:14): copy that single clip under the user's new name (hash-verified, never
+    """Settle one same-name conflict of a finished offload:
+    copy that single clip under the user's new name (hash-verified, never
     overwrites, MHL records the original path) or — confirmed — skip it, leaving
     the card NOT done. The state file is found exactly like /api/offload finds it
     (same card → same state), so the card must still be mounted; the engine

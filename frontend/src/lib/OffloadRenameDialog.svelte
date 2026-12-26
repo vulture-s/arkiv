@@ -1,4 +1,4 @@
-<!-- Same-name conflicts after an offload (Hevin 2026-10-09 23:14).
+<!-- Same-name conflicts after an offload.
      Opens by itself when the run ends with needs_rename: one row per clip that
      was NOT copied because the backup drive already holds a different file with
      that name. Each row shows both sides and an editable new name (prefilled

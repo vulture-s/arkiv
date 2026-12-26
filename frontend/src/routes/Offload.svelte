@@ -67,7 +67,7 @@
   let abortCtl = null
   let stopped = false
 
-  // Same-name conflicts (Hevin 2026-10-09 23:14): the run ends needs_rename and
+  // Same-name conflicts: the run ends needs_rename and
   // the rename dialog opens by itself. `card` is the one status that decides
   // whether this card may be formatted — only 'done' may (lib/offloadConflicts.js).
   let card = '' // '' | done | needs_rename | incomplete | failed

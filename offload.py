@@ -740,7 +740,7 @@ def _check_destination_mount(dst_root):
     return health._check_mount(dst_root)
 
 
-# ── same-name conflicts → needs_rename (Hevin 2026-10-09 23:14) ─────────────
+# ── same-name conflicts → needs_rename ─────────────
 # Exit codes: 0 done · 1 some destination failed (another is OK) · 2 all failed ·
 # 3 only name conflicts are left (needs_rename) · 4 refused before copying (CLI) ·
 # 5 something is NOT backed up and the card is not done: the user skipped a conflict, or
@@ -965,7 +965,7 @@ def _copy_single_file(src_path, dst_root, rel_path, file_state, hash_algo, retry
     # copy) or a DIFFERENT clip that happens to share the name — a second card's
     # C0001.MP4, or an --organize template without {stem}/{reel}. The second case
     # used to be os.replace'd over the first card's verified backup with code 0.
-    # It is never overwritten. Hevin 2026-10-09 23:14: it is not a silent skip
+    # It is never overwritten, and it is not a silent skip
     # either — the file is marked `needs_rename` with what a human needs to decide
     # (both sides' size / mtime / hash prefix) and the run does not read as done
     # until someone picks a new name (resolve_conflict) or explicitly skips it.

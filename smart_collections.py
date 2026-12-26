@@ -272,7 +272,7 @@ def classify(media: Dict[str, Any], collections: Sequence[Collection]) -> List[D
     return out
 
 
-# ── Tier-1 definitions — Hevin's real shooting archetypes ────────────────────
+# ── Tier-1 definitions — archetypes from real shoots ────────────────────
 # Tags are arkiv's qwen3-vl Chinese vocabulary (verified against ingested data).
 _RECENT_DAYS = 14
 

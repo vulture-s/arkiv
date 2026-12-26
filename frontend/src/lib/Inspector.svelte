@@ -228,7 +228,7 @@
   // the value just now lands precisely on a frame edge instead of wherever the
   // decoder happened to be.
   const markSec = () => (frameExact ? curFrame / fps : (playerEl ? playerEl.currentTime : null))
-  // Hevin 2026-10-21: marking IN/OUT freezes the picture — an editor marks on a
+  // Marking IN/OUT freezes the picture — an editor marks on a
   // still frame, not on footage that keeps running past the point they chose.
   function freeze(seekTo) {
     if (!playerEl) return
