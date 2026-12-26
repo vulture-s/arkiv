@@ -32,7 +32,7 @@ class Library:
         monkeypatch.setattr(ing.tr, "warm_up_ollama", lambda: None)
         monkeypatch.setattr(ing, "detect_gpu", lambda: "test")
         monkeypatch.setattr(ing, "_file_hash", lambda p: None)
-        monkeypatch.setattr(ing.config, "BASE_DIR", tmp_path)  # bench_ingest.json
+        monkeypatch.setattr(ing.config, "IMPORT_TIMINGS_PATH", tmp_path / "bench_ingest.json")
         monkeypatch.setattr(ing.config, "VISION_FALLBACK_MODEL", "")
         for name in ("_preflight_vision_model", "_ensure_vision_ready", "run_proxy_phase"):
             monkeypatch.setattr(ing, name, lambda *a, **k: None)

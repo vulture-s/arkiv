@@ -39,6 +39,10 @@ struct Spec {
     /// Language, theme, scale…: the backend keeps them in this one file (ui_prefs.py).
     /// The page's own localStorage belongs to a port, and every start is a new port.
     ui_prefs: PathBuf,
+    /// Where Python keeps its compiled modules. Left to itself it writes them beside the
+    /// sources, which here means into the app: over a thousand new files at the first
+    /// start, and on a Mac the app's signature no longer matches what is in it.
+    pycache: PathBuf,
 }
 
 /// Which library the running backend serves, and on which port.
@@ -300,6 +304,7 @@ fn spawn_backend(spec: &Spec, root: &Path, port: u16) -> std::io::Result<Child> 
     .env("ARKIV_PORT", port.to_string())
     .env("ARKIV_TRUST_LOOPBACK", "1")
     .env("ARKIV_UI_PREFS", &spec.ui_prefs)
+    .env("PYTHONPYCACHEPREFIX", &spec.pycache)
     // Without this the bundled app cannot find ffmpeg (Homebrew is not on
     // a Finder-launched process's PATH), and faster-whisper's bare
     // `ffmpeg` call takes the whole batch down with [Errno 2].
@@ -579,7 +584,13 @@ fn main() {
                 .unwrap_or_else(|| default_root.join("active-library.txt"));
             let proj_root = read_active_library(&state_file, &default_root);
             let ui_prefs = state_file.with_file_name("ui-prefs.json");
-            let spec = Spec { python, pythonpath, src_dir, ui_prefs };
+            // The system's cache folder: small, not backed up, safe to delete.
+            let pycache = app
+                .path()
+                .app_cache_dir()
+                .unwrap_or_else(|_| default_root.clone())
+                .join("pycache");
+            let spec = Spec { python, pythonpath, src_dir, ui_prefs, pycache };
 
             // Ollama first: the backend probes it during startup, and starting it
             // after would leave the first minute of a session with vision off.

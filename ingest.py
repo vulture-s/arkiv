@@ -131,6 +131,21 @@ def _stage(marker: str, stage: str) -> None:
         print(f" >{marker}", end="", flush=True)
 
 
+def _save_import_timings(timings: dict) -> None:
+    """How long each clip took: a note about the run, kept in the library.
+
+    Every clip is in the library by the time this is called, so a full or read-only disk
+    must not turn a finished import into a failed one.
+    """
+    path = config.IMPORT_TIMINGS_PATH
+    try:
+        _atomic_write_json(path, timings)
+    except OSError as e:
+        print(f"Bench log not saved: {e}")
+    else:
+        print(f"Bench log saved: {path}")
+
+
 def _bench_pipeline_desc():
     """Human-readable pipeline string for the benchmark summary. Reports the
     *effective* vision model (settings.vision_model(), = config.VISION_MODEL
@@ -2329,12 +2344,10 @@ def main():
     # transcription. Guard-mode resolution keeps its env-wins precedence (an
     # ARKIV_WHISPER_GUARD_LAYERS env still overrides the flag, as in the
     # transcribe CLI); language is a direct override read at the transcribe call.
-    # Without the flag it is the one chosen in Settings: the import page shows that
-    # level as "default" and sends nothing.
+    # Without the flag it is the one chosen in Settings, read further down: a new
+    # library has no settings to read before db.init_db().
     if args.whisper_guard is not None:
         tr._apply_whisper_guard_mode(tr._resolve_whisper_guard_mode(args.whisper_guard))
-    else:
-        tr.use_saved_quality()
     global _LANGUAGE_OVERRIDE, _CAMERA_MOTION
     _LANGUAGE_OVERRIDE = args.language or None
     if args.camera_motion:
@@ -2385,6 +2398,9 @@ def main():
             sys.exit(4)
 
     db.init_db()
+    if args.whisper_guard is None:
+        # The import page shows this level as "default" and sends nothing.
+        tr.use_saved_quality()
 
     if args.queue:
         _run_queue_cmd(args)
@@ -2992,9 +3008,7 @@ def main():
         print(f"{'TOTAL':<20} {m:02d}:{s:02d}    {batch_elapsed:>6.1f}s  {total_dur/max(batch_elapsed,1):>5.1f}x")
         print(f"{'='*60}")
 
-        # Save bench log to JSON
-        bench_path = config.BASE_DIR / "bench_ingest.json"
-        bench_data = {
+        _save_import_timings({
             "timestamp": datetime.now().isoformat(),
             "pipeline": _pipeline_desc,
             "gpu": detect_gpu(),
@@ -3002,9 +3016,7 @@ def main():
             "total_process_s": round(batch_elapsed, 1),
             "overall_speed_x": round(total_dur / max(batch_elapsed, 1), 1),
             "files": bench_log,
-        }
-        bench_path.write_text(json.dumps(bench_data, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"Bench log saved: {bench_path}")
+        })
 
     # Phase 8.0e (R1): exit code reflects actual ingest outcome.
     # Before this, main() always fell through to exit 0 — 222/222 fail

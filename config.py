@@ -110,6 +110,14 @@ WAVEFORMS_DIR = _ARKIV_DIR / "waveforms"
 # Where it was before, beside the code and shared by every library opened from this
 # installation. Never read again; "clear waveforms" still empties it.
 OLD_WAVEFORMS_DIR = BASE_DIR / "waveforms"
+# Colour tables made from the published log curves (color_profiles.py) and the timings of
+# the last import (ingest.py). Both used to go beside the code. That folder cannot be
+# written to in an .msi install, when the app runs straight from the .dmg, or for anybody
+# but the person who installed it: there every S-Log3 clip failed to import, and a finished
+# import ended with an error. On a Mac a new file in it also breaks the app's signature.
+# Nothing writes below BASE_DIR any more (tests/test_program_folder_stays_untouched.py).
+LUTS_DIR = _ARKIV_DIR / "luts"
+IMPORT_TIMINGS_PATH = _ARKIV_DIR / "bench_ingest.json"
 # Reviewed library tag alias map (tag_aliases.py) + its proposal staging file.
 # Plain JSON in the project data dir — reviewable, version-controllable, per-project.
 TAG_ALIASES_PATH = _ARKIV_DIR / "tag_aliases.json"
