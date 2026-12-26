@@ -16,6 +16,7 @@ Pinned here:
 import json
 import os
 import plistlib
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -45,6 +46,13 @@ def _fill(root, tree):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x" * size)
     return root
+
+
+@pytest.fixture(autouse=True)
+def _the_route_uses_this_copy(monkeypatch):
+    """Other test files put a fresh copy of the module in its place, and the route imports it
+    by name: what is replaced below would then be replaced in a copy nobody uses."""
+    monkeypatch.setitem(sys.modules, "offload", offload)
 
 
 @pytest.fixture
