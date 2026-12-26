@@ -23,6 +23,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Holds the spawned backend so we can kill it on exit.
@@ -35,6 +36,13 @@ struct Spec {
     python: String,
     pythonpath: String,
     src_dir: String,
+    /// Language, theme, scale…: the backend keeps them in this one file (ui_prefs.py).
+    /// The page's own localStorage belongs to a port, and every start is a new port.
+    ui_prefs: PathBuf,
+    /// Where Python keeps its compiled modules. Left to itself it writes them beside the
+    /// sources, which here means into the app: over a thousand new files at the first
+    /// start, and on a Mac the app's signature no longer matches what is in it.
+    pycache: PathBuf,
 }
 
 /// Which library the running backend serves, and on which port.
@@ -295,6 +303,8 @@ fn spawn_backend(spec: &Spec, root: &Path, port: u16) -> std::io::Result<Child> 
     .env("ARKIV_PROJECT_ROOT", root)
     .env("ARKIV_PORT", port.to_string())
     .env("ARKIV_TRUST_LOOPBACK", "1")
+    .env("ARKIV_UI_PREFS", &spec.ui_prefs)
+    .env("PYTHONPYCACHEPREFIX", &spec.pycache)
     // Without this the bundled app cannot find ffmpeg (Homebrew is not on
     // a Finder-launched process's PATH), and faster-whisper's bare
     // `ffmpeg` call takes the whole batch down with [Errno 2].
@@ -365,16 +375,45 @@ fn kill_backend(app: &tauri::AppHandle) {
     }
 }
 
+/// A refusal the page shows, in the shape the API uses (`apimsg.py`): the finished
+/// zh-TW sentence, the template it was made from and the values. The page's English
+/// dictionary is keyed by the template, so a sentence sent only finished stayed
+/// Chinese in the English UI. A value may itself be such a message (why the other
+/// library did not start).
+#[derive(Debug, serde::Serialize)]
+struct Msg {
+    message: String,
+    message_key: &'static str,
+    message_params: HashMap<&'static str, Value>,
+}
+
+fn msg<const N: usize>(key: &'static str, params: [(&'static str, Value); N]) -> Msg {
+    let mut message = key.to_string();
+    for (name, v) in &params {
+        let text = v
+            .as_str()
+            .or_else(|| v["message"].as_str())
+            .unwrap_or_default();
+        message = message.replace(&format!("{{{name}}}"), text);
+    }
+    Msg {
+        message,
+        message_key: key,
+        message_params: params.into_iter().collect(),
+    }
+}
+
 /// Start the backend for `root` on a fresh port and wait for it. Ok(port) or Err.
-fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, String> {
+fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, Msg> {
     let port = free_port();
-    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動後端：{e}"))?;
+    let child = spawn_backend(spec, root, port)
+        .map_err(|e| msg("無法啟動 arkiv 服務：{e}", [("e", json!(e.to_string()))]))?;
     app.state::<Backend>().0.lock().unwrap().replace(child);
     if wait_ready(port, Duration::from_secs(45)) {
         Ok(port)
     } else {
         kill_backend(app);
-        Err("後端 45 秒內沒有啟動".into())
+        Err(msg("arkiv 服務未在 45 秒內啟動", []))
     }
 }
 
@@ -406,20 +445,24 @@ fn library_state(lib: tauri::State<'_, Library>) -> HashMap<&'static str, String
 /// `async` so the up-to-45 s wait runs off the main thread and the window stays
 /// responsive.
 #[tauri::command(async)]
-fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String> {
+fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, Msg> {
     let target = PathBuf::from(path.trim());
     if !target.is_absolute() || !target.is_dir() {
-        return Err("找不到這個資料夾，或它不是資料夾".into());
+        return Err(msg("找不到此資料夾，或此路徑不是資料夾", []));
     }
     let lib = app.state::<Library>();
     let mut st = lib.0.lock().unwrap();
-    let spec = st.spec.clone().ok_or("後端尚未就緒")?;
+    let spec = st
+        .spec
+        .clone()
+        .ok_or_else(|| msg("arkiv 服務尚未就緒", []))?;
     if same_dir(&st.active, &target) {
         return Ok(format!("http://127.0.0.1:{}", st.port));
     }
     match http_get_body(st.port, "/api/library/busy") {
         Some(body) if body.contains("\"busy\":true") => {
-            return Err(format!("有工作正在進行，等它完成再切換素材庫：{body}"));
+            eprintln!("[arkiv-tauri] not switching, busy: {body}");
+            return Err(msg("有工作正在進行中，請在完成後再切換素材庫", []));
         }
         Some(_) => {}
         // The old backend is unreachable: nothing of its can be interrupted, so
@@ -441,9 +484,12 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
                 Ok(port) => {
                     st.port = port;
                     navigate_main(&app, port);
-                    Err(format!("{e}；已回到原本的素材庫"))
+                    Err(msg("{e}；已恢復為原本的素材庫", [("e", json!(e))]))
                 }
-                Err(e2) => Err(format!("{e}；原本的素材庫也起不來：{e2}")),
+                Err(e2) => Err(msg(
+                    "{e}；原本的素材庫也無法啟動：{e2}",
+                    [("e", json!(e)), ("e2", json!(e2))],
+                )),
             }
         }
     }
@@ -523,8 +569,6 @@ fn main() {
                     return Err(e.into());
                 }
             };
-            let spec = Spec { python, pythonpath, src_dir };
-
             // Project root must be OUTSIDE the read-only .app bundle. app_local_data_dir
             // is per-user writable; the server's init_db creates the DB/dirs on first run.
             let data_dir = app.path().app_local_data_dir().ok();
@@ -539,6 +583,14 @@ fn main() {
                 .map(|d| d.join("active-library.txt"))
                 .unwrap_or_else(|| default_root.join("active-library.txt"));
             let proj_root = read_active_library(&state_file, &default_root);
+            let ui_prefs = state_file.with_file_name("ui-prefs.json");
+            // The system's cache folder: small, not backed up, safe to delete.
+            let pycache = app
+                .path()
+                .app_cache_dir()
+                .unwrap_or_else(|_| default_root.clone())
+                .join("pycache");
+            let spec = Spec { python, pythonpath, src_dir, ui_prefs, pycache };
 
             // Ollama first: the backend probes it during startup, and starting it
             // after would leave the first minute of a session with vision off.
@@ -616,4 +668,29 @@ fn main() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod msg_tests {
+    use super::*;
+
+    #[test]
+    fn carries_the_finished_text_and_what_the_english_ui_needs() {
+        let why = msg("無法啟動 arkiv 服務：{e}", [("e", json!("No such file"))]);
+        let m = msg("{e}；已恢復為原本的素材庫", [("e", json!(why))]);
+        assert_eq!(
+            m.message,
+            "無法啟動 arkiv 服務：No such file；已恢復為原本的素材庫"
+        );
+        let sent = json!(m);
+        assert_eq!(sent["message_key"], "{e}；已恢復為原本的素材庫");
+        assert_eq!(
+            sent["message_params"]["e"]["message_key"],
+            "無法啟動 arkiv 服務：{e}"
+        );
+        assert_eq!(
+            sent["message_params"]["e"]["message_params"]["e"],
+            "No such file"
+        );
+    }
 }

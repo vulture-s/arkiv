@@ -35,3 +35,9 @@ export function pendingSeek(startAt, mediaId, applied) {
   const key = `${startAt.id}@${startAt.t}`
   return key === applied ? null : { t: startAt.t, key }
 }
+
+// True while nobody has used the player: it is paused, and still where it was put
+// (`placedAt`; 0 for a clip that has just loaded).
+export function untouched(player, placedAt) {
+  return player.paused && Math.abs(player.currentTime - placedAt) <= 0.1
+}

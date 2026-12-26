@@ -1,4 +1,4 @@
-// Same-name conflict on offload → the rename dialog (Hevin 2026-10-09 23:14).
+// Same-name conflict on offload → the rename dialog.
 //
 // The run used to end with an "EXISTS" tag buried in the recent-files list and a
 // red "exit 1" — easy to read past, and nothing told the DIT the card was NOT
@@ -8,10 +8,11 @@
 // makes off the stream (node:test, no runner dependency).
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import {
   conflictsFromDone, shouldOpenRenameDialog, cardStatus, canFormat,
-  checkNewName, applyResolveResult, statusLine, notCopiedRows, drivesComplete,
+  checkNewName, applyResolveResult, statusLine, notCopiedRows, drivesComplete, runFailed,
 } from '../src/lib/offloadConflicts.js'
 
 const item = (over = {}) => ({
@@ -120,6 +121,32 @@ test('a count wins over a stray "done", an unknown reason is still shown, an old
     .map((r) => [r.label, r.blocks]), [['new_reason', true]])
   assert.deepEqual(notCopiedRows({ type: 'done', code: 0 }), [])
   assert.deepEqual(notCopiedRows(null), [])
+})
+
+// ── a run that ended without a result (backend gone, connection dropped, refused) ──
+test('a finished run without a result is a failure, never "complete"', () => {
+  assert.equal(runFailed({ summary: null, code: 1, card: '' }), true)
+  assert.equal(runFailed({ summary: null, code: 1, card: 'failed' }), true)
+  assert.equal(runFailed({ summary: null, code: 0, card: 'done' }), true, 'no summary = the server never said so')
+})
+
+test('the page asks runFailed, and its "do not format" line can turn red', () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
+  const page = read('routes/Offload.svelte')
+  assert.match(page, /\$: anyFailed = [^\n]*runFailed\(\{ summary, code: doneCode, card \}\)/)
+  assert.match(page, /\{#if err\}<Mono [^>]*class="errtext">\{phase === 'done' \? `\$\{statusLine\('failed'\)\}/,
+    'a network error must not replace the warning')
+  // Svelte drops an attribute a component does not declare, without a word.
+  assert.match(read('lib/Mono.svelte'), /export \{ klass as class \}[\s\S]*<span class="ak-mono \{klass\}"/)
+})
+
+test('only a clean result counts as not failed', () => {
+  const drive = (over) => ({ '/Volumes/B1': { status: 'done', verified_files: 3, failed_files: 0, ...over } })
+  assert.equal(runFailed({ summary: drive(), code: 0, card: 'done' }), false)
+  assert.equal(runFailed({ summary: drive({ failed_files: 1 }), code: 0, card: 'done' }), true)
+  assert.equal(runFailed({ summary: drive({ error: 'mhl' }), code: 0, card: 'done' }), true, 'no manifest = no verified copy')
+  assert.equal(runFailed({ summary: drive(), code: 5, card: 'incomplete' }), true)
+  assert.equal(runFailed({ summary: drive(), code: 0, card: 'incomplete' }), true)
 })
 
 test('ingest is offered only when every drive holds all it was given', () => {

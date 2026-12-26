@@ -47,6 +47,11 @@ MCP_EQUIVALENTS = {
         "filtered id-cursor paging (with transcripts + scenes inlined) to "
         "export_project; the separate filter params have no MCP form",
     ),
+    "GET /api/media/match-lines": (
+        ("search_media",),
+        "the nearest sentence of a clip found by meaning, and when; part of "
+        "search_media's own answer, within a time limit",
+    ),
     "GET /api/media/{media_id}": (("get_media",), "same record, sanitized paths"),
     "GET /api/media/{media_id}/scenes": (("get_scenes",), ""),
     "GET /api/media/{media_id}/segments": (
@@ -147,6 +152,7 @@ NOT_EXPOSED = {
     "GET /api/proxy/editor/{media_id}": ("job", "editor proxy state for one clip"),
     "POST /api/offload": ("job", "card offload with checksums"),
     "POST /api/offload/preview": ("job", "offload dry run"),
+    "POST /api/offload/outside": ("job", "what the card holds beside the folder to offload"),
     "POST /api/offload/resolve": ("job", "copy one same-name-conflict clip under a user-chosen name"),
     "POST /api/sample/load": ("job", "sample library"),
     "POST /api/sample/remove": ("job", "sample library"),
@@ -176,6 +182,7 @@ NOT_EXPOSED = {
     "GET /api/settings": ("admin", "settings"),
     "PUT /api/settings": ("admin", "settings"),
     "DELETE /api/settings/{key}": ("admin", "settings"),
+    "PUT /api/ui-prefs": ("ui", "the desktop app's own interface preferences"),
     "GET /api/corrections": ("admin", "correction rules (the writes are under write)"),
     "GET /api/recorrect/backups": ("admin", "recorrect backups"),
     "GET /api/projects": ("admin", "project registry; an MCP server serves one project root"),
@@ -195,5 +202,7 @@ NOT_EXPOSED = {
     "GET /api/health": ("admin", "service health"),
     "GET /api/embed/status": ("admin", "index freshness; search_media already reports degraded search"),
     "GET /api/version": ("admin", "service version"),
+    "GET /api/update-check": ("admin", "opt-in check for a newer release"),
+    "POST /api/update-check": ("admin", "opt-in check for a newer release: the switch"),
     "GET /api/logs/tail": ("admin", "server logs"),
 }

@@ -35,12 +35,12 @@ def _parse_ids_query(ids_query):
         try:
             parsed.append(int(raw))
         except ValueError:
-            raise ApiError(400, "無效的 media id: {raw}", raw=repr(raw))
+            raise ApiError(400, "無效的 media id：{raw}", raw=repr(raw))
     return parsed  # may be [] if all entries were blank → caller treats as filter-with-no-rows
 
 
 # brick 4 — whisper language codes the setup picker offers (whisper supports many
-# more; this is the curated UI set). Omit / None = auto-detect or the preset hint.
+# more; this is the curated UI set). Omit / None = the preset hint, else zh.
 _INGEST_LANGUAGES = [
     {"code": "zh", "label": "中文"},
     {"code": "en", "label": "English"},
@@ -67,6 +67,8 @@ def _ingest_cmd_opts(body: "IngestRequest") -> list:
         opts.append("--skip-failed")
     if body.no_embed:
         opts.append("--no-embed")
+    if not body.catch_up:
+        opts.append("--no-catch-up")
     # brick 4 — only emit when explicitly set (and valid) so defaults stay untouched.
     if body.whisper_guard is not None and body.whisper_guard in config.WHISPER_GUARD_LAYERS:
         opts += ["--whisper-guard", str(int(body.whisper_guard))]

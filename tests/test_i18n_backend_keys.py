@@ -41,6 +41,15 @@ def test_extra_keys_still_exist_in_the_source():
     assert gone == [], "EXTRA lists sentences the code no longer has: {0}".format(gone)
 
 
+def test_shell_text_outside_msg_is_counted():
+    keys, remaining = set(), {}
+    _scanner()._scan_shell(
+        'msg("甲：{e}", [])\n// 註解\nErr(msg(\n    "乙", []))\nErr("丙".into())\n#[cfg(test)]\n"丁"',
+        keys, remaining)
+    assert keys == {"甲：{e}", "乙"}
+    assert list(remaining.values()) == [1]
+
+
 def test_no_formatted_chinese_detail_regresses():
     # Formatted CJK inside a plain HTTPException cannot be translated; new ones
     # must go through ApiError. (Counted in backend-keys.json "remaining".)
@@ -53,15 +62,15 @@ def _app():
 
     @app.get("/e")
     def e():
-        raise apimsg.ApiError(404, "找不到媒體檔案：{path}", path=Path("/v/x.mov"))
+        raise apimsg.ApiError(404, "找不到素材檔案：{path}", path=Path("/v/x.mov"))
 
     @app.get("/h")
     def h():
-        raise apimsg.ApiError(409, "已有匯入任務進行中，請稍候", headers={"Retry-After": "5"})
+        raise apimsg.ApiError(409, "匯入正在進行中，請在完成後再試", headers={"Retry-After": "5"})
 
     @app.get("/m")
     def m():
-        return {"ok": True, **apimsg.api_msg("開始生成 {n} 個 proxy（背景執行）", n=3)}
+        return {"ok": True, **apimsg.api_msg("已開始建立 {n} 個 proxy（在背景執行）", n=3)}
 
     return TestClient(app)
 
@@ -70,8 +79,8 @@ def test_api_error_keeps_detail_and_adds_key_params():
     r = _app().get("/e")
     assert r.status_code == 404
     assert r.json() == {
-        "detail": "找不到媒體檔案：/v/x.mov",
-        "detail_key": "找不到媒體檔案：{path}",
+        "detail": "找不到素材檔案：/v/x.mov",
+        "detail_key": "找不到素材檔案：{path}",
         "detail_params": {"path": "/v/x.mov"},
     }
 
@@ -79,14 +88,14 @@ def test_api_error_keeps_detail_and_adds_key_params():
 def test_api_error_keeps_headers():
     r = _app().get("/h")
     assert r.status_code == 409 and r.headers["retry-after"] == "5"
-    assert r.json()["detail"] == "已有匯入任務進行中，請稍候"
+    assert r.json()["detail"] == "匯入正在進行中，請在完成後再試"
 
 
 def test_api_msg_shape():
     assert _app().get("/m").json() == {
         "ok": True,
-        "message": "開始生成 3 個 proxy（背景執行）",
-        "message_key": "開始生成 {n} 個 proxy（背景執行）",
+        "message": "已開始建立 3 個 proxy（在背景執行）",
+        "message_key": "已開始建立 {n} 個 proxy（在背景執行）",
         "message_params": {"n": 3},
     }
 
@@ -97,9 +106,9 @@ def test_api_error_without_handler_degrades_to_plain_detail():
 
     @app.get("/e")
     def e():
-        raise apimsg.ApiError(400, "非法路徑：{path}", path="../x")
+        raise apimsg.ApiError(400, "路徑無效：{path}", path="../x")
 
-    assert TestClient(app).get("/e").json() == {"detail": "非法路徑：../x"}
+    assert TestClient(app).get("/e").json() == {"detail": "路徑無效：../x"}
 
 
 def test_path_access_error_matches_path_access_message():
@@ -113,11 +122,11 @@ def test_path_access_error_matches_path_access_message():
 def test_only_marked_params_are_flagged_translatable():
     # User data (a project literally named 匯出) carries no tr marker, so the UI
     # shows it verbatim; the path-access words are marked.
-    plain = apimsg.ApiError(400, "找不到目的專案：{dest}", dest="匯出")
+    plain = apimsg.ApiError(400, "找不到目的地專案：{dest}", dest="匯出")
     assert plain.tr_params == []
     pa = health.path_access_error(400, OSError(13, "denied"), "匯出")
     assert pa.tr_params == ["fm", "action"]
-    out = apimsg.api_msg("有 {n} 個模型下載失敗", n=2)
+    out = apimsg.api_msg("{n} 個模型下載失敗", n=2)
     assert "message_tr_params" not in out
     import pytest
     with pytest.raises(ValueError):

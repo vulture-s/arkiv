@@ -123,7 +123,7 @@ def test_camera_report_writes_three_section_csv_and_summary_matches_sql(monkeypa
             date_text="2026-05-26",
             output=dest,
             project="明燒肉",
-            dp="Hevin Yeh",
+            dp="Alex Lin",
             scene_pattern=r"(SC\d{2})",
             take_pattern=r"(T\d{2})",
         )
@@ -135,7 +135,7 @@ def test_camera_report_writes_three_section_csv_and_summary_matches_sql(monkeypa
 
         assert rows[0] == ["Project", "明燒肉"]
         assert rows[1] == ["Date", "2026-05-26"]
-        assert rows[2] == ["DP", "Hevin Yeh"]
+        assert rows[2] == ["DP", "Alex Lin"]
         assert rows[4] == ["Total Reels", "2"]
         assert rows[6] == [
             "Filename",

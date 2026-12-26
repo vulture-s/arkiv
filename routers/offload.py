@@ -1,7 +1,7 @@
 """Offload (DIT card→drive) routes (R5-25 / round-5 #51 router split).
 
-The /api/offload group: a read-only layout preview and the streaming copy+verify
-run (never deletes source), plus the legacy /dit redirect. The per-source
+The /api/offload group: a read-only layout preview, what else is on the card, and the
+streaming copy+verify run (never deletes source), plus the legacy /dit redirect. The per-source
 single-flight primitives (_offload_lock / _offload_active / _acquire_offload_slot
 / _release_offload_slot — R5-17 #19) are offload-only and move here with the
 handlers. `BASE_DIR` (config) replaces server.ROOT for locating offload.py. Imports
@@ -77,6 +77,10 @@ class OffloadPreviewRequest(BaseModel):
     limit: int = 200  # cap the preview; a full card can be hundreds of files
 
 
+class OffloadOutsideRequest(BaseModel):
+    src: str
+
+
 class OffloadRequest(BaseModel):
     src: str
     dst: List[str]
@@ -92,7 +96,7 @@ def _user_src_exists(raw: str):
         src = Path(raw).expanduser().resolve()
         return src, src.exists()
     except OSError as exc:
-        raise path_access_error(400, exc, "轉存")
+        raise path_access_error(400, exc, "過卡")
 
 
 def _assert_dst_not_on_source(src: Path, dst: str) -> None:
@@ -102,9 +106,9 @@ def _assert_dst_not_on_source(src: Path, dst: str) -> None:
     try:
         on_source = _offload.destination_on_source(src, dst)
     except OSError as exc:
-        raise path_access_error(400, exc, "轉存")
+        raise path_access_error(400, exc, "過卡")
     if on_source:
-        raise ApiError(400, "目的地不能是來源本身，也不能在來源底下（這樣不會有第二份備份）：{path}", path=dst)
+        raise ApiError(400, "備份目的地不可以是來源資料夾或其中的子資料夾，否則不算獨立的備份：{path}", path=dst)
 
 
 @router.post("/api/offload/preview")
@@ -132,6 +136,20 @@ def offload_preview(
         raise HTTPException(400, str(exc))
 
 
+@router.post("/api/offload/outside")
+def offload_outside(
+    body: OffloadOutsideRequest,
+    _tok: dict = Depends(require_scopes("videos_write")),
+):
+    """What the card holds beside the chosen source folder. Read-only, and a request of its
+    own: counting a full card must not hold up the preview or the start."""
+    import offload as _offload
+    src, src_exists = _user_src_exists(body.src)
+    if not src_exists:
+        raise HTTPException(400, "來源路徑不存在")
+    return _offload.folders_outside_source(str(src))
+
+
 @router.post("/api/offload")
 def offload_run(
     body: OffloadRequest,
@@ -146,7 +164,7 @@ def offload_run(
     if not src_exists:
         raise HTTPException(400, "來源路徑不存在")
     if not body.dst:
-        raise HTTPException(400, "至少需要一個目的地 (dst)")
+        raise HTTPException(400, "至少需要一個備份目的地（dst）")
     for d in body.dst:
         _assert_offload_dst_safe(d)  # fable-audit 2026-07-12 (#1): block system/exec dirs
         _assert_dst_not_on_source(src, d)
@@ -178,7 +196,7 @@ def offload_run(
     # so the collision surfaces as a real 409; released in the generator's finally.
     slot_key = str(src)
     if not _acquire_offload_slot(slot_key):
-        raise HTTPException(409, "此來源的轉存正在進行中，請稍候")
+        raise HTTPException(409, "此來源正在過卡，請在完成後再試")
 
     def _stream():
         # Stream the offload's --progress json events line-by-line (ndjson) so the UI
@@ -247,8 +265,8 @@ def offload_resolve(
     body: OffloadResolveRequest,
     _tok: dict = Depends(require_scopes("videos_write")),
 ):
-    """Settle one same-name conflict of a finished offload (Hevin 2026-10-09
-    23:14): copy that single clip under the user's new name (hash-verified, never
+    """Settle one same-name conflict of a finished offload:
+    copy that single clip under the user's new name (hash-verified, never
     overwrites, MHL records the original path) or — confirmed — skip it, leaving
     the card NOT done. The state file is found exactly like /api/offload finds it
     (same card → same state), so the card must still be mounted; the engine
@@ -256,7 +274,7 @@ def offload_resolve(
     import offload as _offload
     src, src_exists = _user_src_exists(body.src)
     if not src_exists:
-        raise HTTPException(400, "來源路徑不存在（卡片要插著才能補拷）")
+        raise HTTPException(400, "來源路徑不存在；重新複製時，記憶卡必須保持連接")
     _assert_offload_dst_safe(body.dst)
     _assert_dst_not_on_source(src, body.dst)
     state_cwd = config.THUMBNAILS_DIR.parent
@@ -265,10 +283,10 @@ def offload_resolve(
     except OSError as exc:
         raise ApiError(400, "無法讀取來源：{error}", error=exc)
     if not state_path.exists():
-        raise HTTPException(400, "找不到這張卡的轉存紀錄 — 請先跑一次 offload")
+        raise HTTPException(400, "找不到此記憶卡的過卡紀錄，請先完成一次過卡")
     slot_key = str(src)
     if not _acquire_offload_slot(slot_key):
-        raise HTTPException(409, "此來源的轉存正在進行中，請稍候")
+        raise HTTPException(409, "此來源正在過卡，請在完成後再試")
     try:
         return _offload.resolve_conflict(
             state_path, body.dst, body.rel, body.action,

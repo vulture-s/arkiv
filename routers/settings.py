@@ -3,15 +3,20 @@
 The /api/settings group: read the effective (default ← global ← project) settings,
 persist a batch of overrides at a scope, and reset one key. Thin wrappers over the
 already-extracted `settings` store; the scope-validation helper and the update
-body model are settings-local and move here with the handlers. Imports auth +
-settings + config + projects (registry) — no server import, no cycle.
+body model are settings-local and move here with the handlers. Also PUT
+/api/ui-prefs, the desktop app's interface preferences. Imports auth + settings +
+ui_prefs + config + projects (registry) — no server import, no cycle.
 """
+from typing import Dict
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import config
 import projects as project_registry
 import settings as settings_store
+import ui_prefs
+from apimsg import error_from
 from auth import require_scopes
 
 router = APIRouter()
@@ -72,7 +77,7 @@ def put_settings(
     try:
         written = settings_store.put(body.values, scope=resolved)
     except settings_store.SettingError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise error_from(422, exc)
     project = None if resolved == settings_store.GLOBAL_SCOPE else resolved
     return {
         "scope": resolved,
@@ -92,5 +97,25 @@ def reset_setting(
     try:
         settings_store.reset(key, scope=resolved)
     except settings_store.SettingError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise error_from(404, exc)
     return {"scope": resolved, "reset": key}
+
+
+class UiPrefsUpdate(BaseModel):
+    prefs: Dict[str, str]
+
+
+@router.put("/api/ui-prefs")
+def put_ui_prefs(
+    body: UiPrefsUpdate,
+    _tok: dict = Depends(require_scopes("admin")),
+):
+    """Interface preferences of the desktop app (ui_prefs.py). They belong to the app,
+    not to a library, so they are not rows in the settings table above."""
+    try:
+        ui_prefs.save(body.prefs)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=exc.strerror or str(exc))
+    return {"saved": sorted(body.prefs)}

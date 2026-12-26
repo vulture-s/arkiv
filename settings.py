@@ -45,6 +45,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import config
 import db
+from msgtext import Text
 
 GLOBAL_SCOPE = "global"
 
@@ -90,12 +91,14 @@ class SettingError(ValueError):
 # Each entry: group/label for the UI, a `type`, a lazy `default` (callable so a
 # test that rebinds config still gets the live default), optional `choices` for
 # enums and `min`/`max` for numerics, and `editable` (False = read-only surface).
+# `label` is the note the Advanced settings page shows for the key: zh-TW, and the
+# dictionary key of its English text (frontend/src/lib/i18n/en/api.js).
 def _schema() -> Dict[str, Dict[str, Any]]:
     return {
         # --- Transcription ---
         "transcription.default_mode": {
             "group": "transcription",
-            "label": "Whisper guard mode (0–4)",
+            "label": "預設的轉錄品質（0–4，數字越大，處理步驟越多）",
             "type": "int",
             "default": lambda: config.WHISPER_GUARD_DEFAULT_MODE,
             "min": 0,
@@ -103,26 +106,26 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "transcription.default_language": {
             "group": "transcription",
-            "label": "Forced language (blank = auto-detect)",
+            "label": "預設的轉錄語言（留空則為中文，不自動偵測）",
             "type": "str",
             "default": lambda: "",
         },
         # --- Vision ---
         "vision.model": {
             "group": "vision",
-            "label": "Ollama vision model",
+            "label": "畫面描述使用的模型名稱",
             "type": "str",
             "default": lambda: config.OLLAMA_VISION_MODEL,
         },
         "vision.base_url": {
             "group": "vision",
-            "label": "OpenAI-compatible vision server URL (blank = Ollama)",
+            "label": "畫面描述使用的模型伺服器網址，OpenAI 相容（留空則使用 Ollama）",
             "type": "str",
             "default": lambda: config.VISION_BASE_URL,
         },
         "vision.num_ctx": {
             "group": "vision",
-            "label": "Vision context window (num_ctx)",
+            "label": "畫面描述模型的上下文長度（num_ctx）",
             "type": "int",
             "default": lambda: config.OLLAMA_VISION_NUM_CTX,
             "min": 512,
@@ -131,13 +134,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # --- Export defaults ---
         "export.default_dir": {
             "group": "export",
-            "label": "Default export directory (blank = browser download)",
+            "label": "預設匯出資料夾（僅在透過 API 匯出中繼資料 CSV 且未指定位置時使用）",
             "type": "str",
             "default": lambda: "",
         },
         "export.subtitle_max_cjk": {
             "group": "export",
-            "label": "Subtitle line width (CJK units per line)",
+            "label": "字幕行寬（每行中文字數上限）",
             "type": "int",
             "default": lambda: config.SUBTITLE_MAX_CJK,
             "min": 8,
@@ -150,13 +153,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # label because that label IS the UI for editing it.
         "ingest.source_presets": {
             "group": "ingest",
-            "label": "Ingest source shortcuts — 標籤|路徑，以分號分隔（例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/影片專案）",
+            "label": "匯入來源的捷徑，格式為「標籤|路徑」，以分號分隔，例如 CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos",
             "type": "str",
             "default": lambda: "",
         },
         "ingest.recursive": {
             "group": "ingest",
-            "label": "Recurse into sub-folders by default",
+            "label": "匯入時預設包含子資料夾",
             "type": "bool",
             "default": lambda: True,
         },
@@ -168,7 +171,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # refused here (422) and again when read, so the J1 bound survives.
         "ingest.extra_roots": {
             "group": "ingest",
-            "label": "額外允許匯入的資料夾 — 一行一個（或以分號分隔），例：\\\\nas\\home\\Photos; D:\\Footage",
+            "label": "額外允許匯入的資料夾，每行一個或以分號分隔，例如 \\\\nas\\home\\Photos; D:\\Footage",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_extra_roots(v),
@@ -179,7 +182,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # are mounted (/Volumes/SDCARD*, /Volumes/*).
         "watch.roots": {
             "group": "ingest",
-            "label": "自動監看的資料夾／記憶卡 — 一行一個（或以分號分隔），最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*",
+            "label": "自動監看的資料夾與記憶卡，每行一個或以分號分隔，最後一段可使用 *，例如 ~/Movies/inbox; /Volumes/SDCARD*",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_watch_roots(v),
@@ -189,10 +192,20 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # clip has no proxy instead of implying the next ingest will make one.
         "ingest.proxies": {
             "group": "ingest",
-            "label": "Browser-playback proxies — auto（瀏覽器播不了的檔自動轉）／never（不轉，只用能直接播原檔的播放器）",
+            "label": "播放用 proxy：auto 會為瀏覽器無法播放的檔案自動建立；never 不建立，只能用可直接播放原始檔的 macOS App 或 Safari 播放",
             "type": "str",
             "choices": list(config.PROXIES_MODES),
             "default": lambda: config.PROXIES_MODE,
+        },
+        # Consumed by mcp_server, and only when an MCP client on this computer runs it
+        # over stdio (mcp_server._full_paths). An assistant that is to hand a clip to an
+        # editor needs to know where the file is; for one that only searches, the folder
+        # names on this disk are nobody's business. So it is the user's call, and off.
+        "mcp.full_paths": {
+            "group": "mcp",
+            "label": "在 AI 助理（MCP）的結果中附上完整路徑",
+            "type": "bool",
+            "default": lambda: False,
         },
     }
 
@@ -225,12 +238,12 @@ def watch_root_problem(entry: str) -> Optional[str]:
     the middle would make the watcher rglob whole trees it was never told about);
     never the filesystem root."""
     if not os.path.isabs(entry):
-        return "watch root must be a full path: %s" % entry
+        return Text("監看路徑必須是完整路徑：{path}", path=entry)
     parent, last = os.path.split(entry.rstrip("/\\"))
     if not last:
-        return "refusing to watch the filesystem root: %s" % entry
+        return Text("不可監看整個磁碟的最上層：{path}", path=entry)
     if any(ch in parent for ch in "*?["):
-        return "a wildcard is only allowed in the last path segment: %s" % entry
+        return Text("* 只能用在路徑的最後一段：{path}", path=entry)
     return None
 
 
@@ -257,12 +270,12 @@ def _coerce(key: str, raw: Any) -> Any:
         try:
             v = int(raw)
         except (TypeError, ValueError):
-            raise SettingError(f"{key} must be an integer")
+            raise SettingError(Text("「{name}」必須是整數", ("name",), name=spec["label"]))
         lo, hi = spec.get("min"), spec.get("max")
         if lo is not None and v < lo:
-            raise SettingError(f"{key} must be >= {lo}")
+            raise SettingError(Text("「{name}」不可小於 {min}", ("name",), name=spec["label"], min=lo))
         if hi is not None and v > hi:
-            raise SettingError(f"{key} must be <= {hi}")
+            raise SettingError(Text("「{name}」不可大於 {max}", ("name",), name=spec["label"], max=hi))
         return v
     if t == "bool":
         if isinstance(raw, bool):
@@ -383,7 +396,7 @@ def transcription_default_mode(project: Optional[str] = None) -> int:
 
 
 def transcription_default_language(project: Optional[str] = None) -> str:
-    """Effective forced language; "" means auto-detect."""
+    """Effective forced language; "" = the preset's hint, else zh (never auto-detected)."""
     return for_project("transcription.default_language", project)
 
 
@@ -444,6 +457,11 @@ def ingest_proxies(project: Optional[str] = None) -> str:
     takes something away."""
     v = str(for_project("ingest.proxies", project) or "").strip().lower()
     return v if v in config.PROXIES_MODES else "auto"
+
+
+def mcp_full_paths(project: Optional[str] = None) -> bool:
+    """Whether MCP results may carry where a file is on this computer."""
+    return for_project("mcp.full_paths", project)
 
 
 def export_default_dir(project: Optional[str] = None) -> str:

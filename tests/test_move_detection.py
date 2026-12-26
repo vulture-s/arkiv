@@ -4,8 +4,8 @@ A moved/renamed file (unknown path, content hash matches a row whose stored path
 GONE) must re-point the existing row — preserving its ratings/tags/transcript —
 instead of re-ingesting the whole library as duplicates after a reorg. A hash match
 whose path STILL exists is a genuine second copy and must NOT be re-pointed (the
-original is never silently abandoned) — that is the move-detection semantics Hevin
-chose over blanket content-dedup.
+original is never silently abandoned) — that is the move-detection semantics
+chosen over blanket content-dedup.
 """
 import importlib
 

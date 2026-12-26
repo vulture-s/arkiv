@@ -34,7 +34,7 @@ test('server order is preserved — newest first, no client-side re-sort', () =>
   // The years arrive as strings. Any comparator applied here would be a second
   // opinion about ordering that the backend already settled, and a lexical one on
   // the raw creation_date is exactly the ':' > '-' trap #291 documents.
-  assert.deepEqual(shotYearRows(REAL).map((r) => r.label), ['2026', '2025', '2022', '未知日期'])
+  assert.deepEqual(shotYearRows(REAL).map((r) => r.label), ['2026', '2025', '2022', '日期不明'])
 })
 
 test('a library where nothing carries a shoot date hides the section', () => {

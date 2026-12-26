@@ -31,11 +31,11 @@ def _validate_arkiv_api(url):
     treat env override as untrusted-ish — http/https only, no link-local."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
-        raise ValueError(f"ARKIV_API 必須是 http/https scheme：{url!r}")
+        raise ValueError(f"ARKIV_API 必須以 http:// 或 https:// 開頭：{url!r}")
     host = parsed.hostname or ""
     if host.startswith("169.254.") or host == "0.0.0.0":
         raise ValueError(
-            f"ARKIV_API 不可指向 link-local / cloud metadata 位址：{url!r}"
+            f"ARKIV_API 不可使用 link-local 或雲端 metadata 位址：{url!r}"
         )
     return url
 
@@ -75,7 +75,7 @@ def download_metadata_csv(dest_path=None, media_ids=None):
         Path(dest_path).write_bytes(data)
         return str(dest_path)
     except Exception as e:
-        print(f"[arkiv] Metadata CSV 下載失敗：{e}")
+        print(f"[arkiv] 無法下載 Metadata CSV：{e}")
         return None
 
 
@@ -100,10 +100,10 @@ def get_resolve():
         import DaVinciResolveScript as dvr
         resolve = dvr.scriptapp("Resolve")
         if resolve is None:
-            print("[arkiv] DaVinciResolveScript 已載入但 Resolve 未回應")
+            print("[arkiv] 已載入 DaVinciResolveScript，但 Resolve 未回應")
         return resolve
     except ImportError as e:
-        print(f"[arkiv] 無法匯入 DaVinciResolveScript：{e}")
+        print(f"[arkiv] 無法載入 DaVinciResolveScript：{e}")
         return None
 
 
@@ -117,7 +117,7 @@ def search_media(query, limit=50):
             data = json.loads(resp.read().decode())
             return data.get("items", [])
     except Exception as e:
-        print(f"[arkiv] 搜尋錯誤：{e}")
+        print(f"[arkiv] 搜尋失敗：{e}")
         return []
 
 
@@ -133,7 +133,7 @@ def list_media(limit=50, rating=None):
             data = json.loads(resp.read().decode())
             return data.get("items", [])
     except Exception as e:
-        print(f"[arkiv] 列表錯誤：{e}")
+        print(f"[arkiv] 無法取得素材清單：{e}")
         return []
 
 
@@ -195,7 +195,7 @@ def _get_or_create_bin(media_pool, root_folder, bin_name):
     media_pool.SetCurrentFolder(root_folder)
     new_bin = media_pool.AddSubFolder(root_folder, bin_name)
     if new_bin:
-        print(f"[arkiv] 建立 Bin：{bin_name}")
+        print(f"[arkiv] 已建立 Bin：{bin_name}")
     return new_bin
 
 
@@ -209,7 +209,7 @@ def import_to_resolve(resolve, file_paths, ratings=None, tags=None, media_ids=No
         these clips, not the entire library (audit Batch E F5).
     """
     if not resolve:
-        print("[arkiv] Resolve 未連線")
+        print("[arkiv] 尚未連線至 Resolve")
         return False
     pm = resolve.GetProjectManager()
     if not pm:
@@ -249,7 +249,7 @@ def import_to_resolve(resolve, file_paths, ratings=None, tags=None, media_ids=No
         if result:
             all_imported_clips.extend(result)
             total_imported += len(result)
-            print(f"[arkiv] {folder_name or 'Master'}: 匯入 {len(result)} 個片段")
+            print(f"[arkiv] {folder_name or 'Master'}：已匯入 {len(result)} 支素材")
 
     # Reset to root
     media_pool.SetCurrentFolder(root_folder)
@@ -277,7 +277,7 @@ def import_to_resolve(resolve, file_paths, ratings=None, tags=None, media_ids=No
                     mpi.SetMetadata("Keywords", tag_str)
                     mpi.SetMetadata("Comments", f"[arkiv] {tag_str}")
                     print(f"[arkiv]   {clip_name} → Tags: {tag_str}")
-        print(f"[arkiv] 完成：共匯入 {total_imported} 個片段到 {len(groups)} 個 Bin")
+        print(f"[arkiv] 完成：已將 {total_imported} 支素材匯入 {len(groups)} 個 Bin")
 
         # Phase 7.6d: auto-download metadata CSV and tell the user how to import.
         # arkiv 的 SetMetadata API 對 Keywords/Comments 在新版 Resolve 不寫入，
@@ -286,9 +286,9 @@ def import_to_resolve(resolve, file_paths, ratings=None, tags=None, media_ids=No
         csv_path = download_metadata_csv(media_ids=media_ids)
         if csv_path:
             print("[arkiv] ─────────────────────────────────────────")
-            print(f"[arkiv] Metadata CSV 已就緒：{csv_path}")
-            print("[arkiv] 在 Resolve 選 File → Import Metadata From → CSV，")
-            print("[arkiv] 開啟上面那個檔即可填入 Description / Keywords / Comments / Scene。")
+            print(f"[arkiv] Metadata CSV 已備妥：{csv_path}")
+            print("[arkiv] 請在 Resolve 選擇 File → Import Metadata From → CSV，")
+            print("[arkiv] 並開啟上述檔案，即可填入 Description、Keywords、Comments、Scene。")
             print("[arkiv] ─────────────────────────────────────────")
 
         return True
@@ -305,21 +305,21 @@ def get_media_detail(media_id):
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read().decode())
     except Exception as e:
-        print(f"[arkiv] 詳情取得錯誤：{e}")
+        print(f"[arkiv] 無法取得素材詳情：{e}")
         return None
 
 
 def add_markers_to_timeline(resolve, media_items):
     """Add frame analysis markers as clip markers on matching timeline items."""
     if not resolve:
-        print("[arkiv] Resolve 未連線")
+        print("[arkiv] 尚未連線至 Resolve")
         return 0
 
     pm = resolve.GetProjectManager()
     project = pm.GetCurrentProject() if pm else None
     timeline = project.GetCurrentTimeline() if project else None
     if not timeline:
-        print("[arkiv] 未開啟時間線 — 請先開啟時間線")
+        print("[arkiv] 尚未開啟時間軸，請先開啟")
         return 0
 
     # Get timeline FPS
@@ -328,7 +328,7 @@ def add_markers_to_timeline(resolve, media_items):
         fps = float(fps_str)
     except (TypeError, ValueError):
         fps = 30.0
-    print(f"[arkiv] 時間線 FPS：{fps}")
+    print(f"[arkiv] 時間軸影格率：{fps}")
 
     # Build a map of filename -> timeline_item for all video tracks
     clip_map = {}
@@ -338,7 +338,7 @@ def add_markers_to_timeline(resolve, media_items):
             name = ti.GetName()
             if name:
                 clip_map[name] = ti
-    print(f"[arkiv] 在時間線上找到 {len(clip_map)} 個片段")
+    print(f"[arkiv] 時間軸上有 {len(clip_map)} 個片段")
 
     colors = ["Blue", "Cyan", "Green", "Yellow", "Red", "Pink", "Purple"]
     total_added = 0
@@ -360,7 +360,7 @@ def add_markers_to_timeline(resolve, media_items):
                     ti = v
                     break
         if not ti:
-            print(f"[arkiv] 片段「{filename}」未在時間線上找到 — 請先匯入並放置")
+            print(f"[arkiv] 時間軸上找不到「{filename}」，請先匯入並放置於時間軸")
             continue
 
         detail = get_media_detail(media_id)
@@ -369,10 +369,10 @@ def add_markers_to_timeline(resolve, media_items):
 
         frames = detail.get("frames") or []
         if not frames:
-            print(f"[arkiv] 無 {filename} 的幀資料")
+            print(f"[arkiv] {filename} 沒有影格資料")
             continue
 
-        print(f"[arkiv] 正在為 {filename} 新增 {len(frames)} 個片段標記")
+        print(f"[arkiv] 正在為 {filename} 加入 {len(frames)} 個標記")
         for i, fr in enumerate(frames):
             ts = fr.get("timestamp_s", 0)
             frame_offset = round(ts * fps)
@@ -393,7 +393,7 @@ def add_markers_to_timeline(resolve, media_items):
             if success:
                 total_added += 1
             else:
-                print(f"[arkiv]   ！在幀 {frame_offset} 處標記失敗")
+                print(f"[arkiv]   無法在影格 {frame_offset} 加入標記")
 
     return total_added
 
@@ -412,7 +412,7 @@ def create_ui(resolve):
     fusion = resolve.Fusion() if resolve else None
     if not fusion:
         print("[arkiv] 無法存取 Fusion UIManager")
-        print("[arkiv] 提示：確保 DaVinci Resolve 正在執行且從工作區 → 指令碼啟動")
+        print("[arkiv] 請確認 DaVinci Resolve 正在執行，並由「工作區 → 指令碼」啟動")
         return None
 
     ui = fusion.UIManager
@@ -422,7 +422,7 @@ def create_ui(resolve):
     win = disp.AddWindow(
         {
             "ID": "ArkivWin",
-            "WindowTitle": "arkiv — 媒體搜尋",
+            "WindowTitle": "arkiv 素材搜尋",
             "Geometry": [200, 200, 700, 500],
         },
         [
@@ -436,14 +436,14 @@ def create_ui(resolve):
                             ui.LineEdit(
                                 {
                                     "ID": "SearchField",
-                                    "PlaceholderText": "搜尋媒體...（語義搜尋）",
+                                    "PlaceholderText": "搜尋素材…（語意搜尋）",
                                     "Weight": 3,
                                 }
                             ),
                             ui.Button({"ID": "SearchBtn", "Text": "搜尋", "Weight": 0.5}),
                             ui.Button({"ID": "ResetBtn", "Text": "全部", "Weight": 0.3}),
                             ui.Button({"ID": "GoodBtn", "Text": "僅 GOOD", "Weight": 0.5}),
-                            ui.Button({"ID": "ExcludeNGBtn", "Text": "排除 NG", "Weight": 0.5}),
+                            ui.Button({"ID": "ExcludeNGBtn", "Text": "排除 N·G", "Weight": 0.5}),
                         ],
                     ),
                     # Results tree
@@ -460,18 +460,18 @@ def create_ui(resolve):
                     ui.HGroup(
                         {"Spacing": 5},
                         [
-                            ui.Label({"ID": "StatusLabel", "Text": "準備就緒", "Weight": 3}),
+                            ui.Label({"ID": "StatusLabel", "Text": "就緒", "Weight": 3}),
                             ui.Button(
                                 {
                                     "ID": "ImportBtn",
-                                    "Text": "匯入到媒體庫",
+                                    "Text": "匯入至媒體池",
                                     "Weight": 1,
                                 }
                             ),
                             ui.Button(
                                 {
                                     "ID": "MarkerBtn",
-                                    "Text": "新增標記",
+                                    "Text": "加入標記",
                                     "Weight": 0.7,
                                 }
                             ),
@@ -487,9 +487,9 @@ def create_ui(resolve):
     hdr = tree.NewItem()
     hdr.Text[0] = "檔名"
     hdr.Text[1] = "長度"
-    hdr.Text[2] = "評級"
+    hdr.Text[2] = "評分"
     hdr.Text[3] = "語言"
-    hdr.Text[4] = "得分"
+    hdr.Text[4] = "分數"
     hdr.Text[5] = "id"
     tree.SetHeaderItem(hdr)
     tree.ColumnCount = 6
@@ -520,14 +520,14 @@ def create_ui(resolve):
             row.Text[5] = key
             tree.AddTopLevelItem(row)
             results_map[key] = item
-        win.Find("StatusLabel").Text = f"找到 {len(items)} 個結果"
+        win.Find("StatusLabel").Text = f"共 {len(items)} 筆結果"
 
     def on_search(ev):
         query = win.Find("SearchField").Text.strip()
         if not query:
             on_reset(ev)
             return
-        win.Find("StatusLabel").Text = "搜尋中..."
+        win.Find("StatusLabel").Text = "正在搜尋…"
         try:
             items = search_media(query)
             populate_tree(items)
@@ -536,11 +536,11 @@ def create_ui(resolve):
 
     def on_reset(ev):
         win.Find("SearchField").Text = ""
-        win.Find("StatusLabel").Text = "載入所有媒體..."
+        win.Find("StatusLabel").Text = "正在載入全部素材…"
         good_filter_on[0] = False
         exclude_ng_on[0] = False
         win.Find("GoodBtn").Text = "僅 GOOD"
-        win.Find("ExcludeNGBtn").Text = "排除 NG"
+        win.Find("ExcludeNGBtn").Text = "排除 N·G"
         try:
             items = list_media(limit=500)
             populate_tree(items)
@@ -550,15 +550,15 @@ def create_ui(resolve):
     def on_good(ev):
         good_filter_on[0] = not good_filter_on[0]
         exclude_ng_on[0] = False
-        win.Find("ExcludeNGBtn").Text = "排除 NG"
+        win.Find("ExcludeNGBtn").Text = "排除 N·G"
         try:
             if good_filter_on[0]:
                 win.Find("GoodBtn").Text = "顯示全部"
-                win.Find("StatusLabel").Text = "載入 GOOD 素材..."
+                win.Find("StatusLabel").Text = "正在載入 GOOD 素材…"
                 items = list_media(rating="good")
             else:
                 win.Find("GoodBtn").Text = "僅 GOOD"
-                win.Find("StatusLabel").Text = "載入所有媒體..."
+                win.Find("StatusLabel").Text = "正在載入全部素材…"
                 items = list_media(limit=500)
             populate_tree(items)
         except Exception as e:
@@ -571,12 +571,12 @@ def create_ui(resolve):
         try:
             if exclude_ng_on[0]:
                 win.Find("ExcludeNGBtn").Text = "顯示全部"
-                win.Find("StatusLabel").Text = "排除 NG 素材..."
+                win.Find("StatusLabel").Text = "正在排除 N·G 素材…"
                 all_items = list_media(limit=500)
                 items = [i for i in all_items if i.get("rating") != "ng"]
             else:
-                win.Find("ExcludeNGBtn").Text = "排除 NG"
-                win.Find("StatusLabel").Text = "載入所有媒體..."
+                win.Find("ExcludeNGBtn").Text = "排除 N·G"
+                win.Find("StatusLabel").Text = "正在載入全部素材…"
                 items = list_media(limit=500)
             populate_tree(items)
         except Exception as e:
@@ -585,7 +585,7 @@ def create_ui(resolve):
     def on_import(ev):
         selected = tree.SelectedItems()
         if not selected:
-            win.Find("StatusLabel").Text = "未選擇任何項目"
+            win.Find("StatusLabel").Text = "尚未選取任何素材"
             return
         try:
             paths = []
@@ -611,19 +611,19 @@ def create_ui(resolve):
                     # Phase 7.6d: import_to_resolve 已下載 CSV 並 print 路徑到
                     # console；StatusLabel 受字數限制，改用 chevron 提示去看 console。
                     win.Find("StatusLabel").Text = (
-                        f"已匯入 {len(paths)} 個片段 → 詳見 console 的 Metadata CSV 路徑"
+                        f"已匯入 {len(paths)} 支素材；Metadata CSV 的位置請見主控台"
                     )
                 else:
-                    win.Find("StatusLabel").Text = "匯入失敗 — 請檢查媒體庫"
+                    win.Find("StatusLabel").Text = "匯入失敗，請檢查媒體池"
             else:
                 win.Find("StatusLabel").Text = "找不到有效的檔案路徑"
         except Exception as e:
-            win.Find("StatusLabel").Text = f"匯入錯誤：{e}"
+            win.Find("StatusLabel").Text = f"匯入失敗：{e}"
 
     def on_markers(ev):
         selected = tree.SelectedItems()
         if not selected:
-            win.Find("StatusLabel").Text = "未選擇任何項目"
+            win.Find("StatusLabel").Text = "尚未選取任何素材"
             return
         try:
             items = []
@@ -633,13 +633,13 @@ def create_ui(resolve):
                 if item_data:
                     items.append(item_data)
             if not items:
-                win.Find("StatusLabel").Text = "找不到有效的項目"
+                win.Find("StatusLabel").Text = "找不到有效的素材"
                 return
-            win.Find("StatusLabel").Text = "新增標記中..."
+            win.Find("StatusLabel").Text = "正在加入標記…"
             count = add_markers_to_timeline(resolve, items)
-            win.Find("StatusLabel").Text = f"已在時間線上新增 {count} 個標記"
+            win.Find("StatusLabel").Text = f"已於時間軸加入 {count} 個標記"
         except Exception as e:
-            win.Find("StatusLabel").Text = f"標記錯誤：{e}"
+            win.Find("StatusLabel").Text = f"無法加入標記：{e}"
 
     def on_close(ev):
         disp.ExitLoop()
@@ -664,9 +664,9 @@ def create_ui(resolve):
 
 def run_cli_mode(resolve):
     """Fallback CLI mode when UIManager is not available."""
-    print("\n=== arkiv 媒體搜尋（CLI 模式）===\n")
+    print("\n=== arkiv 素材搜尋（命令列模式）===\n")
     while True:
-        query = input("搜尋（輸入 'q' 離開，'good' 顯示 GOOD 素材）：").strip()
+        query = input("搜尋（輸入 q 結束，輸入 good 顯示 GOOD 素材）：").strip()
         if query.lower() == "q":
             break
         if query.lower() == "good":
@@ -675,7 +675,7 @@ def run_cli_mode(resolve):
             items = search_media(query)
 
         if not items:
-            print("找不到結果。\n")
+            print("沒有符合的結果。\n")
             continue
 
         for i, item in enumerate(items):
@@ -683,7 +683,7 @@ def run_cli_mode(resolve):
             dur = format_duration(item.get("duration_s"))
             print(f"  [{i}] {item['filename']}  ({dur})  [{rating}]  {item.get('lang', '?')}")
 
-        sel = input("\n輸入編號匯入（逗號分隔，或 'skip' 跳過）：").strip()
+        sel = input("\n輸入要匯入的編號（以逗號分隔；輸入 skip 略過）：").strip()
         if sel.lower() == "skip":
             continue
         try:
@@ -694,14 +694,14 @@ def run_cli_mode(resolve):
             if paths and resolve:
                 import_to_resolve(resolve, paths, media_ids=media_ids or None)
         except (ValueError, IndexError) as e:
-            print(f"無效選擇：{e}")
+            print(f"選擇無效：{e}")
         print()
 
 
 if __name__ == "__main__":
     resolve = get_resolve()
     if resolve:
-        print("[arkiv] 已連線到 DaVinci Resolve")
+        print("[arkiv] 已連線至 DaVinci Resolve")
     else:
-        print("[arkiv] DaVinci Resolve 未執行 — 僅限 CLI 模式")
+        print("[arkiv] DaVinci Resolve 未執行，僅能使用命令列模式")
     create_ui(resolve)

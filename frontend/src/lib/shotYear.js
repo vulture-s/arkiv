@@ -13,7 +13,7 @@ export const UNKNOWN_SHOT_YEAR = 'unknown'
 // An i18n key (#581): the sidebar renders row labels with $t(label); `t` only
 // marks it for the coverage scan, so the value stays the zh-TW source string.
 const t = (s) => s
-export const UNKNOWN_SHOT_YEAR_LABEL = t('未知日期')
+export const UNKNOWN_SHOT_YEAR_LABEL = t('日期不明')
 
 // A year can hold hundreds of shoot days. Uncapped, expanding one pushes Storage off
 // the bottom of the sidebar — the same problem the tag cloud and the collection list

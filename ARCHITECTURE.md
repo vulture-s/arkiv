@@ -60,6 +60,7 @@ arkiv 是 local-first、source-available 的 media asset manager — ingest 拍�
 | `corrections.py` / `recorrect.py` | Per-project 修正字典 + 其 CLI（Phase 9.6b）|
 | `federation.py` | 跨 project query fan-out（ThreadPoolExecutor + per-project 連線 + timeout + `errors[]`）|
 | `search.py` | CLI search 入口（`--query "…" --all-projects`）|
+| `search_match.py` / `framelines.py` | 搜尋結果對上的是哪一句、在第幾秒（網頁 API 和 MCP 共用）+ 每支素材的畫面描述句子 |
 
 **Delivery / DIT / export**
 | Module | 職責 |
@@ -91,7 +92,7 @@ arkiv 是 local-first、source-available 的 media asset manager — ingest 拍�
 **Ingest**：
 ```
 file path → ffprobe → thumbnail (FFmpeg) → DB row (media)
-    → Whisper transcript (MLX / faster-whisper, zh/en/ja auto-detect)
+    → Whisper transcript (MLX / faster-whisper, zh unless a language is chosen; no auto-detect)
     → Vision frames (Ollama VLM → tags → tag_quality 篩)
     → ChromaDB embed (bge-m3, 語意索引)
     → ExifTool metadata (camera / lens / iso / aperture / shutter / WB / start_tc / GPS→geo)

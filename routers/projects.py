@@ -179,12 +179,12 @@ def _busy_jobs() -> list:
 
     The desktop app asks before it switches library (#561): switching restarts
     this process, and a restart mid-ingest or mid-offload is exactly the silent
-    interruption the issue forbids. Every one of these is a single-flight slot
-    the job itself holds for its whole run, so the slots ARE the ground truth —
-    no separate bookkeeping to drift from them.
+    interruption the issue forbids. Every one of these is something the job itself
+    holds or updates for its whole run, so there is no separate bookkeeping to
+    drift from them.
     """
     import state
-    from routers import offload as offload_router
+    from routers import bins as bins_router, offload as offload_router
 
     jobs = []
     if state._ingest_active:
@@ -196,6 +196,12 @@ def _busy_jobs() -> list:
                  state.editor_proxy_build, state.sample_seed, state.model_pull):
         if slot._active:
             jobs.append(slot.name)
+    # One clip's picture analysis takes minutes and no slot; so does copying a bin
+    # into a project, until its index stage takes the ingest slot.
+    if state.vision_jobs.any_running():
+        jobs.append("vision")
+    if bins_router.copy_running():
+        jobs.append("bin_copy")
     return jobs
 
 

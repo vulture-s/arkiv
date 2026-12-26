@@ -174,7 +174,7 @@ cron 現在能看到實際結果。
 | `--migrate-storage` | 升 v0.3.1 後第一次跑（見下方 Upgrade section） |
 | `--migrate-relative` | 升 v0.2.x 後第一次跑（abs path → relative）。會先備份資料庫（`<db>.pre-migrate-relative-<時間>.bak`）；同一支檔存成兩列時合併成一列，兩列不一致的值會印出來並寫進 `<db>.migrate-relative-<時間>.json` |
 | `--regenerate-proxies` | 改 codec 設定後 — 重建所有既有 H.264 proxy，再補建還沒有的（`--skip-proxies` 進庫的也適用） |
-| `--vision-only` | Phase 2 halt 後 resume — 找 `description` 空的 frame 只處理那些 |
+| `--vision-only` | 只處理整個素材庫裡 `description` 為空的 frame，不做其他事。Phase 2 halt 之後不必手動執行：下次匯入會先補齊（見 `--no-catch-up`） |
 
 ---
 
