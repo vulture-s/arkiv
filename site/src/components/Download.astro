@@ -1,0 +1,83 @@
+---
+// The download buttons: on the first screen, and again under 系統需求 / Requirements. The script at the
+// end serves every copy on the page and asks GitHub once. Which button shows is decided by
+// <html data-os> (Hero.astro sets it) and the data-only / data-not rules in home.css.
+import { LATEST } from '../lib/release.mjs';
+
+interface Props { lang: 'zh' | 'en'; pro?: boolean }
+const { lang, pro = false } = Astro.props;
+const T = {
+  zh: {
+    mac: ['下載 Mac 版', 'Apple 晶片'],
+    win: ['下載 Windows 版', 'x64'],
+    phone: ['複製下載連結', '到 Mac 或 Windows 電腦上打開'],
+    pro: ['Pro 版 NT$3,000', '不限專案數 · 一次買斷', '#tiers'],
+    copied: '已複製。貼到信件或筆記裡，用電腦打開。',
+    copyFailed: '瀏覽器沒有讓我們複製，請長按下面這行：',
+  },
+  en: {
+    mac: ['Download for Mac', 'Apple silicon'],
+    win: ['Download for Windows', 'x64'],
+    phone: ['Copy the download link', 'Open it on a Mac or Windows PC'],
+    pro: ['Pro NT$3,000', 'unlimited projects · one-time', '#pricing'],
+    copied: 'Copied. Paste it into a mail or a note and open it on your computer.',
+    copyFailed: 'The browser did not let us copy it. Press and hold this line:',
+  },
+}[lang];
+---
+<div class="dl">
+  <!-- These point at GitHub's release page until the script below has the newest file's address. -->
+  <a class="btn" href={LATEST} data-file="mac" data-not="win phone">{T.mac[0]}<small>{T.mac[1]}<span data-size="mac" data-as=" · %"></span></small></a>
+  <a class="btn" href={LATEST} data-file="win" data-not="mac phone">{T.win[0]}<small>{T.win[1]}<span data-size="win" data-as=" · %"></span></small></a>
+  <button class="btn copy-link" type="button" data-only="phone">{T.phone[0]}<small>{T.phone[1]}</small></button>
+  <!-- 跳到同頁下方的「免費版與 Pro」，不直接去銷售頁（2026-10-05 定案）：先看到免費與 Pro 的差別和購買條款，再由那裡的按鈕去結帳。 -->
+  {pro && <a class="btn ghost" href={T.pro[2]} data-not="phone">{T.pro[0]}<small>{T.pro[1]}</small></a>}
+</div>
+<p class="copy-status" role="status" data-ok={T.copied} data-failed={T.copyFailed}></p>
+<script>
+  import { API, formatMB, pickAssets } from '../lib/release.mjs';
+
+  const each = (sel: string, fn: (el: any) => void) => document.querySelectorAll(sel).forEach(fn);
+  const fill = (sel: string, value: string) => each(sel, (el) => { el.textContent = el.dataset.as.replace('%', value); });
+
+  function show(r: any) {
+    for (const os of ['mac', 'win']) {
+      if (!r[os]) continue;
+      each(`[data-file="${os}"]`, (a) => { a.href = r[os].url; });
+      fill(`[data-size="${os}"]`, formatMB(r[os].bytes));
+    }
+    fill('#relver', r.tag);
+  }
+
+  // Ask once per tab. GitHub allows 60 anonymous calls an hour per address, and an office or a
+  // school shares one: asking on every page view would use them up for everybody there.
+  const KEY = 'arkiv-release';
+  let known = null;
+  try { known = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch {}   // private mode may throw
+  if (known) {
+    show(known);
+  } else {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 4000);
+    fetch(API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const r = pickAssets(d);
+        if (!r) return;                                      // rate limit: the buttons keep the release page
+        show(r);
+        try { sessionStorage.setItem(KEY, JSON.stringify(r)); } catch {}
+      })
+      .catch(() => {});                                      // offline: same
+  }
+
+  // Phones can't install arkiv. They get this page's address to open on a computer.
+  each('.copy-link', (b) => b.addEventListener('click', async () => {
+    const status = b.closest('.dl').nextElementSibling;
+    const link = `${location.origin}${location.pathname}#download`;
+    let ok = true;
+    try { await navigator.clipboard.writeText(link); } catch { ok = false; }
+    status.textContent = ok ? status.dataset.ok : status.dataset.failed;
+    if (!ok) status.append(document.createElement('br'), link);
+    (window as any).gtag?.('event', 'copy_download_link', { copied: ok });
+  }));
+</script>

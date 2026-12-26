@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import Tour from '../components/Tour.astro';
+import Download from '../components/Download.astro';
 // English landing page (Hevin 2026-10-05: option B — one English entry page,
 // not a mirror of every Chinese page). Wording follows README.md so the two
 // English surfaces say the same thing; facts were checked against the code for
@@ -68,7 +69,7 @@ const STEPS: [number, number, string][] = [
     <h2>Proven at scale</h2>
     <div class="proof">
       <div class="big">1,506 clips</div>
-      <p>A production-line training film's footage, fully indexed: <b style="color:var(--ink-2)">1,161 of the clips are dialogue-free B-roll</b>. One RTX 4070, 100% index coverage.</p>
+      <p>A production-line training film's footage, fully indexed: <b style="color:var(--ink-2)">1,161 of the clips are dialogue-free B-roll</b>, so a tool that only searches transcripts sees less than a quarter of this library. One RTX 4070, 100% index coverage.</p>
     </div>
   </div>
 </section>
@@ -83,19 +84,16 @@ const STEPS: [number, number, string][] = [
   </div>
 </section>
 
-<section>
+<section id="requirements">
   <div class="wrap">
-    <h2>License</h2>
-    <div class="lic">
-      <ul>
-        <li><span class="mk yes">✓</span><div><b>Free for any purpose, commercial use included.</b><p>Client commissions, day-to-day studio work and grant-funded productions are all covered. No separate license, no need to tell us.</p></div></li>
-        <li><span class="mk yes">✓</span><div><b>What you make is entirely yours.</b><p>Videos, timelines, EDL / FCPXML exports and thumbnails carry no restriction from this license.</p></div></li>
-        <li><span class="mk yes">✓</span><div><b>The source code is public.</b><p>Anyone can read on <a href="https://github.com/vulture-s/arkiv">GitHub</a> what it does. It is source-available, not an OSI open-source license.</p></div></li>
-        <li><span class="mk no">✕</span><div><b>Don't modify arkiv to exceed the free-tier allowance or switch on Pro functionality.</b><p>This applies to your own use too (Additional Terms 1–2). Installations in use before 1.1.0 keep their exemption.</p></div></li>
-        <li><span class="mk no">✕</span><div><b>Don't use it to build a product that competes with arkiv.</b><p>Turning it into a competing media-management tool, offering indexing as a service to third parties, or re-implementing it as a replacement — even for free.</p></div></li>
-      </ul>
-      <p class="fine">The test is <b style="color:var(--ink-2)">what your client is buying</b>: work you finished with arkiv is ordinary tool use; arkiv's functionality itself (as a product, service, library or plug-in) is competition. Full terms: <a href="https://github.com/vulture-s/arkiv/blob/main/LICENSE">PolyForm Perimeter 1.0.1</a>.</p>
+    <h2>Requirements</h2>
+    <div class="real">
+      <div><span class="m">01</span><span>The installer bundles the Python backend and ML packages, but <b style="color:var(--ink)">you install FFmpeg and Ollama yourself</b> and download the AI models (~18 GB, once). Step-by-step: <a href={`${base}/quickstart-mac.html`}>macOS</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a>.</span></div>
+      <div><span class="m">02</span><span>macOS builds are <b style="color:var(--ink)">Apple Silicon only</b>; Windows is x64. Linux runs from source or Docker.</span></div>
+      <div><span class="m">03</span><span>Installers are <b style="color:var(--ink)">not code-signed yet</b>: macOS blocks the first launch until you click Open Anyway in System Settings → Privacy &amp; Security (macOS 14 or earlier: right-click → Open); Windows shows SmartScreen once.</span></div>
+      <div><span class="m">04</span><span>On Windows without an NVIDIA GPU, set <span class="mono">ARKIV_WHISPER_DEVICE=cpu</span>; transcription works but takes several times longer. Apple Silicon uses MLX.</span></div>
     </div>
+    <Download lang="en" />
   </div>
 </section>
 
@@ -121,22 +119,26 @@ const STEPS: [number, number, string][] = [
         <a class="btn buy" href="https://wafflehouse.com.tw/product/arkiv-pro/">Buy Pro</a>
       </div>
       <ul class="buy-terms">
-        <li>Sold and licensed by 立凡科技有限公司 (Lifan Technology Co., Ltd.) through its Waffle House store; a named license file is emailed after payment — activate it in the app under Settings → Projects → Licence → Import licence file (1.8.0+). The checkout page is in Traditional Chinese. International customers can pay via PayPal — email <a href="mailto:better@wafflehouse.com.tw">better@wafflehouse.com.tw</a>.</li>
-        <li>Digital goods are non-refundable once delivered; see the <a href="https://github.com/vulture-s/arkiv/blob/main/docs/pro-addon-license.md">license terms</a>.</li>
+        <li>Sold and licensed by 立凡科技有限公司 (Lifan Technology Co., Ltd.) through its Waffle House store; a named license file is emailed within 48 hours of payment. Activate it in the app under Settings → Projects → Licence → Import licence file (1.8.0+). The checkout page is in Traditional Chinese. International customers can pay via PayPal — email <a href="mailto:better@wafflehouse.com.tw">better@wafflehouse.com.tw</a>.</li>
+        <li>Try the free version first: digital goods are non-refundable once delivered. See the <a href="https://github.com/vulture-s/arkiv/blob/main/docs/pro-addon-license.md">license terms</a>.</li>
         <li>Documentary, non-profit, archival and public-education work can apply for Pro free of charge: <a href={`${GH}PUBLIC-INTEREST.md`}>Public-Interest Program</a>.</li>
       </ul>
     </div>
   </div>
 </section>
 
-<section id="requirements">
+<section>
   <div class="wrap">
-    <h2>Requirements</h2>
-    <div class="real">
-      <div><span class="m">01</span><span>The installer bundles the Python backend and ML packages, but <b style="color:var(--ink)">you install FFmpeg and Ollama yourself</b> and download the AI models (~18 GB, once). Step-by-step: <a href={`${base}/quickstart-mac.html`}>macOS</a> · <a href={`${base}/quickstart-windows.html`}>Windows</a>.</span></div>
-      <div><span class="m">02</span><span>macOS builds are <b style="color:var(--ink)">Apple Silicon only</b>; Windows is x64. Linux runs from source or Docker.</span></div>
-      <div><span class="m">03</span><span>Installers are <b style="color:var(--ink)">not code-signed yet</b>: macOS blocks the first launch until you click Open Anyway in System Settings → Privacy &amp; Security (macOS 14 or earlier: right-click → Open); Windows shows SmartScreen once.</span></div>
-      <div><span class="m">04</span><span>On Windows without an NVIDIA GPU, set <span class="mono">ARKIV_WHISPER_DEVICE=cpu</span>; transcription works but takes several times longer. Apple Silicon uses MLX.</span></div>
+    <h2>License</h2>
+    <div class="lic">
+      <ul>
+        <li><span class="mk yes">✓</span><div><b>Free for any purpose, commercial use included.</b><p>Client commissions, day-to-day studio work and grant-funded productions are all covered. No separate license, no need to tell us.</p></div></li>
+        <li><span class="mk yes">✓</span><div><b>What you make is entirely yours.</b><p>Videos, timelines, EDL / FCPXML exports and thumbnails carry no restriction from this license.</p></div></li>
+        <li><span class="mk yes">✓</span><div><b>The source code is public.</b><p>Anyone can read on <a href="https://github.com/vulture-s/arkiv">GitHub</a> what it does. It is source-available, not an OSI open-source license.</p></div></li>
+        <li><span class="mk no">✕</span><div><b>Don't modify arkiv to exceed the free-tier allowance or switch on Pro functionality.</b><p>This applies to your own use too (Additional Terms 1–2). Installations in use before 1.1.0 keep their exemption.</p></div></li>
+        <li><span class="mk no">✕</span><div><b>Don't use it to build a product that competes with arkiv.</b><p>Turning it into a competing media-management tool, offering indexing as a service to third parties, or re-implementing it as a replacement — even for free.</p></div></li>
+      </ul>
+      <p class="fine">The test is <b style="color:var(--ink-2)">what your client is buying</b>: work you finished with arkiv is ordinary tool use; arkiv's functionality itself (as a product, service, library or plug-in) is competition. Full terms: <a href="https://github.com/vulture-s/arkiv/blob/main/LICENSE">PolyForm Perimeter 1.0.1</a>.</p>
     </div>
   </div>
 </section>

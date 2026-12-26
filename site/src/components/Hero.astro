@@ -5,6 +5,7 @@
 // 在中文會於句號、頓號後面多出一個半形空隙（2026-09-03 量到 17 處，全部來自折行）。
 // 段落一句一行，用 <br> 斷，不用多個 <p>：三句是同一段，行距不該拉開（2026-10-05 定案）。
 import { detectOS, LATEST } from '../lib/release.mjs';
+import Download from './Download.astro';
 
 interface Props { lang: 'zh' | 'en' }
 const { lang } = Astro.props;
@@ -17,14 +18,8 @@ const T = {
     is: 'arkiv 是裝在你電腦裡的影音素材庫，沒有對白的畫面也搜得到。',
     resolve: '挑好的匯出成時間軸，接著在 DaVinci Resolve 剪。',
     yours: '素材不離開你的硬碟。免費，接案也能用。',
-    mac: ['下載 Mac 版', 'Apple 晶片'],
-    win: ['下載 Windows 版', 'x64'],
-    phone: ['複製下載連結', '到 Mac 或 Windows 電腦上打開'],
-    pro: ['Pro 版 NT$3,000', '不限專案數 · 一次買斷', '#tiers'],
     otherMac: 'Mac 版', otherWin: 'Windows 版', as: '（%）',
     files: '其他檔案與版本說明',
-    copied: '已複製。貼到信件或筆記裡，用電腦打開。',
-    copyFailed: '瀏覽器沒有讓我們複製，請長按下面這行：',
     alt: '在 arkiv 搜尋「兩個人站在橋上」的結果：第一列的縮圖是兩個人站在橋上，旁邊是模型寫的畫面描述。',
     caption: '打「兩個人站在橋上」，排第一的那支沒有這句對白，是從畫面找到的。',
     film: '示範素材：',
@@ -38,14 +33,8 @@ const T = {
     is: 'arkiv is a media library that runs on your own computer. Shots with no dialogue are searchable too.',
     resolve: 'Export your picks as a timeline and cut in DaVinci Resolve.',
     yours: 'Your footage stays on your drives. Free, client work included.',
-    mac: ['Download for Mac', 'Apple silicon'],
-    win: ['Download for Windows', 'x64'],
-    phone: ['Copy the download link', 'Open it on a Mac or Windows PC'],
-    pro: ['Pro NT$3,000', 'unlimited projects · one-time', '#pricing'],
     otherMac: 'Mac version', otherWin: 'Windows version', as: ' (%)',
     files: 'All files and release notes',
-    copied: 'Copied. Paste it into a mail or a note and open it on your computer.',
-    copyFailed: 'The browser did not let us copy it. Press and hold this line:',
     alt: 'A search for “two people on a bridge” in arkiv: the first row’s thumbnail shows two people on a bridge, next to the scene description the model wrote.',
     caption: 'Typed: “two people on a bridge”. Nobody says that line in the top clip; it was found by what the picture shows. The model writes its descriptions in Traditional Chinese, and you can search them in English.',
     film: 'Sample footage: ',
@@ -66,15 +55,7 @@ const steps = (name: string) => `${base}/quickstart${name}.html`;
     <div class="hero-copy">
       <h1 set:html={T.h1} />
       <p class="hero-lead">{T.is}<br><span class="wide">{T.resolve}<br></span>{T.yours}</p>
-      <div class="dl">
-        <!-- These point at GitHub's release page until the script below has the newest file's address. -->
-        <a class="btn" href={LATEST} data-file="mac" data-not="win phone">{T.mac[0]}<small>{T.mac[1]}<span data-size="mac" data-as=" · %"></span></small></a>
-        <a class="btn" href={LATEST} data-file="win" data-not="mac phone">{T.win[0]}<small>{T.win[1]}<span data-size="win" data-as=" · %"></span></small></a>
-        <button class="btn" type="button" id="copy-link" data-only="phone">{T.phone[0]}<small>{T.phone[1]}</small></button>
-        <!-- 跳到同頁下方的「免費版與 Pro」，不直接去銷售頁（2026-10-05 定案）：先看到免費與 Pro 的差別和購買條款，再由那裡的按鈕去結帳。 -->
-        <a class="btn ghost" href={T.pro[2]} data-not="phone">{T.pro[0]}<small>{T.pro[1]}</small></a>
-      </div>
-      <p class="copy-status" id="copy-status" role="status" data-ok={T.copied} data-failed={T.copyFailed}></p>
+      <Download lang={lang} pro />
       <!-- 版號跑時向 GitHub 取。寫死過一次就過期一次（曾停在 v1.0.0 而實際已 v1.1.1）。抓不到就不顯示：沒有版號好過錯的版號。 -->
       <p class="hero-alt" data-not="phone"><span data-only="mac"><a href={LATEST} data-file="win">{T.otherWin}<span data-size="win" data-as={T.as}></span></a>{' · '}</span><span data-only="win"><a href={LATEST} data-file="mac">{T.otherMac}<span data-size="mac" data-as={T.as}></span></a>{' · '}</span><a href={LATEST}>{T.files}<span id="relver" data-as={T.as}></span></a></p>
     </div>
@@ -89,50 +70,3 @@ const steps = (name: string) => `${base}/quickstart${name}.html`;
     <p class="hero-note">{T.need}<br>{T.unsigned}<br><a href={T.real[1]}>{T.real[0]}</a><span data-not="phone">{' · '}<a href={steps('-mac')} data-only="mac">{T.steps}</a><a href={steps('-windows')} data-only="win">{T.steps}</a><a href={steps('')} data-not="mac win">{T.steps}</a></span></p>
   </div>
 </header>
-<script>
-  import { API, formatMB, pickAssets } from '../lib/release.mjs';
-
-  const each = (sel: string, fn: (el: any) => void) => document.querySelectorAll(sel).forEach(fn);
-  const fill = (sel: string, value: string) => each(sel, (el) => { el.textContent = el.dataset.as.replace('%', value); });
-
-  function show(r: any) {
-    for (const os of ['mac', 'win']) {
-      if (!r[os]) continue;
-      each(`[data-file="${os}"]`, (a) => { a.href = r[os].url; });
-      fill(`[data-size="${os}"]`, formatMB(r[os].bytes));
-    }
-    fill('#relver', r.tag);
-  }
-
-  // Ask once per tab. GitHub allows 60 anonymous calls an hour per address, and an office or a
-  // school shares one: asking on every page view would use them up for everybody there.
-  const KEY = 'arkiv-release';
-  let known = null;
-  try { known = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch {}   // private mode may throw
-  if (known) {
-    show(known);
-  } else {
-    const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 4000);
-    fetch(API, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const r = pickAssets(d);
-        if (!r) return;                                      // rate limit: the buttons keep the release page
-        show(r);
-        try { sessionStorage.setItem(KEY, JSON.stringify(r)); } catch {}
-      })
-      .catch(() => {});                                      // offline: same
-  }
-
-  // Phones can't install arkiv. They get this page's address to open on a computer.
-  const status = document.getElementById('copy-status')!;
-  document.getElementById('copy-link')!.addEventListener('click', async () => {
-    const link = `${location.origin}${location.pathname}#download`;
-    let ok = true;
-    try { await navigator.clipboard.writeText(link); } catch { ok = false; }
-    status.textContent = ok ? status.dataset.ok! : status.dataset.failed!;
-    if (!ok) status.append(document.createElement('br'), link);
-    (window as any).gtag?.('event', 'copy_download_link', { copied: ok });
-  });
-</script>
