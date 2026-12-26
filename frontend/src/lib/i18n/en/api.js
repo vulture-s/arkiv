@@ -35,10 +35,10 @@ export default {
   '匯入或轉錄正在進行中，請在完成後再試': 'An import or transcription is already running. Try again when it has finished.',
   '已開始匯入，可連線 /ws/ingest 取得進度': 'Import started. Connect to /ws/ingest for progress.',
   '匯入逾時': 'Import timed out',
-  '匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。':
-    'Import stopped: no progress for {idle} {idle|minute|minutes} (limit {limit} {limit|minute|minutes}). Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
-  '匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。':
-    'Import stopped: it passed the time limit ({limit} {limit|minute|minutes}). It was still making progress, so the estimate may have been too low. Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
+  '匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。尚未完成的畫面描述，會在下次匯入時先補齊。':
+    'Import stopped: no progress for {idle} {idle|minute|minutes} (limit {limit} {limit|minute|minutes}). Clips already written to the library are kept, and importing the same folder again skips them. Descriptions that are still missing are added first in the next import.',
+  '匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。尚未完成的畫面描述，會在下次匯入時先補齊。':
+    'Import stopped: it passed the time limit ({limit} {limit|minute|minutes}). It was still making progress, so the estimate may have been too low. Clips already written to the library are kept, and importing the same folder again skips them. Descriptions that are still missing are added first in the next import.',
   '重新處理逾時（超過 10 分鐘）': 'Reprocessing timed out (more than 10 minutes)',
   '同時上傳的數量已達上限，請稍後再試': 'Too many uploads in progress. Try again later.',
   '未收到任何檔案': 'No files were received',

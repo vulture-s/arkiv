@@ -101,6 +101,11 @@ class StabilityTracker:
 from proctree import run_tree  # noqa: F401,E402 (re-exported for existing callers)
 
 
+# A run gets ten minutes per new file. Describing what an earlier import left undone comes
+# out of the same time, and the new files would be charged with the timeout.
+_ONLY_THESE = "--no-catch-up"
+
+
 def ingest_file(path: Path, timeout: float = 600.0) -> bool:
     """Ingest one file via a subprocess `ingest.py --dir <file>`.
 
@@ -112,7 +117,7 @@ def ingest_file(path: Path, timeout: float = 600.0) -> bool:
     """
     script = Path(__file__).parent / "ingest.py"
     try:
-        result = run_tree([sys.executable, str(script), "--dir", str(path)], timeout=timeout)
+        result = run_tree([sys.executable, str(script), _ONLY_THESE, "--dir", str(path)], timeout=timeout)
     except subprocess.TimeoutExpired:
         print(f"  ✗ {path.name}: timeout (>{int(timeout)}s)")
         return False
@@ -168,7 +173,7 @@ def ingest_batch(
     if len(paths) == 1:
         return {str(paths[0]): single(paths[0])}
     script = Path(__file__).parent / "ingest.py"
-    cmd = [sys.executable, str(script), "--files"] + [str(p) for p in paths]
+    cmd = [sys.executable, str(script), "--files"] + [str(p) for p in paths] + [_ONLY_THESE]
     budget = timeout * len(paths)
     print(f"  ⇢ batch of {len(paths)} file(s) in one ingest run")
     rc: Optional[int]

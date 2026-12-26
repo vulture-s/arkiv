@@ -28,6 +28,7 @@
   import Eyebrow from '../lib/Eyebrow.svelte'
   import { resolvedTheme } from '../lib/prefs.js'
   import { t, apiText } from '../lib/i18n.js'
+  import { stageState, rowPercent } from '../lib/ingestRows.js'
 
   $: theme = $resolvedTheme
   const BASE = import.meta.env?.VITE_API_URL ?? ''
@@ -42,6 +43,11 @@
   let files = {} // index → {filename, status, stage}
   let stageCounts = {} // aggregate per-stage tally from the backend (counts dict)
   let complete = null // {ok, skipped, failed}
+  // Before the first new file the server describes the clips earlier imports left
+  // without descriptions: {index, total, done, frame, frames, filename} while it does,
+  // then {total, done, reason}; reason ∈ '' | unavailable | failing.
+  let catchUp = null
+  let caughtUp = null
   // Set when the server's watchdog stopped the run. Two kinds, and they need
   // different words: 'stall' = no output for the threshold, probably wedged;
   // 'budget' = still talking but past the estimated cap, probably just slow.
@@ -86,7 +92,6 @@
   // Canonical pipeline order (matches ingest.py _stage calls). probe→frames run
   // in phase 1 (file ends "done"); vision streams in a phase-2 pass, so a file can
   // receive a vision event after it already read "done" — handled below.
-  const STAGES = ['probe', 'transcribe', 'thumbnail', 'frames', 'vision']
   // Mock's 3 user-facing columns → canonical stage index.
   $: COLS = [
     { head: $t('讀取'), si: 0 },
@@ -94,6 +99,16 @@
     { head: $t('畫面描述'), si: 4 },
   ]
   $: stageText = { done: $t('完成'), running: $t('進行中'), queued: '·', skipped: $t('略過'), moved: $t('已更新位置'), failed: $t('失敗') }
+  // A run whose picture analysis stopped early still ends with "imported N": without
+  // this line the clips without a description are found one by one, much later.
+  $: leftNote = !complete ? ''
+    : complete.undescribed
+      ? (caughtUp?.reason === 'unavailable'
+        ? $t('尚有 {n} 支素材缺少畫面描述：畫面描述模型無法使用（Ollama 未執行，或未安裝所選的模型）。下次匯入時會先補齊。', { n: complete.undescribed })
+        : $t('尚有 {n} 支素材缺少畫面描述，下次匯入時會先補齊。', { n: complete.undescribed }))
+      : caughtUp && caughtUp.done < caughtUp.total
+        ? $t('有 {n} 支素材的部分影格無法產生畫面描述。可在素材資訊中按「補齊畫面描述」重試。', { n: caughtUp.total - caughtUp.done })
+        : ''
   // What the log says about a file and a stage; an unknown word is shown as it comes.
   $: fileWord = { transcribing: $t('處理中'), done: $t('完成'), skipped: $t('略過'), moved: $t('已更新位置'), failed: $t('失敗') }
   $: tally = (c) => $t('結束 · 成功 {ok} · 略過 {skip} · 失敗 {fail}', { ok: c.ok, skip: c.skipped, fail: c.failed })
@@ -149,12 +164,13 @@
     ws.onmessage = (ev) => {
       let msg
       try { msg = JSON.parse(ev.data) } catch { return }
-      if (msg.type === 'start' || msg.type === 'file' || msg.type === 'stage') serverRunning = true
+      if (msg.type === 'start' || msg.type === 'file' || msg.type === 'stage' || msg.type === 'catch_up') serverRunning = true
       if (msg.type === 'start') {
         total = msg.total || 0
         files = {}
         stageCounts = {}
         complete = null
+        catchUp = caughtUp = null
         startedAt = Date.now()
         joinedLate = false
         pushLog($t('開始 · {n} 個檔案', { n: total }))
@@ -171,23 +187,38 @@
         // Per-stage event (S1a brick 3): attribute to the in-flight file by index
         // and refresh the aggregate tally the backend keeps for us.
         const prev = files[msg.index] || { filename: msg.filename, status: 'transcribing' }
-        files[msg.index] = { ...prev, filename: prev.filename || msg.filename, stage: msg.stage }
+        files[msg.index] = { ...prev, filename: prev.filename || msg.filename, stage: msg.stage, missing: msg.missing }
         files = files // trigger reactivity
         if (msg.counts) stageCounts = msg.counts
-        pushLog(`${msg.filename}`, msg.stage)
+        pushLog(msg.missing ? `${msg.filename} · ${$t('失敗')}` : `${msg.filename}`, msg.stage)
+      } else if (msg.type === 'catch_up') {
+        // `total` counts the clips of this pass, not the files of the import.
+        adoptRunHeader({})
+        if (msg.status === 'end') {
+          catchUp = null
+          caughtUp = msg
+          pushLog($t('已補齊 {done}/{n} 支素材的畫面描述', { done: msg.done, n: msg.total }))
+        } else {
+          if (catchUp?.index !== msg.index) pushLog(msg.filename, 'vision')
+          catchUp = msg
+        }
       } else if (msg.type === 'halted') {
         halted = msg
+        catchUp = null
         pushLog(msg.reason === 'cancelled' ? $t('匯入已停止 · 手動停止')
           : msg.reason === 'stall'
           ? $t('匯入已停止 · {idle} 分鐘沒有進度（上限 {stall} 分鐘）', { idle: Math.round(msg.idle_s / 60), stall: Math.round(msg.stall_s / 60) })
           : $t('匯入已停止 · 已執行 {elapsed} 分鐘，超過上限 {budget} 分鐘', { elapsed: Math.round(msg.elapsed_s / 60), budget: Math.round(msg.budget_s / 60) }))
       } else if (msg.type === 'complete') {
-        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed, moved: msg.moved, not_reached: msg.not_reached }
+        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed, moved: msg.moved, not_reached: msg.not_reached,
+          undescribed: msg.undescribed }
         busy = false
         serverRunning = false
         // A late-joining client never saw the 'halted' event; without this it
         // would read a cut-short run as a finished one.
         if (msg.halted && !halted) halted = { reason: msg.halted }
+        catchUp = null
+        if (msg.catch_up) caughtUp = msg.catch_up
         pushLog(tally(complete))
         loadEmbedStatus()
       }
@@ -234,6 +265,7 @@
     stageCounts = {}
     halted = null
     complete = null
+    catchUp = caughtUp = null
     try {
       // Through the authenticated API layer (adds the Bearer token when set) —
       // /api/ingest/ws requires ingest_write; a raw fetch would 401 on a tokened
@@ -298,9 +330,10 @@
     .map(([i, f]) => ({ index: Number(i), ...f }))
     .sort((a, b) => a.index - b.index)
   $: doneCount = rows.filter((r) => r.status !== 'transcribing').length // skipped and failed files are behind us too
-  $: pct = total ? Math.round((doneCount / total) * 100) : 0
+  $: pct = catchUp ? Math.round(((catchUp.index - 1 + (catchUp.frame || 0) / (catchUp.frames || 1)) / catchUp.total) * 100)
+    : total ? Math.round((doneCount / total) * 100) : 0
   $: remaining = Math.max(0, total - rows.length)
-  $: active = busy || rows.length > 0 || complete
+  $: active = busy || rows.length > 0 || complete || catchUp || caughtUp
   // Real aggregate metrics from the stage tally.
   $: metrics = [
     [$t('已讀取'), stageCounts.probe || 0],
@@ -313,37 +346,6 @@
     const s = Math.floor(ms / 1000)
     const m = Math.floor(s / 60)
     return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-  }
-
-  // Reached index in the canonical pipeline for a row: -1 (none) up to 4 (vision).
-  // A "done" file (phase 1 complete) has cleared probe→frames even if its last
-  // event was an earlier stage; vision only lights up once its own event lands.
-  function reached(r) {
-    let idx = r.stage ? STAGES.indexOf(r.stage) : -1
-    if (r.status === 'done' && idx < 3) idx = 3 // probe..frames done in phase 1
-    return idx
-  }
-  // Per-column state for the mock's 3 stage columns (PROBE/TRANSCRIBE/TAG).
-  function colState(si, r) {
-    if (r.status === 'skipped' || r.status === 'moved') return r.status
-    if (complete && r.status === 'done') return 'done' // run finished → all cleared
-    const R = reached(r)
-    if (r.status === 'failed') {
-      // The column the file stopped in; frames has none, so that is the next one.
-      const at = COLS.findIndex((c) => c.si >= R)
-      const own = COLS.findIndex((c) => c.si === si)
-      return own < at ? 'done' : own === at ? 'failed' : 'queued'
-    }
-    if (R > si) return 'done'
-    if (R === si) return (r.status === 'done' && si < 4) ? 'done' : 'running'
-    return 'queued'
-  }
-  // Per-row progress from real stage progression (probe 20% … vision 100%).
-  function rowPct(r) {
-    if (r.status === 'skipped' || r.status === 'moved') return 100
-    if (complete && r.status === 'done') return 100
-    const R = reached(r)
-    return R < 0 ? 0 : Math.round(((R + 1) / STAGES.length) * 100)
   }
 </script>
 
@@ -390,6 +392,7 @@
               <Mono dim style="font-size:10.5px;display:block;margin-top:2px;">
                 {#if complete && complete.missed}{$t('已結束 · 結束時連線中斷，請至素材庫查看結果')}
                 {:else if complete}{tally(complete)}
+                {:else if catchUp}{$t('正在補齊先前匯入缺少的畫面描述 · 第 {i} 支（共 {n} 支）', { i: catchUp.index, n: catchUp.total })}
                 {:else}{$t('尚有 {n} 支排隊中 · 已開始 {m} 支', { n: remaining, m: rows.length })}{/if}
               </Mono>
               {#if serverRunning && !complete && !halted}
@@ -441,13 +444,17 @@
                 {$t('已執行 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。停止時仍有進度，', { elapsed: Math.round((halted.elapsed_s || 0) / 60), budget: Math.round((halted.budget_s || 0) / 60) })}
                 {$t('可能是預估時間偏低，不是停滯。')}
               {/if}
-              <br/><b>{$t('已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。')}</b>
+              <br/><b>{$t('已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。尚未完成的畫面描述，會在下次匯入時先補齊。')}</b>
             </Mono>
           </div>
         {/if}
 
+        {#if leftNote}
+          <div class="haltbox" role="status"><Mono dim style="font-size:10.5px;line-height:1.65;display:block;">{leftNote}</Mono></div>
+        {/if}
+
         <div class="aggwrap">
-          <div class="aggrow"><Mono dim style="font-size:10px;text-transform:uppercase;">{$t('整體進度')}</Mono><Mono style="font-size:11px;font-weight:600;color:var(--ink);">{pct}%</Mono></div>
+          <div class="aggrow"><Mono dim style="font-size:10px;text-transform:uppercase;">{catchUp ? $t('補齊畫面描述') : $t('整體進度')}</Mono><Mono style="font-size:11px;font-weight:600;color:var(--ink);">{pct}%</Mono></div>
           <div class="aggbar"><div class="aggfill" style="width:{pct}%;"></div>{#if pct > 0}<div class="aggmark" style="left:{pct}%;"></div>{/if}</div>
           <div class="metrics">
             {#each metrics as [label, value]}
@@ -466,7 +473,7 @@
           {#if startedAt}<Mono dim style="font-size:10.5px;">{$t('已開始 {m} / {n} 支', { m: rows.length, n: total })}</Mono>{/if}
         </div>
         {#if rows.length === 0}
-          <div class="empty"><Mono dim>{$t('尚未開始匯入。請填寫資料夾路徑並按「開始匯入 →」，或按右上角的「新的匯入 →」。')}</Mono></div>
+          <div class="empty"><Mono dim>{catchUp ? $t('補齊畫面描述後，開始匯入新檔案。') : $t('尚未開始匯入。請填寫資料夾路徑並按「開始匯入 →」，或按右上角的「新的匯入 →」。')}</Mono></div>
         {:else}
           <div class="qrow qheadrow" style="grid-template-columns:{cols};">
             {#each [$t('檔案'), ...COLS.map((c) => c.head), $t('進度')] as h}<Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">{h}</Mono>{/each}
@@ -476,10 +483,10 @@
               <div class="qrow" class:done={r.status === 'done'} style="grid-template-columns:{cols};">
                 <Mono style="font-size:11.5px;color:{r.status === 'done' ? 'var(--quiet)' : 'var(--ink)'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{r.filename}</Mono>
                 {#each COLS as c}
-                  {@const st = colState(c.si, r)}
+                  {@const st = stageState(c.si, r, complete, COLS.map((col) => col.si))}
                   <span class="stage {st}">{stageText[st]}</span>
                 {/each}
-                <div class="pbar"><div class="pfill" class:full={rowPct(r) === 100 || r.status === 'failed'} style="width:{rowPct(r)}%;"></div></div>
+                <div class="pbar"><div class="pfill" class:full={rowPercent(r, complete) === 100 || r.status === 'failed'} style="width:{rowPercent(r, complete)}%;"></div></div>
               </div>
             {/each}
           </div>
@@ -510,7 +517,7 @@
   open={stopAsk}
   danger
   title={$t('要停止匯入嗎？')}
-  message={$t('將停止本次匯入。已寫入素材庫的素材會保留，正在處理的素材不會完成。重新匯入同一資料夾時會略過已有的素材；若停止時正在分析畫面，請在重新匯入時開啟「重新處理素材庫中已有的檔案」，才會補上缺少的畫面描述。')}
+  message={$t('將停止本次匯入。已寫入素材庫的素材會保留，正在處理的素材不會完成。重新匯入同一資料夾時會略過已有的素材；尚未完成的畫面描述，會在下次匯入時先補齊。')}
   confirmLabel={$t('停止匯入')}
   busy={stopping}
   on:confirm={stopIngest}

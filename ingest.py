@@ -116,6 +116,12 @@ def _emit_progress(obj: Dict) -> None:
         print(f"__ARKIV__ {json.dumps(obj, ensure_ascii=False)}", flush=True)
 
 
+def _description_missing(fname: str, index: int) -> None:
+    """The page counts a clip as described when its pictures are started. Take that back:
+    at least one of them has no description."""
+    _emit_progress({"t": "stage", "stage": "vision", "status": "missing", "file": fname, "index": index})
+
+
 def _stage(marker: str, stage: str) -> None:
     """Mark one pipeline stage: a structured event under the WS, or the compact
     inline `>marker` for direct CLI use."""
@@ -1134,6 +1140,37 @@ def _vision_halt_remedy(ollama_suspected):
     ]
 
 
+def _store_missing_descriptions(media_id, frames, results):
+    """Write what the model said about frames that had no description, in one transaction.
+
+    The clip's roll-up (media.frame_tags: what search reads, and the score) is rebuilt
+    from ALL its frames. Built from the ones just described, it dropped the descriptions
+    an earlier run had written: the clip was no longer found by them.
+    """
+    with db.get_conn() as conn:
+        for frame, vr in zip(frames, results):
+            if vr.get("error") or not vr.get("description"):
+                continue
+            conn.execute(
+                "UPDATE frames SET {0} WHERE media_id=? AND frame_index=?".format(
+                    ", ".join("{0}=?".format(k) for k in _VISION_FIELDS)),
+                [",".join(vr.get("tags") or []) if k == "tags" else vr.get(k) for k in _VISION_FIELDS]
+                + [media_id, frame["frame_index"]],
+            )
+            for tag_name in vr.get("tags") or []:
+                tag_name = tag_name.strip()
+                if tag_name and tag_name != "```":
+                    db.add_tag(media_id, tag_name, source="auto", _conn=conn)  # same conn: no self-deadlock
+        stored = db.get_frames(media_id, _conn=conn)
+        conn.execute("UPDATE media SET frame_tags=? WHERE id=?", (vis.frames_to_json(
+            [dict(f, tags=[t for t in (f.get("tags") or "").split(",") if t]) for f in stored]), media_id))
+        scores = [db.compute_editability(f) for f in stored if f.get("focus_score") is not None]
+        if scores:
+            conn.execute("UPDATE media SET editability_score=? WHERE id=?", (max(scores), media_id))
+        if all(f.get("description") for f in stored if f.get("thumbnail_path")):
+            db.set_vision_pending([media_id], 0, _conn=conn)
+
+
 def _run_vision_only(args):
     """Resume vision: only process frames with empty descriptions."""
     import time as _time
@@ -1186,48 +1223,7 @@ def _run_vision_only(args):
         # Commit now — successful frames get descriptions; failed frames keep their
         # empty description (so a later --vision-only re-picks exactly them). Work is
         # never lost, even on a file we may halt after.
-        with db.get_conn() as conn:
-            for f_info, vr in zip(frames_list, frame_results):
-                desc = vr.get("description", "")
-                tags = ",".join(vr.get("tags", []))
-                conn.execute(
-                    """
-                    UPDATE frames
-                    SET description=?, tags=?, content_type=?, focus_score=?, exposure=?,
-                        stability=?, audio_quality=?, atmosphere=?, energy=?,
-                        edit_position=?, edit_reason=?
-                    WHERE media_id=? AND frame_index=?
-                    """,
-                    (
-                        desc,
-                        tags,
-                        vr.get("content_type"),
-                        vr.get("focus_score"),
-                        vr.get("exposure"),
-                        vr.get("stability"),
-                        vr.get("audio_quality"),
-                        vr.get("atmosphere"),
-                        vr.get("energy"),
-                        vr.get("edit_position"),
-                        vr.get("edit_reason"),
-                        f_info["id"],
-                        f_info["frame_index"],
-                    )
-                )
-                # Auto tags (pass conn to avoid self-deadlock)
-                for tag_name in vr.get("tags", []):
-                    tag_name = tag_name.strip()
-                    if tag_name and tag_name != "```":
-                        db.add_tag(mid, tag_name, source="auto", _conn=conn)
-            # Update legacy frame_tags
-            frame_tags_json = vis.frames_to_json(frame_results)
-            conn.execute("UPDATE media SET frame_tags=? WHERE id=?", (frame_tags_json, mid))
-            scores = _apply_vision_to_frame_data([dict(f) for f in frames_list], frame_results)
-            if scores:
-                conn.execute(
-                    "UPDATE media SET editability_score=? WHERE id=?",
-                    (max(scores), mid),
-                )
+        _store_missing_descriptions(mid, frames_list, frame_results)
 
         # This media's embedded source text changed → mark for re-embed. ① of the
         # 向量索引靜默過期 fix: vision-only is the writer, so it must hand the caller
@@ -1276,6 +1272,105 @@ def _run_vision_only(args):
         suffix = f", {len(failed_files)} with skipped frames." if failed_files else "."
         print(f"\nVision-only done. {ok} file(s) fully patched{suffix}")
     return (halted, written_ids)
+
+
+def _vision_unavailable():
+    """True when the picture model certainly cannot be asked: not installed, or Ollama does
+    not answer. An OpenAI-compatible server without /models tells nothing, so that is False."""
+    import settings as _settings
+    model, base_url = _settings.vision_model(), _settings.vision_base_url()
+    if base_url:
+        return vis.openai_model_served(base_url, model) is False
+    return not vis.is_model_installed(model)
+
+
+def _catch_up_vision(clips, free_model):
+    """Describe the pictures earlier imports left without a description (see
+    db.missing_descriptions), before this one takes in new files.
+
+    An import that is stopped while it describes pictures has already saved its clips, and
+    the next import of the same folder skips what is saved: they stayed without a
+    description until somebody ran --refresh or --vision-only.
+
+    Extra work, so it never stops the import: a model that is missing, does not answer or
+    keeps failing is reported, and the clips stay owed. `free_model`: unload the model
+    afterwards, because transcription and the text model come next.
+
+    Returns (ids that got a description, ids to give up). The second are clips the model
+    could not describe at all while it described nothing else either: that may be the
+    model's fault, so they are given up only once it has worked in the same run.
+    """
+    import time as _time
+    import progress
+    n_frames = sum(len(c["frames"]) for c in clips)
+    print("Catch-up: {0} clip(s) from earlier imports have frames without a description ({1} frames, "
+          "about {2:.0f} min). Describing them first; --no-catch-up skips this.".format(
+              len(clips), n_frames, max(1, n_frames * config.INGEST_PER_FRAME_SECONDS / 60)))
+    written, undecided = set(), []
+    done, streak, reason = 0, 0, ""
+    if _vision_unavailable():
+        reason = "unavailable"
+    else:
+        _unload_ollama_model("qwen2.5:14b")
+        _ensure_vision_ready()
+    for n, clip in enumerate([] if reason else clips, 1):
+        total = len(clip["frames"])
+        def tell(ev, n=n, clip=clip, total=total, done=done):
+            _emit_progress({"t": "catch_up", "status": "running", "index": n, "total": len(clips),
+                            "file": clip["filename"], "done": done,
+                            "frame": ev.get("done", 0), "frames": total})
+
+        tell({})
+        if not _STAGE_EVENTS:
+            print("[{0}/{1}] {2} ({3} frames) >vision".format(n, len(clips), clip["filename"], total),
+                  end="", flush=True)
+        started = _time.time()
+        try:
+            # One event per frame: the server stops an import that is silent for ten
+            # minutes, and a two-hour clip has more than two hundred frames.
+            with progress.capture(tell):
+                results, failed = _describe_frames_with_fallback(
+                    [db.resolve_path(f["thumbnail_path"]) for f in clip["frames"]])
+            _store_missing_descriptions(clip["id"], clip["frames"], results)
+            n_failed = len(failed)
+        except Exception as exc:  # noqa: BLE001 — extra work must not take the import down
+            print(" [ERROR: {0}]".format(exc), end="")
+            n_failed = total
+        print(" [{0:.1f}s] [{1}]".format(
+            _time.time() - started, "{0}/{1} FAILED".format(n_failed, total) if n_failed else "OK"))
+        if n_failed < total:
+            streak = 0
+            written.add(clip["id"])
+            if n_failed:
+                undecided.append(clip["id"])
+            else:
+                done += 1
+            db.set_vision_pending(undecided, 0)  # the model works: these had their second chance
+            undecided = []
+            continue
+        undecided.append(clip["id"])
+        streak += total
+        if _vision_unavailable():
+            reason = "unavailable"
+        elif streak >= _VISION_CONSECUTIVE_HALT:
+            reason = "failing"
+        if reason:
+            undecided = []  # not the pictures' fault: all of them stay owed
+            break
+    left = len(clips) - done
+    if left:
+        print("Catch-up: {0} of {1} clip(s) still have frames without a description{2}".format(
+            left, len(clips),
+            {"unavailable": " (the vision model is not installed or Ollama does not answer).",
+             "failing": " (the vision model keeps failing)."}.get(reason, ".")))
+    else:
+        print("Catch-up done: {0} clip(s) described.".format(done))
+    _emit_progress({"t": "catch_up", "status": "end", "total": len(clips), "done": done, "reason": reason})
+    if free_model and not reason:
+        import settings as _settings
+        if not _settings.vision_base_url():
+            _unload_ollama_model(_settings.vision_model())
+    return written, undecided
 
 
 def _regenerate_proxies():
@@ -2173,6 +2268,7 @@ def main():
     parser.add_argument("--skip-vision", action="store_true", help="Skip llava frame description")
     parser.add_argument("--refresh", action="store_true", help="Re-process already-indexed files — re-extracts thumbnail + frames (not reusing cached ones, so changed extraction logic like 360 reproject re-applies) + re-runs vision (issue #53)")
     parser.add_argument("--vision-only", action="store_true", help="Only run vision on frames with empty descriptions (resume after halt)")
+    parser.add_argument("--no-catch-up", action="store_true", help="Do not start with the clips an earlier import left without picture descriptions (default: they are described first, then new files are taken in)")
     parser.add_argument("--canonicalize-tags", action="store_true", help="Populate media.canonical_tags via one LLM semantic-merge per media (生肉/生魚/肉類→肉類). Non-destructive (raw tags untouched, stored separately for the UI toggle). Skips media already canonicalized. No --dir / no re-vision needed.")
     parser.add_argument("--propose-aliases", action="store_true", help="Library-level tag dedup: embed the global tag cloud (bge-m3) → cluster near-synonyms → LLM judges each group (运动会/比赛→赛事) → writes a REVIEWABLE proposal to .arkiv/tag_aliases.proposed.json. Not applied until --apply-aliases. Non-destructive.")
     parser.add_argument("--apply-aliases", action="store_true", help="Activate the reviewed proposal: copy tag_aliases.proposed.json → tag_aliases.json (the live map /api/tags folds the cloud by). Reversible — delete tag_aliases.json to restore.")
@@ -2435,6 +2531,7 @@ def main():
     # issue #393 reconciliation: files the --limit path drops before the loop
     # still have to be counted, or "scanned" would silently shrink to the queue.
     prefiltered_known, deferred = 0, 0
+    folder_files = files
     if args.limit and not args.refresh:
         # Filter out already-processed files before applying limit
         new_files = [f for f in files if not _is_known(f)]
@@ -2450,6 +2547,16 @@ def main():
     else:
         print(f"Found {total} media files. Processing {len(files)}...\n")
 
+    # What an earlier import left without picture descriptions goes first.
+    caught_up, give_up = set(), []
+    if not args.skip_vision and not args.no_catch_up:
+        # With --limit only what is owed: "at most N files" must not become the whole folder.
+        clips = db.missing_descriptions(
+            files if args.refresh else () if args.limit else folder_files, redo=args.refresh)
+        if clips:
+            caught_up, give_up = _catch_up_vision(
+                clips, free_model=args.refresh or any(not _is_known(f) for f in files))
+
     import time as _time
 
     ok, skipped, failed, moved = 0, 0, 0, 0
@@ -2458,7 +2565,7 @@ def main():
     outcomes = {}
     not_reached = []  # files after an [INGEST HALTED] break
     consecutive_ingest_fail = 0  # whole-file failures in a row → drive-gone halt
-    refreshed_ids = set()  # already-indexed ids re-processed this run → force re-embed
+    refreshed_ids = set(caught_up)  # already-indexed ids whose text changed this run → force re-embed
     previous_descriptions = set()  # refreshed files still showing what an earlier run described
     bench_log = []  # per-file benchmark records
     batch_start = _time.time()
@@ -2580,6 +2687,11 @@ def main():
                                 if fd.get("camera_motion"):
                                     db.set_frame_camera_motion(
                                         mid, fd["index"], fd["camera_motion"], _conn=conn)
+                            # Saved now, described in Phase 2. A run that stops in
+                            # between leaves this for the next import to pick up.
+                            if need_vision and any(fd.get("thumbnail_path") and not fd.get("description")
+                                                   for fd in frames):
+                                db.set_vision_pending([mid], 1, _conn=conn)
                 # Queue for Phase 2 vision
                 if frames and need_vision:
                     # fable-audit round-5 #28: the FULL record (transcript +
@@ -2712,6 +2824,8 @@ def main():
                             "UPDATE media SET frame_tags=?, editability_score=COALESCE(?, editability_score) WHERE id=?",
                             (frame_tags_json, max(scores) if scores else None, mid),
                         )
+                        if not still_failed_idx:
+                            db.set_vision_pending([mid], 0, _conn=conn)
                         # Write auto tags from vision. Clear + rewrite happen in
                         # ONE transaction reached only on vision success: a
                         # refresh that fails vision never clears, so old
@@ -2730,6 +2844,9 @@ def main():
                 v_elapsed = _time.time() - v_start
                 consecutive_vision_fail = 0  # reset EXCEPTION streak: file processed without raising
                 n_failed = len(still_failed_idx)
+                if give_up and n_failed < len(video_frames):
+                    db.set_vision_pending(give_up, 0)  # the model works, so it was those pictures
+                    give_up = []
                 if not n_failed:
                     previous_descriptions.discard(fpath)
                 if n_failed:
@@ -2745,6 +2862,7 @@ def main():
                     consecutive_empty_frames = consecutive_empty_frames + n_failed if n_failed == len(video_frames) else 0
                     vision_failed_files.append((fname, n_failed, len(video_frames)))
                     print(f" [{v_elapsed:.1f}s] [{n_failed}/{len(video_frames)} FAILED]")
+                    _description_missing(fname, position[fpath])  # after the line above has ended
                     should_halt, reason, ollama_suspected = _vision_halt_decision(
                         n_failed, len(video_frames), total_failed, consecutive_empty_frames, max_failures, skip_failed)
                     if should_halt:
@@ -2765,6 +2883,7 @@ def main():
                     vision_ok += 1
             except Exception as e:
                 print(f" [ERROR: {e}]")
+                _description_missing(fname, position[fpath])
                 vision_fail += 1
                 vision_errors.append((fname, _failure_reason(exc=e)))
                 consecutive_vision_fail += 1

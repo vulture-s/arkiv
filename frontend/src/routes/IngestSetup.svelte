@@ -26,7 +26,7 @@
   let path = ''
   let limit = 0
   // engine flags surfaced by S1a brick 1
-  let opts = { skip_vision: false, refresh: false, recursive: false, skip_failed: false, no_embed: false }
+  let opts = { skip_vision: false, refresh: false, recursive: false, skip_failed: false, no_embed: false, catch_up: true }
   let maxFailures = 0
   // brick 4 — real transcription pickers, options from /api/ingest/engines.
   // '' = use the backend default (no flag sent), so unchanged callers stay default.
@@ -50,9 +50,15 @@
   // `seconds` is advisory — nothing is killed on it. What actually bounds
   // the run is budget_s plus a stall watchdog the UI cannot see.
   let estimate = null
+  // {clips, seconds, budget_s}: clips earlier imports left without picture descriptions.
+  // This import describes them first; budget_s is then the limit of the whole run.
+  let owed = null
   let scanning = false, starting = false, err = '', notice = ''
   let scanNo = 0 // only the last scan started may write its result
 
+  $: catchUp = owed?.clips && opts.catch_up && !opts.skip_vision ? owed : null
+  // Nothing new in the folder: the run only completes earlier clips, so no size to show.
+  $: onlyCatchUp = !!catchUp && !fresh && !opts.refresh
   $: gb = manifest ? (manifest.total_size_mb / 1024).toFixed(1) : null
   $: hhmm = (s) => {
     if (!s || s < 60) return $t('{n} 秒', { n: Math.max(1, Math.round(s || 0)) })
@@ -97,11 +103,11 @@
       return
     }
     const mine = ++scanNo
-    err = ''; notice = ''; scanning = true; manifest = null; estimate = null
+    err = ''; notice = ''; scanning = true; manifest = null; estimate = null; owed = null
     try {
       const d = await api.scanMedia(path.trim(), opts)
       if (mine !== scanNo) return
-      manifest = d.manifest; total = d.total; fresh = d.new; estimate = d.estimate || null
+      manifest = d.manifest; total = d.total; fresh = d.new; estimate = d.estimate || null; owed = d.catch_up || null
       const sub = d.in_subfolders || 0
       if (sub) notice = $t('子資料夾中另有 {n} 個媒體檔案，不在本次匯入範圍內。若要一併匯入，請開啟「包含子資料夾」。', { n: sub })
       else if (total === 0) notice = $t('此資料夾沒有可匯入的媒體檔案。')
@@ -206,6 +212,8 @@
 
   $: TOGGLES = [
     ['skip_vision', $t('略過畫面分析'), $t('僅轉錄，不產生 AI 畫面描述')],
+    ...(owed?.clips && !opts.skip_vision ? [['catch_up', $t('先補齊先前匯入缺少的畫面描述'),
+      $t('{n} 支素材，約需 {time}；完成後才開始匯入新檔案', { n: owed.clips, time: hhmm(owed.seconds) })]] : []),
     ['refresh', $t('重新處理素材庫中已有的檔案'), $t('重新擷取畫面並產生描述，360 素材會重新投影；沿用原有的逐字稿')],
     ['recursive', $t('包含子資料夾'), $t('掃描所有層級的子資料夾')],
     ['skip_failed', $t('容許畫面分析失敗'), $t('少數影格失敗時不中斷（適合整夜執行的匯入）')],
@@ -221,7 +229,7 @@
   <div class="dialog">
     <div class="dhead">
       <Eyebrow>{$t('本次設定')}</Eyebrow>
-      <div class="ak-display title">{total ? $t('匯入 {n} 個檔案', { n: opts.refresh ? total : fresh }) : $t('匯入素材')}{gb ? ` · ${gb} GB` : ''}</div>
+      <div class="ak-display title">{total ? (onlyCatchUp ? $t('補齊 {n} 支素材的畫面描述', { n: catchUp.clips }) : $t('匯入 {n} 個檔案', { n: opts.refresh ? total : fresh })) : $t('匯入素材')}{gb && !onlyCatchUp ? ` · ${gb} GB` : ''}</div>
       <button class="esc" on:click={() => push('/')}>ESC · {$t('取消')}</button>
     </div>
 
@@ -324,10 +332,10 @@
           <div class="estimated">
             <Eyebrow>{$t('預估時間')}</Eyebrow>
             {#if estimate}
-              <div class="estrow"><span>{$t('約需')}</span><Mono>{hhmm(estimate.seconds)}</Mono></div>
-              <div class="estrow dim"><span>{$t('時間上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
+              <div class="estrow"><span>{$t('約需')}</span><Mono>{hhmm(estimate.seconds + (catchUp ? catchUp.seconds : 0))}</Mono></div>
+              <div class="estrow dim"><span>{$t('時間上限')}</span><Mono dim>{hhmm(catchUp ? catchUp.budget_s : estimate.budget_s)}</Mono></div>
               <Mono dim style="font-size:9.5px;line-height:1.5;display:block;margin-top:4px;">
-                {$t('依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
+                {estimate.of === 0 ? $t('主要計入畫面分析的時間（取決於影格數，而非檔案數）。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。', { stall: hhmm(estimate.stall_s) }) : $t('依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
               </Mono>
             {:else}
               <span class="pend">{$t('掃描後顯示')}</span>

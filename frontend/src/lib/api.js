@@ -263,7 +263,7 @@ export const activateTranscript = (id, lang, opts) =>
 
 // POST /api/ingest/ws {path, limit, …options} — trigger ingest with WS progress.
 // `options` forwards the engine flags the setup dialog exposes (skip_vision,
-// refresh, recursive, max_failures, skip_failed, no_embed); omitted keys keep
+// refresh, recursive, max_failures, skip_failed, no_embed, catch_up); omitted keys keep
 // the backend defaults. Requires ingest_write (token-free on loopback; the dev
 // proxy injects the header). Goes through req() so a setToken() token is attached
 // in direct remote deployments — a raw fetch here would 401 once auth was required.
