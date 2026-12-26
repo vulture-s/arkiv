@@ -32,15 +32,15 @@ export function cardStatus(ev) {
 // the scan passes over is counted there — a .heic used to be dropped without a word
 // and the card still read as complete. Only the OS's own files may stay behind.
 const NOT_COPIED = {
-  photos: () => tr('DCIM 裡的相片（指定留在卡上）'),
-  heic: () => tr('.heic 靜照（指定不拷）'),
-  mhl: () => tr('卡上原有的 MHL 校驗清單'),
-  partial: () => tr('沒拷完的暫存檔（.partial）'),
-  trash: () => tr('卡片垃圾桶裡的檔案'),
-  symlink: () => tr('指向別處的連結（不會跟進）'),
-  special: () => tr('不是一般檔案的項目'),
-  unreadable: () => tr('讀不到的資料夾或檔案'),
-  os_metadata: () => tr('系統自己的檔案（可忽略）'),
+  photos: () => tr('DCIM 中的相片（依設定留在卡上）'),
+  heic: () => tr('.heic 相片（依設定不複製）'),
+  mhl: () => tr('卡上原有的 MHL 清單'),
+  partial: () => tr('未複製完成的暫存檔（.partial）'),
+  trash: () => tr('記憶卡垃圾桶中的檔案'),
+  symlink: () => tr('指向資料夾的連結，或已失效的連結（不處理）'),
+  special: () => tr('非一般檔案的項目'),
+  unreadable: () => tr('無法讀取的資料夾或檔案'),
+  os_metadata: () => tr('系統檔案（可忽略）'),
 }
 
 /** `not_copied` of a preview or done event → rows for the screen, blocking ones first. */
@@ -74,12 +74,12 @@ export const runFailed = ({ summary, code, card }) =>
 
 export function statusLine(status, pending = 0, left = 0) {
   switch (status) {
-    case 'done': return tr('✓ 轉存完成 · 全部校驗通過')
-    case 'needs_rename': return tr('⚠ {n} 支同名衝突待改名 — 卡片尚未完整備份，請勿格式化', { n: pending })
+    case 'done': return tr('✓ 過卡完成，所選來源的檔案都已通過驗證')
+    case 'needs_rename': return tr('⚠ {n} 個檔案有同名衝突，須重新命名。記憶卡尚未完整備份，請勿格式化。', { n: pending })
     case 'incomplete': return left > 0
-      ? tr('✗ 卡上還有 {n} 個檔案沒有備份 — 請勿格式化', { n: left })
-      : tr('✗ 有檔案未備份（已跳過）— 卡片尚未完整備份，請勿格式化')
-    default: return tr('✗ 轉存有失敗 — 請勿格式化')
+      ? tr('✗ 卡上至少有 {n} 個檔案尚未備份，請勿格式化', { n: left })
+      : tr('✗ 有檔案未備份（已略過）。記憶卡尚未完整備份，請勿格式化。')
+    default: return tr('✗ 過卡過程有檔案失敗，請勿格式化')
   }
 }
 
@@ -88,13 +88,13 @@ export function statusLine(status, pending = 0, left = 0) {
 const BAD = /[\\/:*?"<>|\x00-\x1f\x7f]/
 export function checkNewName(name) {
   const n = String(name ?? '')
-  if (!n.trim()) return tr('檔名不能空白')
-  if (n !== n.trim()) return tr('檔名前後不能有空白')
-  if (BAD.test(n)) return tr('只能是檔名，不能含 / \\ : * ? " < > | 等字元')
-  if (n.startsWith('.')) return tr('檔名不能以 . 開頭')
+  if (!n.trim()) return tr('檔名不可空白')
+  if (n !== n.trim()) return tr('檔名前後不可有空白')
+  if (BAD.test(n)) return tr('僅可輸入檔名，不可包含 / \\ : * ? " < > | 等字元')
+  if (n.startsWith('.')) return tr('檔名不可以「.」開頭')
   const low = n.toLowerCase()
-  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('這個副檔名保留給轉存流程')
-  if (new TextEncoder().encode(n).length > 255) return tr('檔名太長')
+  if (low.endsWith('.partial') || low.endsWith('.mhl') || low === 'ascmhl') return tr('此副檔名保留供過卡流程使用')
+  if (new TextEncoder().encode(n).length > 255) return tr('檔名過長')
   return ''
 }
 
@@ -105,7 +105,7 @@ export function applyResolveResult(rows, row, result) {
     if (r.dst !== row.dst || r.rel !== row.rel) return r
     if (fileStatus === 'verified') return { ...r, state: 'renamed', error: '', dst_rel: result.file.dst_rel }
     if (fileStatus === 'skipped_unbacked') return { ...r, state: 'skipped', error: '' }
-    return { ...r, state: 'error', error: (result?.file?.error && tr(result.file.error)) || tr('補拷失敗') }
+    return { ...r, state: 'error', error: (result?.file?.error && tr(result.file.error)) || tr('重新複製失敗') }
   })
   return { rows: next, status: result?.status || 'failed', summary: result?.summary }
 }

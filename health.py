@@ -67,8 +67,8 @@ def path_access_message(exc: OSError, action: str = "加入") -> str:
 # them alongside the formatted text (apimsg.ApiError) and the English UI can
 # translate it. `fm` and `action` are themselves dictionary words.
 PATH_ACCESS_KEY = (
-    "無法存取這個路徑（{reason}）。如果是網路磁碟，請先在{fm}開啟這個位置並登入，"
-    "再回來{action}。"
+    "無法存取此路徑（{reason}）。"
+    "若為網路磁碟，請先在「{fm}」開啟此位置並登入，再回到這裡{action}。"
 )
 
 
@@ -314,8 +314,8 @@ def preflight_paths():
             mount_root = Path("/Volumes") / project_root.relative_to("/Volumes").parts[0]
             if not mount_root.exists():
                 errors.append(
-                    f"PROJECT_ROOT 位於 NAS mount {mount_root} 但未掛載；"
-                    f"預期路徑 {project_root}（Finder ⌘K 連線或 mount -t smbfs）"
+                    f"素材庫位於 NAS（{mount_root}），但尚未掛載；"
+                    f"預期路徑：{project_root}（請在 Finder 按 ⌘K 連線，或使用 mount -t smbfs）"
                 )
                 return (False, errors)  # downstream checks meaningless
         except ValueError:
@@ -335,7 +335,7 @@ def preflight_paths():
             target = p.resolve(strict=False)
             if not target.exists():
                 errors.append(
-                    f"{name} 是 dangling symlink: {p} -> {target}（target 不存在）"
+                    f"{name} 為失效的符號連結（dangling symlink）：{p} -> {target}（目標不存在）"
                 )
                 continue
         try:

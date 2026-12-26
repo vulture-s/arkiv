@@ -144,6 +144,8 @@ Web UI 只是其中一個使用者 —— 你可以用腳本、自動化流程�
 
 → **[API 驗證、token scopes、素材庫 Chat（RAG）問答完整說明：docs/api.zh-TW.md](docs/api.zh-TW.md)**
 
+→ **[接上這台電腦的 AI 助理（MCP，stdio）：docs/api.zh-TW.md](docs/api.zh-TW.md#mcp-on-this-computer本機)**
+
 → **[MCP 區網連線（HTTP/SSE、`ARKIV_MCP_ALLOWED_HOSTS`）：docs/api.zh-TW.md](docs/api.zh-TW.md#mcp-over-the-lan區網連線)**
 
 ## 快速開始

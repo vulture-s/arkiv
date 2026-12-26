@@ -34,6 +34,7 @@ import collection_defs
 import color_profiles
 import config
 import db
+import filmstrip
 import frames as frm
 import mediatypes
 import smart_collections
@@ -65,8 +66,8 @@ logger = logging.getLogger(__name__)
 # existing human output (and its parsers) is unchanged.
 _STAGE_EVENTS = os.environ.get("ARKIV_STAGE_EVENTS") == "1"
 
-# brick 4: per-run whisper language override (None = auto-detect / guard-layer
-# hint, the default). Set from --language in main(), read at the transcribe call.
+# brick 4: per-run whisper language override (None = the guard layer's
+# hint, else zh; whisper is never asked to detect). Set from --language in main(), read at the transcribe call.
 _LANGUAGE_OVERRIDE = None
 # A7 camera motion (camera_motion.py). Opt-in: it is one extra full read + decode
 # of every video (~20-55 s per minute of 4K long-GOP on an M2 Max, see
@@ -772,6 +773,7 @@ def process_file(path: Path, skip_vision: bool, existing: Optional[Dict] = None,
         for frame in frame_data:
             if frame.get("thumbnail_path"):
                 frame["thumbnail_path"] = db.to_relative(frame["thumbnail_path"])
+        filmstrip.mark(frame_data)
         record["_frames"] = frame_data  # pass to caller for DB insert
 
         # Camera motion (optional, video only): per-scene pan/zoom/jitter,
@@ -1079,7 +1081,7 @@ def _describe_frames_with_fallback(frame_paths):
             # Graceful: don't hammer Ollama with a 404 per failed frame for a
             # fallback model that isn't installed — leave them empty for a later
             # --vision-only retry (issue #48 tolerance still applies).
-            print(f" [Phase 1: {len(failed_indices)} failed, fallback '{fallback_model or 'none'}' 未安裝 → 跳過]", end="", flush=True)
+            print(f" [Phase 1: {len(failed_indices)} failed, fallback '{fallback_model or 'none'}' 未安裝，略過]", end="", flush=True)
         else:
             print(f" [Phase 1: {len(failed_indices)} failed, trying fallback {fallback_model}]", end="", flush=True)
             # Pass the fallback model explicitly so _call_vision actually runs it
@@ -2213,7 +2215,7 @@ def main():
         help="Phase 8.0c: 搬 legacy BASE_DIR/{media.db, thumbnails/, chroma_db/, proxies/} → BASE_DIR/.arkiv/",
     )
     parser.add_argument("--whisper-guard", type=int, default=None, metavar="MODE", help="brick 4: transcription quality preset 0-4 (0 baseline … 4 +LLM polish, the default). Omit = config default / ARKIV_WHISPER_GUARD_LAYERS env.")
-    parser.add_argument("--language", default=None, metavar="LANG", help="brick 4: force whisper language code (zh/en/ja/ko); omit = auto-detect / preset hint.")
+    parser.add_argument("--language", default=None, metavar="LANG", help="brick 4: force whisper language code (zh/en/ja/ko); omit = the preset's hint, else zh (no auto-detection).")
     parser.add_argument("--recursive", "-r", action="store_true", help="Recursively scan subdirectories")
     parser.add_argument("--db", default="", help="Path to SQLite DB (default: media.db next to ingest.py)")
     parser.add_argument("--no-embed", action="store_true", help="Skip building the vector index after ingest (default: auto-embed so search/chat work immediately)")
@@ -2231,8 +2233,12 @@ def main():
     # transcription. Guard-mode resolution keeps its env-wins precedence (an
     # ARKIV_WHISPER_GUARD_LAYERS env still overrides the flag, as in the
     # transcribe CLI); language is a direct override read at the transcribe call.
+    # Without the flag it is the one chosen in Settings: the import page shows that
+    # level as "default" and sends nothing.
     if args.whisper_guard is not None:
         tr._apply_whisper_guard_mode(tr._resolve_whisper_guard_mode(args.whisper_guard))
+    else:
+        tr.use_saved_quality()
     global _LANGUAGE_OVERRIDE, _CAMERA_MOTION
     _LANGUAGE_OVERRIDE = args.language or None
     if args.camera_motion:
@@ -2463,10 +2469,12 @@ def main():
     # then unload LLM and run vision in a separate pass.
     need_vision = not args.skip_vision
     phase1_results = {}  # path -> (record, frames)
+    position = {str(f): n for n, f in enumerate(files, 1)}  # the number the page knows a file by
 
     for i, f in enumerate(files, 1):
         already = _is_known(f)  # audit M26: set lookup, not a per-file connection
         if already and not args.refresh:
+            _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "skipped"})
             print(f"[{i}/{len(files)}] SKIP {f.name}")
             skipped += 1
             outcomes[str(f)] = ("already-indexed", "")
@@ -2486,6 +2494,7 @@ def main():
                 mrow = db.find_moved_row(file_hash)
                 if mrow is not None:
                     db.repoint_media_path(mrow["id"], str(f))
+                    _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "moved"})
                     print(f"[{i}/{len(files)}] MOVED {f.name} → re-pointed id={mrow['id']}")
                     moved += 1
                     outcomes[str(f)] = ("moved", "")
@@ -2565,6 +2574,7 @@ def main():
                                     edit_position=fd.get("edit_position"),
                                     edit_reason=fd.get("edit_reason"),
                                     boundary_source=fd.get("boundary_source"),
+                                    looks_like=fd.get("looks_like"),
                                     _conn=conn,
                                 )
                                 if fd.get("camera_motion"):
@@ -2598,11 +2608,13 @@ def main():
                 _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "phase1_done"})
             else:
                 failed += 1
+                _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "failed"})
                 outcomes[str(f)] = ("failed", _failure_reason(record=record))
                 consecutive_ingest_fail += 1
         except Exception as e:
             print(f" [ERROR: {e}]")
             failed += 1
+            _emit_progress({"t": "file", "index": i, "total": len(files), "file": f.name, "status": "failed"})
             outcomes[str(f)] = ("failed", _failure_reason(exc=e))
             consecutive_ingest_fail += 1
 
@@ -2648,7 +2660,7 @@ def main():
                 continue
 
             if _STAGE_EVENTS:
-                _emit_progress({"t": "stage", "stage": "vision", "file": fname})
+                _emit_progress({"t": "stage", "stage": "vision", "file": fname, "index": position[fpath]})
             else:
                 print(f"[{vi}/{len(phase1_results)}] {fname} >vision", end="", flush=True)
             v_start = _time.time()

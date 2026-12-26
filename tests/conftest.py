@@ -22,7 +22,7 @@ import pytest
 # Tests that need a specific root still monkeypatch it themselves.
 for _var in (
     "ARKIV_DB_PATH", "ARKIV_CHROMA_PATH", "ARKIV_THUMBNAILS_DIR",
-    "ARKIV_PROXIES_DIR", "ARKIV_MEDIA_ROOTS",
+    "ARKIV_PROXIES_DIR", "ARKIV_MEDIA_ROOTS", "ARKIV_UI_PREFS",
 ):
     os.environ.pop(_var, None)
 os.environ["ARKIV_PROJECT_ROOT"] = tempfile.mkdtemp(prefix="arkiv-test-root-")
@@ -287,6 +287,15 @@ def _no_real_vad_model(monkeypatch):
     transcribe = sys.modules.get("transcribe")
     if transcribe is not None:
         monkeypatch.setattr(transcribe, "_get_vad_model", lambda: object())
+
+
+@pytest.fixture(autouse=True)
+def _no_comparing_in_the_background(monkeypatch):
+    """Listing clips can start a thread that compares their pictures. It writes to the
+    library `config.DB_PATH` names when it gets its turn: this test's, just ahead of
+    the test itself, or the next one's. A test that wants it sets `_not_before` back."""
+    import filmstrip
+    monkeypatch.setattr(filmstrip, "_not_before", float("inf"))
 
 
 @pytest.fixture(autouse=True)

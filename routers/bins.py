@@ -12,6 +12,7 @@ server.py's ROOT for locating ingest.py. Imports auth/bins/projects/offload/stat
 config/pathres — no server import, no cycle.
 """
 import os
+import threading
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -212,6 +213,27 @@ def remove_bin_item(bin_id: str, body: BinItemRef, _tok: dict = Depends(require_
     return _bin_detail_payload(b)
 
 
+# Copies in flight, for the check before the desktop app restarts this server.
+_copies_lock = threading.Lock()
+_copies = 0
+
+
+def copy_running() -> bool:
+    with _copies_lock:
+        return _copies > 0
+
+
+def _counted(stream):
+    global _copies
+    with _copies_lock:
+        _copies += 1
+    try:
+        yield from stream
+    finally:
+        with _copies_lock:
+            _copies -= 1
+
+
 @router.post("/api/bins/{bin_id}/copy")
 def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_scopes("videos_write"))):
     """Copy a bin's reachable clips into a project (existing or brand-new), then
@@ -234,7 +256,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
         dest_root = Path(body.dest).expanduser().resolve(strict=False)
         # refuse to bootstrap into an existing NON-empty project dir (avoid clobber)
         if (dest_root / ".arkiv" / "project.db").exists():
-            raise HTTPException(400, "目的地已是既有專案（含 .arkiv/project.db）；請改選現有專案或換新路徑")
+            raise HTTPException(400, "目的地已經是專案（包含 .arkiv/project.db）。請改選「現有專案」，或使用其他路徑。")
         dest_root.mkdir(parents=True, exist_ok=True)
         dest_name = (body.dest_name or dest_root.name).strip() or dest_root.name
     else:
@@ -244,7 +266,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
                 proj = p
                 break
         if proj is None:
-            raise ApiError(400, "找不到目的專案：{dest}", dest=body.dest)
+            raise ApiError(400, "找不到目的地專案：{dest}", dest=body.dest)
         dest_root = Path(proj.path).expanduser().resolve(strict=False)
         dest_name = proj.name
 
@@ -308,7 +330,7 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
             if not _acquire_ingest_slot():
                 index_skipped_busy = True
                 yield _json.dumps({"type": "index", "status": "busy",
-                                   "error": "已有匯入任務進行中，已複製檔案但略過索引；請稍後手動 ingest"},
+                                   "error": "另一項匯入正在進行中，請稍後重新匯入"},
                                   ensure_ascii=False) + "\n"
             else:
                 # fable-audit round-5 #58: the slot is now held. The FIRST yield below
@@ -374,4 +396,4 @@ def copy_bin(bin_id: str, body: BinCopyRequest, _tok: dict = Depends(require_sco
             "index_skipped_busy": index_skipped_busy,
         }}, ensure_ascii=False) + "\n"
 
-    return StreamingResponse(_stream(), media_type="application/x-ndjson")
+    return StreamingResponse(_counted(_stream()), media_type="application/x-ndjson")

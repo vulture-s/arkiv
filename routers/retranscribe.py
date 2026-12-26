@@ -79,7 +79,7 @@ def retranscribe_all(
         rows = conn.execute("SELECT id, path FROM media WHERE has_audio=1").fetchall()
     targets = [(r["id"], r["path"]) for r in rows]
     if not targets:
-        return {"queued": 0, "message": "沒有含音訊的素材可重轉錄"}
+        return {"queued": 0, "message": "沒有含音訊的素材可重新轉錄"}
     # Preflight, because this batch's characteristic failure is silent. On
     # 2026-08-25 a full run over three NAS libraries produced 19 empty results;
     # the H1 guard correctly refused to blank the existing transcripts, so
@@ -95,14 +95,14 @@ def retranscribe_all(
     problems = mediaprobe.blocking(probe_result)
     usable = sum(1 for f in probe_result["files"] if f["verdict"] == mediaprobe.OK)
     if problems and usable == 0:
-        raise ApiError(422, "這台機器讀不了這個庫的素材，批次不會有結果：\n{report}",
+        raise ApiError(422, "此電腦無法讀取素材庫中的素材檔案，批次作業不會產生結果：\n{report}",
                        report=mediaprobe.format_report(probe_result))
     if problems:
         _logging.getLogger(__name__).warning(
             "[retranscribe-all] 部分素材這台機器處理不了:\n%s",
             mediaprobe.format_report(probe_result))
     if not _retranscribe_guard.acquire():  # refuse concurrent batch runs (mirrors embed M8)
-        raise HTTPException(409, "批次重轉錄已在進行中，請稍候")
+        raise HTTPException(409, "批次重新轉錄正在進行中，請在完成後再試")
     # fable-audit 2026-07-12 (#11): this batch runs whisper IN-PROCESS over the
     # whole library — it must also hold the shared H3 ingest slot, or a concurrent
     # /api/ingest loads a second whisper → double-whisper OOM. The background
@@ -110,7 +110,7 @@ def retranscribe_all(
     # guard before bailing so a later retry isn't wrongly rejected.
     if not _acquire_ingest_slot():
         _retranscribe_guard.release()
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     _retranscribe_guard.reset_progress(
         total=len(targets), done=0, failed=0, current=None, running=True, backup=None,
     )
@@ -146,6 +146,7 @@ def _run_retranscribe_all(targets, language, backup):
                 progress["backup"] = corrections._write_backup(
                     rows, [{"op": "retranscribe-all", "language": language}]
                 )
+        tr.use_saved_quality()
         for mid, path in targets:
             progress["current"] = mid
             media_path = _resolve_media_path(path or "")

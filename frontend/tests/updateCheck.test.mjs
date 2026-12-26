@@ -7,13 +7,13 @@ const at = new Date(2026, 11, 24, 23, 5).getTime() / 1000
 const on = { enabled: true, current: '1.11.0', latest: '1.11.0', newer: false, checked_at: at, failed: false }
 
 test('the row says what the last answer was, and when', () => {
-  assert.equal(describeUpdate(on), '已是最新版（12-24 23:05 查過）')
+  assert.equal(describeUpdate(on), '已是最新版本（12-24 23:05 檢查）')
   assert.equal(describeUpdate({ ...on, latest: '1.12.0', newer: true }), '有新版 1.12.0')
 })
 
 test('a failed try is said, next to the older answer if there is one', () => {
-  assert.equal(describeUpdate({ ...on, failed: true }), '已是最新版（12-24 23:05 查過） · 這次查不到版號，晚一點會再試')
-  assert.equal(describeUpdate({ ...on, latest: null, checked_at: null, failed: true }), '這次查不到版號，晚一點會再試')
+  assert.equal(describeUpdate({ ...on, failed: true }), '已是最新版本（12-24 23:05 檢查） · 無法取得最新版號，稍後會再試一次')
+  assert.equal(describeUpdate({ ...on, latest: null, checked_at: null, failed: true }), '無法取得最新版號，稍後會再試一次')
 })
 
 test('off, unknown and old backends say nothing', () => {

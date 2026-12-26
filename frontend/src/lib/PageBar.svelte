@@ -49,7 +49,7 @@
     border-bottom: 1px solid var(--rule); background: var(--bg);
   }
   .grow { flex: 1; min-width: 0; }
-  .homebtn { background: none; border: none; padding: 0; margin: 0; cursor: pointer; display: inline-flex; color: inherit; }
+  .homebtn { background: none; border: none; padding: 0; margin: 0; cursor: pointer; display: inline-flex; align-items: center; min-height: 24px; color: inherit; }
   .homebtn:hover :global(.logo) { box-shadow: inset 0 0 0 1px var(--ink), 0 0 0 1px var(--ink); }
   /* page actions are links or buttons — keep them on one line */
   .pagebar :global(.ak-btn) { white-space: nowrap; }

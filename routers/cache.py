@@ -105,7 +105,7 @@ def clear_cache(
     _assert_same_site(request)
     # #15: never rmtree the index out from under an active rebuild.
     if target in ("chromadb", "all") and _embed_guard.active:
-        raise HTTPException(409, "語意索引重建進行中，請待完成後再清除")
+        raise HTTPException(409, "語意搜尋索引正在重建，請在完成後再清除")
     cleared = []
     if target in ("thumbnails", "all"):
         thumbs = config.THUMBNAILS_DIR
@@ -133,7 +133,7 @@ def clear_cache(
                 # silently reported as done.
                 shutil.rmtree(config.CHROMA_PATH)
             except OSError as exc:
-                raise ApiError(500, "清除 chromadb 失敗：{error}", error=exc)
+                raise ApiError(500, "清除語意搜尋索引失敗：{error}", error=exc)
             cleared.append("chromadb")
         # #15: invalidate chromadb's in-process System cache so a subsequent rebuild
         # is actually served, instead of the cached (now-deleted) index all session.

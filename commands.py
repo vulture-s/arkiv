@@ -110,7 +110,7 @@ def _check_inout(merged: Dict[str, Any]) -> None:
     # reject it rather than silently persisting a range that yields nothing.
     in_point, out_point = merged["in_point"], merged["out_point"]
     if in_point is not None and out_point is not None and in_point >= out_point:
-        raise Invalid("in_point 必須小於 out_point")
+        raise Invalid("IN 點必須早於 OUT 點")
 
 
 def set_inout(media_id: int, changes: Dict[str, Any],
@@ -131,7 +131,7 @@ _COLOR_PROFILE_FIELDS = (("color_profile", "color_profile"),)
 def _check_color_profile(merged: Dict[str, Any]) -> None:
     import color_profiles
     if not color_profiles.is_known(merged["color_profile"]):
-        raise Invalid("未知的色彩設定檔：{0}".format(merged["color_profile"]))
+        raise Invalid("找不到此色彩設定檔：{0}".format(merged["color_profile"]))
 
 
 def set_color_profile(media_id: int, changes: Dict[str, Any],
@@ -203,7 +203,7 @@ def add_identity(media_id: int, name: str, start_s: Optional[float],
         raise NotFound(media_id)
     dur = rec.get("duration_s") or 0
     if start_s is not None and dur and start_s >= dur:
-        raise Invalid("起點超出片長")
+        raise Invalid("起始時間超出素材長度")
     if end_s is not None and dur and end_s > dur:
         end_s = float(dur)  # an OUT a hair past the end (player rounding) clamps
     before = _identity_view(db.get_identities(media_id))

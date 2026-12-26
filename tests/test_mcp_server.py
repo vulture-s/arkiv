@@ -586,7 +586,8 @@ async def test_tools_registered():
 # ── server instructions + media_ids batch (MCP design checklist S1 / S8) ──────
 def test_server_sends_instructions():
     assert m.mcp.instructions == m.INSTRUCTIONS
-    for phrase in ("read-only", "vision model", "human-entered", "search_degraded"):
+    for phrase in ("read-only", "vision model", "human-entered", "search_degraded",
+                   "excerpt_source", "match_words", "full_path"):
         assert phrase in m.INSTRUCTIONS
 
 

@@ -51,7 +51,7 @@ function mmss(sec) {
 
 // Label for one annotation row (or a {start_s, end_s} range): 整支片 / 00:12–00:31.
 export function formatIdentityRange(ident) {
-  if (!ident || ident.start_s == null || ident.end_s == null) return tr('整支片')
+  if (!ident || ident.start_s == null || ident.end_s == null) return tr('整支素材')
   return `${mmss(ident.start_s)}–${mmss(ident.end_s)}`
 }
 

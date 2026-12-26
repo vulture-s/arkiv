@@ -35,12 +35,12 @@ def _parse_ids_query(ids_query):
         try:
             parsed.append(int(raw))
         except ValueError:
-            raise ApiError(400, "無效的 media id: {raw}", raw=repr(raw))
+            raise ApiError(400, "無效的 media id：{raw}", raw=repr(raw))
     return parsed  # may be [] if all entries were blank → caller treats as filter-with-no-rows
 
 
 # brick 4 — whisper language codes the setup picker offers (whisper supports many
-# more; this is the curated UI set). Omit / None = auto-detect or the preset hint.
+# more; this is the curated UI set). Omit / None = the preset hint, else zh.
 _INGEST_LANGUAGES = [
     {"code": "zh", "label": "中文"},
     {"code": "en", "label": "English"},

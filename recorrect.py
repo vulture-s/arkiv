@@ -30,7 +30,7 @@ def _print_scan(scan: dict) -> None:
     for r in scan["rules"]:
         mark = "•" if r["hits"] else "·"
         print("    {0} {1} → {2}  [{3}]  命中 {4}".format(
-            mark, r["from"], r["to"] or "(刪除)", r["scope"], r["hits"]))
+            mark, r["from"], r["to"] or "（刪除）", r["scope"], r["hits"]))
     print("  受影響素材：{0} 筆，總命中 {1}".format(
         scan["media_affected"], scan["total_hits"]))
     for m in scan["affected"][:20]:

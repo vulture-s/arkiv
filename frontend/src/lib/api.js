@@ -11,7 +11,8 @@
 //   /api/media    → {items:[], total, search:bool}
 //   /api/tags     → []
 
-import { tr, apiText } from './i18n.js'
+import { get } from 'svelte/store'
+import { tr, apiText, locale } from './i18n.js'
 
 const BASE = import.meta.env?.VITE_API_URL ?? ''
 
@@ -41,28 +42,20 @@ initToken()
 
 class ApiError extends Error {
   constructor(status, path, body) {
-    // round-5 #49: fold the backend's FastAPI `detail` into the message so every
-    // toast that shows e.message surfaces WHY it failed (e.g. "找不到媒體檔案") instead
-    // of an opaque "arkiv API 500 on /path". body is usually {detail: "..."}.
+    // What the page shows (toasts, forms) is this message. When the server says in a
+    // sentence what went wrong ({detail: "…"}, or a refusal's {detail: {code, message}}),
+    // the message is that sentence, in the language of the interface (#634); the status and
+    // the address stay on the error itself. Only without a sentence (a validation list, a
+    // bare 500) is the technical line better than nothing.
     const detail = body && typeof body === 'object' ? body.detail : body
-    // ...but the entitlement refusals (403 {code, message}) send a STRUCTURED
-    // detail, and JSON.stringify would put raw JSON in front of the user. The
-    // code half is for this file to branch on; the message half is the only
-    // part a person should ever read. A refusal that renders as
-    // `{"code":"project_limit",...}` tells the user less than the plain
-    // sentence it contains, which defeats the reason the message exists.
-    // #634: shown in the UI language — a structured detail's message is looked
-    // up as-is, a plain detail through its detail_key/detail_params when sent.
-    const human =
+    const reason =
       detail && typeof detail === 'object' && typeof detail.message === 'string'
         ? tr(detail.message)
-        : typeof detail === 'string' && body && typeof body === 'object'
+        : typeof detail === 'string' && detail && detail !== body
           ? apiText(body, 'detail')
-          : detail
-    const suffix = human
-      ? `：${typeof human === 'string' ? human : JSON.stringify(human)}`
-      : ''
-    super(`arkiv API ${status} on ${path}${suffix}`)
+          : ''
+    const rest = detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''
+    super(reason || `arkiv API ${status} on ${path}${rest}`)
     this.status = status
     this.path = path
     this.body = body
@@ -197,14 +190,14 @@ export async function copyBin(id, body, { signal } = {}) {
 }
 
 export const getTags = (opts) => req('/api/tags', opts)
-// /api/collections → {collections:[{key,title,category,count,items:[{id,filename,thumb,score}]}], total}
+// /api/collections → {collections:[{key,title,category,count,items:[{id,filename,thumb,processed_at,score}]}], total}
 export const getCollections = (opts) => req('/api/collections', opts)
 
-// POST /api/chat {prompt, conversation_id?, project_scope?} →
+// POST /api/chat {prompt, conversation_id?, project_scope?, lang?} →
 //   {conversation_id, assistant_text, scene_ids[], intent, tokens_used, latency_ms}
 // Requires chat_write scope (token-free on loopback).
 export const chat = (prompt, conversationId = null, opts) =>
-  req('/api/chat', { method: 'POST', body: { prompt, conversation_id: conversationId }, ...opts })
+  req('/api/chat', { method: 'POST', body: { prompt, conversation_id: conversationId, lang: get(locale) }, ...opts })
 
 // Chat history. Requires chat_read (token-free on loopback; remote sees only its
 // own conversations).
@@ -215,11 +208,12 @@ export const listConversations = (limit = 50, opts) =>
 export const getChatHistory = (id, limit = 200, opts) =>
   req(`/api/chat/history/${id}${qs({ limit })}`, opts)
 
-// POST /api/ingest/scan {path} — quick scan, no processing. Returns
-// {total, new, manifest:{video,audio,unsupported,total_size_mb}, files:[…]}.
+// POST /api/ingest/scan {path, recursive, refresh} — quick scan, no processing; the two
+// options mean what they mean for the import. Returns {total, new, in_subfolders,
+// manifest:{video,audio,unsupported,total_size_mb}, files:[…]}.
 // Powers the setup dialog's MANIFEST panel. Requires ingest_write.
-export const scanMedia = (path, opts) =>
-  req('/api/ingest/scan', { method: 'POST', body: { path }, ...opts })
+export const scanMedia = (path, { recursive = false, refresh = false } = {}, opts) =>
+  req('/api/ingest/scan', { method: 'POST', body: { path, recursive, refresh }, ...opts })
 
 // GET /api/ingest/engines (brick 4) — real transcription picker options:
 // {whisper_modes:[{mode,name}], default_mode, languages:[{code,label}]}.
@@ -335,11 +329,14 @@ export const offloadResolve = (body, opts) =>
 
 // /api/media?limit&offset&projects&tag&rating  → {items, total, search}
 export const getMedia = (params = {}, opts) => req(`/api/media${qs(params)}`, opts)
+// For results marked `match_pending`: which sentence of the clip is nearest to the
+// query → {items:[{id, excerpt, match_words?, match_start_s?, match_thumbnail_path?}]}
+export const matchLines = (q, ids, opts) => req(`/api/media/match-lines${qs({ q, ids })}`, opts)
 // /api/media/facets/shoot-date → {years:[{year,count}], unknown, total}
 // Grouped on the EXIF/sidecar shoot date, not the ingest date — see #291.
 export const getShootDateFacets = (opts) => req('/api/media/facets/shoot-date', opts)
 export const getMediaDetail = (id, opts) => req(`/api/media/${id}`, opts)
-export const getWaveform = (id, opts) => req(`/api/media/${id}/waveform`, opts)
+export const getWaveform = (id, opts) => req(`/api/media/${id}/waveform?bins=120`, opts)
 export const getScenes = (id, opts) => req(`/api/media/${id}/scenes`, opts)
 export const getMediaTags = (id, opts) => req(`/api/media/${id}/tags`, opts)
 
@@ -376,7 +373,12 @@ export const appendToken = (url) =>
   _token ? `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(_token)}` : url
 // /api/stream now requires videos_read. A <video src> can't send an Authorization
 // header, so when a token is set (direct remote deployment) carry it as ?token=.
-export const streamUrl = (id) => appendToken(`${BASE}/api/stream/${id}`)
+// `v` says which file, not only which number: numbers start over in every library and are
+// reused after a delete, and Chrome replays what it already has under the same address.
+export const streamUrl = (clip) => {
+  const v = clip.processed_at ? `?v=${encodeURIComponent(clip.processed_at)}` : ''
+  return appendToken(`${BASE}/api/stream/${clip.id}${v}`)
+}
 // EDL/FCPXML/SRT/VTT/CSV export download URL for a clip (optional in/out trim).
 export const exportUrl = (id, fmt) => `${BASE}/api/media/${id}/export/${fmt}`
 // Batch timeline export: lay several clips end-to-end on one timeline.

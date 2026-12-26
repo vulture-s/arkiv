@@ -47,6 +47,11 @@ MCP_EQUIVALENTS = {
         "filtered id-cursor paging (with transcripts + scenes inlined) to "
         "export_project; the separate filter params have no MCP form",
     ),
+    "GET /api/media/match-lines": (
+        ("search_media",),
+        "the nearest sentence of a clip found by meaning, and when; part of "
+        "search_media's own answer, within a time limit",
+    ),
     "GET /api/media/{media_id}": (("get_media",), "same record, sanitized paths"),
     "GET /api/media/{media_id}/scenes": (("get_scenes",), ""),
     "GET /api/media/{media_id}/segments": (
@@ -176,6 +181,7 @@ NOT_EXPOSED = {
     "GET /api/settings": ("admin", "settings"),
     "PUT /api/settings": ("admin", "settings"),
     "DELETE /api/settings/{key}": ("admin", "settings"),
+    "PUT /api/ui-prefs": ("ui", "the desktop app's own interface preferences"),
     "GET /api/corrections": ("admin", "correction rules (the writes are under write)"),
     "GET /api/recorrect/backups": ("admin", "recorrect backups"),
     "GET /api/projects": ("admin", "project registry; an MCP server serves one project root"),

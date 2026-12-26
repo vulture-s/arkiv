@@ -35,6 +35,9 @@ struct Spec {
     python: String,
     pythonpath: String,
     src_dir: String,
+    /// Language, theme, scale…: the backend keeps them in this one file (ui_prefs.py).
+    /// The page's own localStorage belongs to a port, and every start is a new port.
+    ui_prefs: PathBuf,
 }
 
 /// Which library the running backend serves, and on which port.
@@ -295,6 +298,7 @@ fn spawn_backend(spec: &Spec, root: &Path, port: u16) -> std::io::Result<Child> 
     .env("ARKIV_PROJECT_ROOT", root)
     .env("ARKIV_PORT", port.to_string())
     .env("ARKIV_TRUST_LOOPBACK", "1")
+    .env("ARKIV_UI_PREFS", &spec.ui_prefs)
     // Without this the bundled app cannot find ffmpeg (Homebrew is not on
     // a Finder-launched process's PATH), and faster-whisper's bare
     // `ffmpeg` call takes the whole batch down with [Errno 2].
@@ -368,13 +372,13 @@ fn kill_backend(app: &tauri::AppHandle) {
 /// Start the backend for `root` on a fresh port and wait for it. Ok(port) or Err.
 fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, String> {
     let port = free_port();
-    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動後端：{e}"))?;
+    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動 arkiv 服務：{e}"))?;
     app.state::<Backend>().0.lock().unwrap().replace(child);
     if wait_ready(port, Duration::from_secs(45)) {
         Ok(port)
     } else {
         kill_backend(app);
-        Err("後端 45 秒內沒有啟動".into())
+        Err("arkiv 服務未在 45 秒內啟動".into())
     }
 }
 
@@ -409,17 +413,17 @@ fn library_state(lib: tauri::State<'_, Library>) -> HashMap<&'static str, String
 fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String> {
     let target = PathBuf::from(path.trim());
     if !target.is_absolute() || !target.is_dir() {
-        return Err("找不到這個資料夾，或它不是資料夾".into());
+        return Err("找不到此資料夾，或此路徑不是資料夾".into());
     }
     let lib = app.state::<Library>();
     let mut st = lib.0.lock().unwrap();
-    let spec = st.spec.clone().ok_or("後端尚未就緒")?;
+    let spec = st.spec.clone().ok_or("arkiv 服務尚未就緒")?;
     if same_dir(&st.active, &target) {
         return Ok(format!("http://127.0.0.1:{}", st.port));
     }
     match http_get_body(st.port, "/api/library/busy") {
         Some(body) if body.contains("\"busy\":true") => {
-            return Err(format!("有工作正在進行，等它完成再切換素材庫：{body}"));
+            return Err(format!("有工作正在進行中，請在完成後再切換素材庫：{body}"));
         }
         Some(_) => {}
         // The old backend is unreachable: nothing of its can be interrupted, so
@@ -441,9 +445,9 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
                 Ok(port) => {
                     st.port = port;
                     navigate_main(&app, port);
-                    Err(format!("{e}；已回到原本的素材庫"))
+                    Err(format!("{e}；已恢復為原本的素材庫"))
                 }
-                Err(e2) => Err(format!("{e}；原本的素材庫也起不來：{e2}")),
+                Err(e2) => Err(format!("{e}；原本的素材庫也無法啟動：{e2}")),
             }
         }
     }
@@ -523,8 +527,6 @@ fn main() {
                     return Err(e.into());
                 }
             };
-            let spec = Spec { python, pythonpath, src_dir };
-
             // Project root must be OUTSIDE the read-only .app bundle. app_local_data_dir
             // is per-user writable; the server's init_db creates the DB/dirs on first run.
             let data_dir = app.path().app_local_data_dir().ok();
@@ -539,6 +541,8 @@ fn main() {
                 .map(|d| d.join("active-library.txt"))
                 .unwrap_or_else(|| default_root.join("active-library.txt"));
             let proj_root = read_active_library(&state_file, &default_root);
+            let ui_prefs = state_file.with_file_name("ui-prefs.json");
+            let spec = Spec { python, pythonpath, src_dir, ui_prefs };
 
             // Ollama first: the backend probes it during startup, and starting it
             // after would leave the first minute of a session with vision off.

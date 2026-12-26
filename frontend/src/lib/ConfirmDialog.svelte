@@ -71,7 +71,7 @@
     display: flex; align-items: center; justify-content: center; z-index: 1000;
   }
   .modal {
-    background: var(--bg); color: var(--ink); width: 420px; max-width: 90vw;
+    background: var(--bg); color: var(--ink); width: 420px; max-width: calc(var(--win-w) * 0.9);
     padding: 20px; box-shadow: inset 0 0 0 1px var(--invert);
     display: flex; flex-direction: column; gap: 14px;
   }

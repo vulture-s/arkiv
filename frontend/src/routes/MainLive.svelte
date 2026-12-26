@@ -4,7 +4,7 @@
      duration_s(number), size_mb(number), width/height/fps, has_audio, lang,
      thumbnail_path(abs fs path → /thumbnails/<basename>), rating(null), tags[]. -->
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { createExportGuard, downloadedMsg } from '../lib/exportFeedback.js'
   import * as api from '../lib/api.js'
   import { fetchSidecar } from '../lib/sidecar.js'
@@ -13,6 +13,9 @@
   import TopBar from '../lib/TopBar.svelte'
   import PoolSidebar from '../lib/PoolSidebar.svelte'
   import MediaCard from '../lib/MediaCard.svelte'
+  import DayHead from '../lib/DayHead.svelte'
+  import { clipFrames } from '../lib/timeline.js'
+  import { SLOT_PX, slotsIn, pictureHeight, layOut, pictures, byDay, clipLength } from '../lib/clipRows.js'
   import Rating from '../lib/Rating.svelte'
   import FilterRow from '../lib/FilterRow.svelte'
   import ViewToggle from '../lib/ViewToggle.svelte'
@@ -31,12 +34,15 @@
   import { canDragOut } from '../lib/dragOut.js'
   import { createViewGen } from '../lib/viewGen.js'
   import { shotYearRows, mediaParams } from '../lib/shotYear.js'
-  import { parseStartParam } from '../lib/matchTime.js'
+  import { parseStartParam, fmtMatchTime } from '../lib/matchTime.js'
+  import { createLineAsker, withMatch } from '../lib/matchLines.js'
+  import { sceneRows } from '../lib/seen.js'
   import { createIdentityNamesLoader } from '../lib/identityNames.js'
   import { rateMany } from '../lib/bulkRating.js'
   import { t, apiText } from '../lib/i18n.js'
   import { nextTagQuery, activeTagOf } from '../lib/tagQuery.js'
   import { POOL_SORTS, loadPoolSort, savePoolSort, nextColumnSort, columnArrow } from '../lib/poolSort.js'
+  import { localTime } from '../lib/localTime.js'
 
   $: theme = $resolvedTheme
   let state = 'loading' // loading | ok | error
@@ -48,6 +54,12 @@
   // in flight left the sidebar highlighting the collection and the grid showing the
   // search. Each of them now carries a generation token across its awaits.
   const viewGen = createViewGen()
+  // Clips a search found by meaning get their matching sentence when they come near
+  // the view (see matchLines.js).
+  const asker = createLineAsker(api.matchLines, (found) => {
+    const byId = new Map(found.map((it) => [it.id, it]))
+    items = items.map((m) => (byId.has(m.id) ? withMatch(m, byId.get(m.id)) : m))
+  }, '.gridwrap')
   // Every path that REPLACES the grid (search, pool, collection, year, deep link,
   // reload) claims a new generation here — and drops the multi-selection with it
   // (in-browser filters are handled by the `visible` intersection further down).
@@ -57,6 +69,7 @@
   // does not come through here, so it keeps the selection.
   function beginView() {
     picked = []
+    asker.reset(query)
     return viewGen.begin()
   }
   // R5-20 (#37): the grid used to cap at 500 with no indicator — clips 501+ were
@@ -66,6 +79,16 @@
   const PAGE = 500
   let total = 0
   let moreParams = null
+  // Totals of each shoot day, by date: the server's count of everything the request
+  // matched, so a day that is only half loaded still says how much there is. null when
+  // the list is not in shoot-date order, and then it is not divided by day.
+  let dayTotals = null
+  const keepDays = (r) => { dayTotals = r.days ? new Map(r.days.map((d) => [d.shot_date, d])) : null }
+  function refreshDays() {
+    if (!dayTotals) return
+    const gen = viewGen.current
+    api.getMedia({ ...moreParams, limit: 1 }).then((r) => viewGen.apply(gen, () => keepDays(r))).catch(() => {})
+  }
   let loadingMore = false
   let stats = null
   let registryProjects = null // /api/projects rows; null = not loaded / unreachable
@@ -107,6 +130,10 @@
   let activeShotYear = null
   // Server-side for the same reason as the shoot filters: the pool is paginated.
   let poolSort = loadPoolSort()
+  // What the list on screen is ordered by: the menu's choice, how close each clip is to
+  // the search ('match'), or its own fixed order ('fixed': a collection).
+  let orderedBy = 'sort'
+  $: shownSort = orderedBy === 'sort' ? poolSort : ''
   let activeShotDate = null // an ISO day inside activeShotYear; narrows it further
   let liveShotYears = null
   // #/main-live?ids=… is a narrowing with no sidebar row to represent it, so the
@@ -130,13 +157,47 @@
 
   const fmtDur = (s) => {
     s = Math.round(s || 0)
-    const m = Math.floor(s / 60), ss = s % 60
+    if (!s) return '—' // a still, or a length nobody read
     const p = (n) => String(n).padStart(2, '0')
-    return `00:${p(m)}:${p(ss)}`
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`
   }
-  const fmtSize = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`)
+  // Library total for the toolbar: 482931 s says nothing, 134 h 8 min does.
+  $: totalDur = (sec) => {
+    const s = Math.round(sec || 0)
+    if (s < 60) return $t('{n} 秒', { n: s })
+    const m = Math.round(s / 60)
+    return m < 60 ? $t('{m} 分鐘', { m }) : $t('{h} 小時 {m} 分鐘', { h: Math.floor(m / 60), m: m % 60 })
+  }
+  const fmtSize = (mb) => (
+    mb == null ? '—'
+      : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB`
+        : mb >= 1 || !mb ? `${Math.round(mb)} MB`
+          : `${Math.max(1, Math.round(mb * 1024))} KB`
+  )
+  // What the header says after the library name. A list, not one string: when the
+  // row is short the last items drop out whole (see .stats), and the tooltip still
+  // has all of them.
+  $: headStats = !stats
+    ? [$t('載入中…')]
+    : subsetTotal !== null
+      ? [$t('{n} / {total} 支', { n: subsetTotal, total: stats.total }), $t('已篩選')]
+      : [$t('{n} 支', { n: stats.total }), totalDur(stats.total_duration_s), fmtSize(stats.total_size_mb || 0)]
+  // Width of the middle column. It depends on the window, on the UI scale and on
+  // which panels are open, so it is measured, not derived from a breakpoint.
+  let centerW = 0
+  $: tight = centerW > 0 && centerW < 620 // toolbar: narrower buttons, still two rows
+  $: shortList = centerW > 0 && centerW < 740 // list: the last columns move under the name
+  $: shortBar = centerW > 0 && centerW < 700 // bar for picked clips: no group labels, still two rows
   // date columns for list view (拍攝日 shot_date／匯入日 processed_at) — YYYY-MM-DD slice
   const fmtDate = (iso) => (iso ? String(iso).slice(0, 10) : '—')
+  const fmtRes = (m) => (m._raw?.width && m._raw?.height ? `${m._raw.width}×${m._raw.height}` : '')
+  // The short list's second line: the values of the columns that are not shown.
+  // A value nobody read is left out, the date keeps saying which date it is.
+  $: shortCells = (m) => [
+    fmtRes(m), m.size,
+    m.shot && $t('拍攝 {date}', { date: fmtDate(m.shot) }),
+    m._raw?.processed_at && $t('匯入 {date}', { date: fmtDate(localTime(m._raw.processed_at)) }),
+  ].filter(Boolean)
 
   // backend rating value (good/ng/review/null) → UI value (good/ng/rev/none).
   const ratingToUi = (r) => (r === 'review' ? 'rev' : r || 'none')
@@ -147,19 +208,23 @@
     const kind = IMG_EXTS.has(ext)
       ? 'image'
       : (it.has_audio && (it.width === 0 || !it.width) ? 'audio' : 'video');
-    return {
+    const card = {
       id: it.id,
       name: it.filename || `#${it.id}`,
       kind,
       rating: ratingToUi(it.rating),
-      dur: fmtDur(it.duration_s),
+      dur: fmtDur(kind === 'image' ? 0 : it.duration_s),
+      sec: kind === 'image' ? 0 : it.duration_s || 0,
       size: fmtSize(it.size_mb),
       // 拍攝日，不是入庫日。null 就讓它是 null —— 卡片上不顯示，好過顯示
       // 一個沒人驗證過的日期。/api/media 一直有回這個欄位，只是沒人用。
       shot: it.shot_date || null,
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
+      strip: (it.strip || []).map(api.thumbUrlFromPath), // its pictures, when it has more than one
+      line: it.description || '',
       _raw: it,
     };
+    return it.excerpt ? withMatch(card, it) : card; // a search result names what matched
   };
 
   let liveTags = null
@@ -187,7 +252,7 @@
     try { binList = (await api.getBins()).bins || [] } catch (e) { /* none yet */ }
   }
   async function addPicksToBin() {
-    if (!projectRegName) { pushToast($t('本專案未登記，無法加入精選集 — 先到設定登記'), 'error'); return }
+    if (!projectRegName) { pushToast($t('目前的素材庫不在專案清單中，無法加入精選集。請先至「設定 → 專案」加入清單。'), 'error'); return }
     const byId = new Map((items || []).map((m) => [m.id, m]))
     const refs = picked.map((id) => ({
       project_name: projectRegName,
@@ -202,12 +267,12 @@
         const b = await api.createBin(newBinName.trim())
         binId = b.id; newBinName = ''; await loadBins(); targetBinId = binId
       }
-      if (!binId) { pushToast($t('先選一個精選集或輸入新名稱'), 'error'); return }
+      if (!binId) { pushToast($t('請選擇精選集，或輸入新名稱'), 'error'); return }
       const r = await api.addBinItems(binId, refs)
       const name = (binList.find((b) => b.id === binId) || {}).name || $t('精選集')
       pushToast($t('已加入「{name}」（共 {n} 支）', { name, n: r.item_count }))
       clearPicks(); loadBins()
-    } catch (e) { pushToast($t('加入精選集失敗: {error}', { error: e.message }), 'error') }
+    } catch (e) { pushToast($t('加入精選集失敗：{error}', { error: e.message }), 'error') }
   }
   const EXPORT_FMTS = ['edl', 'fcpxml', 'srt']
   // One export in flight at a time; exportBusy = the running key (e.g.
@@ -220,9 +285,9 @@
     return exportGuard.run(`timeline:${fmt}`, async () => {
       try {
         const r = await api.downloadFile(api.exportTimelinePath(picked, fmt), `arkiv-timeline.${fmt}`)
-        pushToast(downloadedMsg(r.filename, r.size, $t('時間軸 {n} 支', { n })))
+        pushToast(downloadedMsg(r.filename, r.size, $t('時間軸 · {n} 支素材', { n })))
       } catch (e) {
-        pushToast($t('時間軸 {fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('時間軸 {fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -232,9 +297,9 @@
     return exportGuard.run(ids ? 'csv:picked' : 'csv:all', async () => {
       try {
         const r = await api.downloadFile(api.metadataCsvPath(ids), 'arkiv_davinci_metadata.csv')
-        pushToast(downloadedMsg(r.filename, r.size, ids ? $t('中繼資料 {n} 支', { n: ids.length }) : $t('中繼資料 · 全庫')))
+        pushToast(downloadedMsg(r.filename, r.size, ids ? $t('中繼資料 · {n} 支素材', { n: ids.length }) : $t('中繼資料 · 整個素材庫')))
       } catch (e) {
-        pushToast($t('CSV 匯出失敗: {error}', { error: e.message }), 'error')
+        pushToast($t('CSV 匯出失敗：{error}', { error: e.message }), 'error')
       }
     })
   }
@@ -272,12 +337,15 @@
       // The sidebar counts and "N / total" come from stats/total, not from items —
       // refresh them too, or the library still claims the deleted clips.
       total = Math.max(0, total - gone.size)
-      if (gone.size) api.getStats().then((st) => { stats = st }).catch(() => {})
+      if (gone.size) {
+        api.getStats().then((st) => { stats = st }).catch(() => {})
+        refreshDays()
+      }
       if (confirmDel.kind === 'single' && selectedId === ids[0]) selectedId = null
       clearPicks()
       confirmDel = null
     } catch (e) {
-      pushToast($t('刪除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('刪除失敗：{error}', { error: e.message }), 'error')
       confirmDel = null
     } finally {
       delBusy = false
@@ -302,7 +370,7 @@
         const r = await api.downloadFile(path, file)
         pushToast(downloadedMsg(r.filename, r.size))
       } catch (e) {
-        pushToast($t('{fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('{fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -313,7 +381,7 @@
         const r = await api.getChapters(id, format)
         const d = api.downloadText(r.chapters || '', `${_stem(id, name)}.chapters.txt`)
         pushToast(downloadedMsg(d.filename, d.size, $t('章節')))
-      } catch (e) { pushToast($t('章節匯出失敗: {error}', { error: e.message }), 'error') }
+      } catch (e) { pushToast($t('章節匯出失敗：{error}', { error: e.message }), 'error') }
     })
   }
   function exportRemotion(id, name, trim = null) {
@@ -322,11 +390,11 @@
         const r = await api.getRemotionProps(id, undefined, trim)
         const d = api.downloadText(JSON.stringify(r, null, 2), `${_stem(id, name)}.remotion.json`, 'application/json')
         pushToast(downloadedMsg(d.filename, d.size, 'Remotion props'))
-      } catch (e) { pushToast($t('Remotion 匯出失敗: {error}', { error: e.message }), 'error') }
+      } catch (e) { pushToast($t('Remotion 匯出失敗：{error}', { error: e.message }), 'error') }
     })
   }
   async function revealFile(path, mediaId = null) {
-    try { await api.openFile(path, true, undefined, mediaId) } catch (e) { pushToast($t('在 Finder 顯示失敗: {error}', { error: e.message }), 'error') }
+    try { await api.openFile(path, true, undefined, mediaId) } catch (e) { pushToast($t('無法顯示檔案位置：{error}', { error: e.message }), 'error') }
   }
 
   // Poll /api/health, distinguishing deps-missing (503, immediate) from a still-
@@ -355,7 +423,7 @@
       if (r.queued === 0) { await load(); return } // already loaded
       await pollSeed()
     } catch (e) {
-      pushToast(e.status === 409 ? $t('有匯入任務進行中，稍後再試') : $t('載入失敗: {error}', { error: e.message }), 'error')
+      pushToast(e.status === 409 ? $t('匯入正在進行中，請在完成後再試') : $t('載入失敗：{error}', { error: e.message }), 'error')
     } finally { seeding = false }
   }
 
@@ -367,7 +435,7 @@
       pushToast($t('已移除範例素材'))
       await load()
     } catch (e) {
-      pushToast($t('移除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除失敗：{error}', { error: e.message }), 'error')
     } finally { removingSample = false }
   }
 
@@ -378,11 +446,11 @@
       let s = null
       try { s = await api.getSeedStatus() } catch { /* transient */ }
       if (s && !s.running) {
-        if (s.ok) { pushToast($t('sample library ready — 試搜 "llama"')); await load() }
-        else { pushToast($t('載入失敗 — 見 Settings → System'), 'error') }
+        if (s.ok) { pushToast($t('範例素材庫已載入，可嘗試搜尋「llama」')); await load() }
+        else { pushToast($t('載入失敗，請至「設定 → 系統 · 關於」查看'), 'error') }
         return
       }
-      if (Date.now() - t0 > 20 * 60 * 1000) { pushToast($t('sample 載入逾時'), 'error'); return }
+      if (Date.now() - t0 > 20 * 60 * 1000) { pushToast($t('範例素材載入逾時'), 'error'); return }
     }
   }
 
@@ -393,7 +461,7 @@
   function applyShotYearFacets(f) {
     if (f && f._error) {
       liveShotYears = null
-      pushToast($t('拍攝年份讀取失敗: {error}', { error: f._error }), 'error')
+      pushToast($t('拍攝年份讀取失敗：{error}', { error: f._error }), 'error')
       return
     }
     liveShotYears = shotYearRows(f)
@@ -435,6 +503,8 @@
         deepLinkSubset = false
         applyShotYearFacets(f)
         items = (m.items || []).map(toCard)
+        keepDays(m)
+        orderedBy = 'sort'
         total = m.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, ...shotArgs() })
         liveTags = (tagRows || []).map((x) => ({ name: x.name, count: x.count }))
@@ -466,16 +536,20 @@
     // back, or a page of the old view gets stapled onto whatever replaced it.
     const gen = viewGen.current
     loadingMore = true
+    // A clip a link opened stands ahead of its place, so it is no part of the pages read
+    // so far: counting it would skip the clip after them.
+    const ahead = items.find((x) => x.ahead)
     try {
-      const r = await api.getMedia({ ...moreParams, offset: items.length })
+      const r = await api.getMedia({ ...moreParams, offset: items.length - (ahead ? 1 : 0) })
       viewGen.apply(gen, () => {
         const seen = new Set(items.map((x) => x.id))
-        const more = (r.items || []).map(toCard).filter((x) => !seen.has(x.id))
-        items = [...items, ...more]
+        const page = (r.items || []).map(toCard)
+        if (ahead && page.some((x) => x.id === ahead.id)) ahead.ahead = false // now it is
+        items = [...items, ...page.filter((x) => !seen.has(x.id))]
         total = r.total ?? total
       })
     } catch (e) {
-      if (viewGen.isCurrent(gen)) pushToast($t('載入更多失敗: {error}', { error: e.message }), 'error')
+      if (viewGen.isCurrent(gen)) pushToast($t('載入更多失敗：{error}', { error: e.message }), 'error')
     } finally {
       // Outside the guard on purpose: the spinner belongs to this component, not to
       // the view, and leaving it stuck true would disable the button for good.
@@ -484,10 +558,8 @@
   }
 
   // E1 — click a Smart Collection → show its members directly. /api/collections
-  // already returns every member with id/filename/thumb/duration_s (classified
-  // over the FULL library server-side), so build cards straight from those —
-  // no /api/media re-fetch, no first-N cap (Codex review P2).
-  const fmtDurS = (s) => fmtDur(s)
+  // already returns every member (classified over the FULL library server-side), so
+  // there is no first-N cap (Codex review P2).
   let activeCollection = null
   // 機型 quick-browse: toggle a camera filter. Camera browse operates on the
   // full library, so if we're in a collection/search subset, reset to the full
@@ -531,12 +603,12 @@
     activeShotDate = activeShotDate === date ? null : date
     reloadForShotFilter()
   }
-  // Smart Pools → the rating dimension (shared with the toolbar FilterRow).
-  // 'Unrated' maps to rating 'none' (ratingToUi(null)), which the visible
-  // filter already handles. Clicking the active pool toggles back to all.
-  function onPoolClick(label) {
+  // Pool rows → the rating dimension (shared with the toolbar FilterRow). The row
+  // reports its id: 'all', or a rating the visible filter already handles ('none'
+  // = unrated, ratingToUi(null)). Clicking the active pool toggles back to all.
+  function onPoolClick(id) {
     activeCamera = null
-    if (label === 'All media') {
+    if (id === 'all') {
       activeRating = null
       activeFilter = 'all'
       // "All media" has to actually leave a collection. Clearing only the rating
@@ -550,20 +622,12 @@
       if (activeCollection || query || hadShotFilter) { query = ''; load() }
       return
     }
-    const map = { 'Needs review': 'rev', 'Rated good': 'good', 'N·G': 'ng', 'Unrated': 'none' }
-    const target = map[label]
-    if (target === undefined) return
-    activeRating = activeRating === target ? null : target
+    activeRating = activeRating === id ? null : id
   }
   // Derived pool highlight — kept in sync with activeRating so the sidebar and
   // the toolbar rating buttons never disagree.
-  $: activePool =
-    activeRating === 'good' ? 'Rated good'
-    : activeRating === 'rev' ? 'Needs review'
-    : activeRating === 'ng' ? 'N·G'
-    : activeRating === 'none' ? 'Unrated'
-    : 'All media'
-  function onCollectionClick(col) {
+  $: activePool = activeRating || 'all'
+  async function onCollectionClick(col) {
     // Clicking the active collection toggles back to the full library, matching
     // onCameraClick / onPoolClick. Without this there is no way out of a
     // collection except picking a different filter — and with the sidebar row now
@@ -581,44 +645,37 @@
     activeShotYear = null
     activeShotDate = null
     deepLinkSubset = false // the collection is now what makes this a subset
-    // This writer is synchronous — the members are already in hand from
-    // /api/collections — so without claiming a generation it would be the one path a
-    // slow in-flight search could still overwrite a moment later.
-    beginView()
+    const gen = beginView()
     activeCollection = col.key
-    items = (col.items || []).map((it) => ({
-      id: it.id,
-      name: it.filename || `#${it.id}`,
-      kind: 'video',
-      // Through the same converter the normal grid uses. This used to be a
-      // hardcoded 'none', which made every rated clip look unrated the moment you
-      // opened a collection — data appearing to vanish, on what this release turns
-      // into a primary browse path.
-      rating: ratingToUi(it.rating),
-      dur: fmtDurS(it.duration_s),
-      size: '—',
-      thumb: it.thumb || null, // already a root-relative /thumbnails/<name> path
-      _raw: it,
-    }))
-    // Collections arrive fully classified server-side (no cap) → nothing more to page.
-    total = items.length
+    // Collections arrive fully classified server-side (no cap) → nothing to page.
     moreParams = null
-    selectedId = items.length ? items[0].id : null
-    // This path has its data in hand, so it owns `state` too. Previously it inherited
-    // whatever the in-flight request had left behind, which was invisible only because
-    // that request would later set 'ok' itself — now that a superseded response is
-    // correctly suppressed, not claiming 'ok' here leaves the grid stuck on "loading…".
-    state = 'ok'
+    dayTotals = null
+    state = 'loading'
+    // A member comes with one picture and its sentence. The rest of the clip (its other
+    // pictures, size, camera, shoot date) is asked for, a page at a time; without an
+    // answer the members are still there to browse.
+    const members = col.items || []
+    const pages = []
+    for (let i = 0; i < members.length; i += PAGE) pages.push(members.slice(i, i + PAGE).map((it) => it.id).join(','))
+    const answers = await Promise.all(pages.map((ids) => api.getMedia({ ids, limit: PAGE }).catch(() => null)))
+    viewGen.apply(gen, () => {
+      const whole = new Map(answers.flatMap((r) => r?.items || []).map((it) => [it.id, it]))
+      items = members.map((it) => toCard(whole.get(it.id) || { ...it, thumbnail_path: it.thumb }))
+      orderedBy = 'fixed'
+      total = items.length
+      selectedId = items.length ? items[0].id : null
+      state = 'ok'
+    })
   }
 
   // D — live sidebar derived data.
   $: livePools = stats
     ? [
-        ['All media', stats.total],
-        ['Needs review', stats.rating?.review ?? 0],
-        ['Rated good', stats.rating?.good ?? 0],
-        ['N·G', stats.rating?.ng ?? 0],
-        ['Unrated', stats.rating?.unrated ?? 0],
+        [$t('全部素材'), stats.total, 'all'],
+        [$t('可用'), stats.rating?.good ?? 0, 'good'],
+        [$t('待確認'), stats.rating?.review ?? 0, 'rev'],
+        ['N·G', stats.rating?.ng ?? 0, 'ng'],
+        [$t('未評分'), stats.rating?.unrated ?? 0, 'none'],
       ]
     : null
   $: projectName = (stats && stats.project) || $t('素材庫')
@@ -645,11 +702,11 @@
       if (msg) return pushToast(msg, 'error')
     } catch { /* the shell checks again before it stops anything */ }
     switching = true
-    pushToast($t('切換到「{name}」…（後端重新啟動，約 10–30 秒）', { name: p.name }))
+    pushToast($t('正在切換至「{name}」…（arkiv 服務重新啟動中，最長約 45 秒）', { name: p.name }))
     try {
       await switchLibrary(p.path)
     } catch (e) {
-      pushToast($t('沒有切換：{error}', { error: e?.message || e }), 'error')
+      pushToast($t('未切換素材庫：{error}', { error: e?.message || e }), 'error')
     } finally {
       switching = false
     }
@@ -700,7 +757,7 @@
       pushToast($t('已移除 {name}', { name }))
       await refreshRegistry()
     } catch (e) {
-      pushToast($t('移除失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除失敗：{error}', { error: e.message }), 'error')
     } finally {
       removeLibBusy = false
       removeLib = null
@@ -754,6 +811,8 @@
       // query used to repaint the grid while the box already read the second one.
       viewGen.apply(gen, () => {
         items = (r.items || []).map(toCard)
+        keepDays(r)
+        orderedBy = r.ranked ? 'match' : 'sort'
         total = r.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, query, ...shotArgs() })
         selectedId = items.length ? items[0].id : null
@@ -803,6 +862,8 @@
         applyShotYearFacets(f)
         deepLinkSubset = true
         items = (m.items || []).map(toCard)
+        keepDays(m)
+        orderedBy = 'match' // the assistant lists the closest clip first
         // A deep-link ?ids= subset is exactly the returned rows — no further pages.
         total = items.length
         moreParams = null
@@ -820,22 +881,38 @@
       })
     }
   }
-  // #/main-live?sel=<id>&t=<sec>: a search hit's matched second. Handed to the
-  // Inspector, which seeks once the player has metadata.
-  let startAt = null
+  // Where the Inspector opens the selected clip (it seeks once the player has metadata):
+  // at the matched second of a row this page's own search found, else at the one a link
+  // from the search page carries (#/main-live?sel=<id>&t=<sec>), while that clip stays
+  // selected.
+  let linkStart = null
+  $: if (linkStart && selected && selected.id !== linkStart.id) linkStart = null
+  $: startAt = selected && selected.at != null ? { id: selected.id, t: selected.at, soft: true } : linkStart
+  // The list goes to the clip a link opened, among what was shot that day. Not before the
+  // width is known: until then every clip has a row of its own.
+  let goTo = null
+  $: if (goTo != null && gridW) goToLinked()
+  async function goToLinked() {
+    goTo = null
+    await tick()
+    document.querySelector('.clips .card.selected')?.scrollIntoView({ block: 'center' })
+  }
   async function selectFromParam() {
     const sel = readSelParam()
     if (sel == null) return
     const startT = parseStartParam(readHashParam('t'))
-    startAt = startT == null ? null : { id: sel, t: startT }
-    if (items.find((m) => m.id === sel)) { selectedId = sel; return }
+    const open = () => {
+      selectedId = goTo = sel
+      linkStart = startT == null ? null : { id: sel, t: startT }
+    }
+    if (items.find((m) => m.id === sel)) { open(); return }
     // Prepending into whatever view is current: if the user moved on while the detail
     // fetch was in flight, this would splice an unrelated clip into the new grid.
     const gen = viewGen.current
     try {
       const d = await api.getMediaDetail(sel)
       if (d && d.id != null) {
-        viewGen.apply(gen, () => { items = [toCard(d), ...items]; selectedId = sel })
+        viewGen.apply(gen, () => { items = [{ ...toCard(d), ahead: true }, ...items]; open() })
       }
     } catch (e) { /* unknown id → keep default selection */ }
   }
@@ -891,6 +968,30 @@
     if (activeCamera && camCategory(m._raw && m._raw.camera_model) !== activeCamera) return false
     return true
   })
+  // How the clips are laid out: see clipRows.js. A search shows the one picture that
+  // matched, so it keeps the wider cards of one picture each; so does a list in which
+  // no clip has a second one.
+  let gridW = 0
+  let samplebarH = 0 // it stays at the top too; a day's heading stops below it
+  $: slotPx = (visible.some((m) => m.strip.length) ? SLOT_PX : DENSITY_PX)[$gridDensity]
+  $: slots = slotsIn(gridW, slotPx)
+  // The small size is there to see many clips at once: one picture each.
+  $: widest = $gridDensity === 's' ? 1 : slots
+  $: days = dayTotals ? byDay(visible) : [{ date: null, clips: visible }]
+  // One heading that says nothing but "no shoot date" is not worth its place.
+  $: headed = dayTotals && days.some((d) => d.date)
+  $: narrowed = !!(activeRating || activeCamera || activeFilter !== 'all') // in the browser only
+  $: dayFacts = (day) => {
+    const all = !narrowed && dayTotals.get(day.date)
+    const here = !all || day.clips.length >= all.clips // every clip of the day is on the page
+    const good = here ? day.clips.filter((m) => m.rating === 'good').length : all.good
+    return [
+      $t('{n} 支', { n: here ? day.clips.length : all.clips }),
+      totalDur(here ? day.clips.reduce((sum, m) => sum + m.sec, 0) : all.seconds),
+      all && all.spoken && $t('有對白 {n}', { n: all.spoken }),
+      good && $t('可用 {n}', { n: good }),
+    ].filter(Boolean)
+  }
   // The selection only ever covers clips on screen. The pool / rating / type /
   // camera filters narrow `visible` in the browser without replacing the view, so
   // beginView() never sees them — this drops any pick they hide, so a bulk action
@@ -911,22 +1012,27 @@
   })()
   $: selected = items.find((m) => m.id === selectedId) || items[0] || null
 
+  // 0 is what a camera writes when it does not know, e.g. for a lens without contacts.
+  const reading = (v, show) => (Number(v) > 0 ? show(+Number(v).toFixed(1)) : null)
   // Inspector base (from grid item; always available so panel renders instantly).
   $: inspectorMedia = selected
     ? {
         id: selected.id, name: selected.name, kind: selected.kind,
-        dur: selected.dur, size: selected.size,
-        fps: selected._raw.fps ? Math.round(selected._raw.fps) : 24,
+        dur: selected.dur, sec: selected.sec, size: selected.size,
+        fps: selected._raw.fps ? Math.round(selected._raw.fps) : null,
         // Precise, unrounded fps for frame-exact IN/OUT. Rounding 23.976→24
         // would drift frame boundaries over a long clip, so keep the raw value
         // separate from the display `fps` above. null → frame features off.
         fpsExact: selected._raw.fps || null,
-        res: selected._raw.width ? `${selected._raw.width}×${selected._raw.height}` : '—',
-        cam: [selected._raw.camera_make, selected._raw.camera_model].filter(Boolean).join(' ') || '—',
-        lens: selected._raw.lens_model || '—',
-        tc: selected._raw.start_tc || '—',
-        iso: selected._raw.iso ?? '—', ap: selected._raw.aperture || '—', fl: selected._raw.focal_length || '—',
+        res: selected._raw.width ? `${selected._raw.width}×${selected._raw.height}` : null,
+        cam: [selected._raw.camera_make, selected._raw.camera_model].filter(Boolean).join(' ') || null,
+        lens: selected._raw.lens_model || null,
+        tc: selected._raw.start_tc || null,
+        iso: reading(selected._raw.iso, (n) => n),
+        ap: reading(selected._raw.aperture, (n) => `f/${n}`),
+        fl: reading(selected._raw.focal_length, (n) => `${n} mm`),
         rating: selected.rating,
+        seen: !!selected._raw.description, // analysed: its sentences come with the detail
       }
     : null
 
@@ -968,7 +1074,7 @@
     try {
       await api.activateTranscript(selected.id, lang)
       await Promise.all([fetchDetail(selected.id), fetchTranscripts(selected.id)])
-    } catch (e) { pushToast($t('切換主要語言失敗: {error}', { error: e.message }), 'error') }  // round-5 #43
+    } catch (e) { pushToast($t('切換主要語言失敗：{error}', { error: e.message }), 'error') }  // round-5 #43
   }
 
   // 選字 → 校正: teach the project dictionary one correction (POST
@@ -981,7 +1087,7 @@
     try {
       res = await api.learnCorrection({ from, to }, apply)
     } catch (e) {
-      pushToast($t('校正失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('校正失敗：{error}', { error: e.message }), 'error')
       throw e
     }
     pushToast(describeLearn(res, apply), 'ok', 6000)
@@ -992,7 +1098,7 @@
   $: canCorrect = !!selected && (!tdLive || !viewLang || !!(_viewedRow && _viewedRow.active))
 
   // Real audio waveform peaks (0..1) from the backend ffmpeg endpoint — fetched
-  // per clip, passed to the inspector's <Waveform>. Replaces the old mock sin bars.
+  // per clip, for the strip under the player.
   let wavePeaks = null
   let waveId = null
   async function fetchWaveform(id) {
@@ -1005,10 +1111,6 @@
   $: if (selected && selected.id !== waveId) fetchWaveform(selected.id)
   $: inspPeaks = waveId === (selected && selected.id) ? wavePeaks : null
 
-  const secToTc = (s) => {
-    s = Math.round(s || 0)
-    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-  }
   const parseJson = (v) => {
     if (!v) return null
     if (typeof v !== 'string') return v
@@ -1034,32 +1136,10 @@
     ? { count: _viewedRow.particle_count, density: _viewedRow.particle_density }
     : null
   $: inspTranscript = _displaySegs
-    ? _displaySegs.map((sg) => [secToTc(sg.start), sg.text, false, sg.start])
+    ? _displaySegs.map((sg) => [fmtMatchTime(sg.start || 0), sg.text, false, sg.start])
     : null
-  // vision: frame_tags_parsed = [{description, tags, ...}, ...]
-  $: inspFrames = detailLive
-    ? ((detailLive.frame_tags_parsed || []).map((f) => f.description).filter(Boolean) || null)
-    : null
-  // scene timeline: richer per-frame vision metadata. Frames are sampled evenly
-  // across the clip, so approximate each frame's timecode from the clip duration.
-  $: inspScenes = detailLive
-    ? (() => {
-        const frames = detailLive.frame_tags_parsed || []
-        if (!frames.length) return null
-        const dur = (selected && selected._raw && selected._raw.duration_s) || 0
-        const denom = frames.length > 1 ? frames.length - 1 : 1
-        return frames.map((f, i) => ({
-          tc: dur ? secToTc((i / denom) * dur) : `f${i + 1}`,
-          description: f.description || '',
-          content_type: f.content_type || null,
-          atmosphere: f.atmosphere || null,
-          energy: f.energy || null,
-          edit_position: f.edit_position || null,
-          edit_reason: f.edit_reason || null,
-          focus_score: f.focus_score ?? null,
-        }))
-      })()
-    : null
+  // What the vision model saw, frame by frame, at the second each frame was taken.
+  $: inspScenes = detailLive ? sceneRows(detailLive) : null
   $: inspThumb = selected
     ? (selected.thumb && thumbBust[selected.id]
         ? `${selected.thumb}${selected.thumb.includes('?') ? '&' : '?'}v=${thumbBust[selected.id]}`
@@ -1067,7 +1147,7 @@
     : null
   // Real playback stream for the inspector player (loopback = token-free; remote
   // carries ?token). Inspector turns this into a <video>/<audio> element.
-  $: inspVideoSrc = selected ? api.streamUrl(selected.id) : null
+  $: inspVideoSrc = selected ? api.streamUrl(selected._raw) : null
   $: inspPath = detailLive ? detailLive.path : null
   // tags: detail carries the quality-filtered tag list [{id,name,source}].
   $: inspTags = detailLive ? (detailLive.tags || []) : null
@@ -1084,7 +1164,7 @@
       const r = await api.addTag(id, n)
       if (detail && detail.id === id) detail = { ...detail, tags: r.tags }
     } catch (e) {
-      pushToast($t('加標籤失敗: {error}', { error: e.message }), 'error')  // round-5 #43
+      pushToast($t('新增標籤失敗：{error}', { error: e.message }), 'error')  // round-5 #43
     }
   }
   async function removeTag(name) {
@@ -1100,7 +1180,7 @@
       if (detail && detail.id === id) detail = { ...detail, tags: r.tags }
     } catch (e) {
       if (detail && detail.id === id && prev) detail = { ...detail, tags: prev }
-      pushToast($t('刪標籤失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
+      pushToast($t('刪除標籤失敗：{error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
     }
   }
 
@@ -1139,7 +1219,7 @@
       fetchIdentityNames()
       return true
     } catch (e) {
-      pushToast($t('標人物失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('標註人物失敗：{error}', { error: e.message }), 'error')
       return false
     }
   }
@@ -1152,7 +1232,7 @@
       pushToast($t('已移除人物標註'))
       fetchIdentityNames()
     } catch (e) {
-      pushToast($t('移除人物失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('移除人物標註失敗：{error}', { error: e.message }), 'error')
     }
   }
 
@@ -1163,8 +1243,8 @@
   // a percentage would be invented. Naming the stage is the honest version.
   // Thunks so the label follows the UI language at the moment it is shown.
   const TRANSCRIBE_STAGES = {
-    queued: () => $t('排隊中'), extracting: () => $t('抽音軌'), vad: () => $t('偵測語音'),
-    decoding: () => $t('辨識中'), polishing: () => $t('潤稿中'), diarizing: () => $t('分辨語者'),
+    queued: () => $t('排隊中'), extracting: () => $t('擷取音軌'), vad: () => $t('偵測語音'),
+    decoding: () => $t('辨識中'), polishing: () => $t('潤稿中'), diarizing: () => $t('分辨說話者'),
   }
 
   // Poll `endpoint` every second and show `labels[stage]`. Shared by the two
@@ -1243,18 +1323,18 @@
       if (detailId === id) await fetchDetail(id)
       return {
         ok: r.ok,
-        message: apiText(r) || $t('視覺補上 {patched}/{total} 幀，剩 {left}', { patched: r.patched, total: r.total_frames, left: r.still_empty }),
+        message: apiText(r) || $t('畫面描述已補上 {patched}/{total} 個影格，尚餘 {left} 個', { patched: r.patched, total: r.total_frames, left: r.still_empty }),
       }
     }
     if (action === 'reingest') {
       const r = await api.reingest(id)
       if (detailId === id) await fetchDetail(id)
-      return { ok: r.ok, message: r.ok ? $t('完整重建完成') : $t('重建失敗（見後端 log）') }
+      return { ok: r.ok, message: r.ok ? $t('畫面分析已重做，索引已更新') : $t('重建失敗，原因請見 arkiv 服務的執行紀錄') }
     }
     if (action === 'proxy') {
       // background build — returns immediately, no detail change to refetch
       const r = await api.buildProxyOne(id)
-      return { ok: true, message: apiText(r) || $t('已排入 proxy 生成（背景）') }
+      return { ok: true, message: apiText(r) || $t('已排入背景工作：建立 proxy') }
     }
     if (action === 'editor-proxy') {
       // ProRes into <source dir>/Proxy/ for the NLE. The POST only queues, so wait
@@ -1275,13 +1355,13 @@
       }
       reProgress = ''
       const res = s && (s.results || []).find((x) => x.media_id === id)
-      if (!s || s.running || !res) return { ok: false, message: $t('仍在背景生成中，稍後再看 Proxy/ 資料夾') }
+      if (!s || s.running || !res) return { ok: false, message: $t('尚未收到完成訊號，可能仍在背景建立。請稍後查看原始檔旁的 Proxy/ 資料夾。') }
       if (res.status === 'created') return { ok: true, message: $t('已寫入 {path}', { path: res.path }) }
-      if (res.status === 'exists') return { ok: true, message: $t('Proxy/ 已有同名檔，未覆蓋：{path}', { path: res.path }) }
-      if (res.status === 'skipped') return { ok: false, message: $t('不是影片，略過') }
-      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('見後端 log') }) }
+      if (res.status === 'exists') return { ok: true, message: $t('Proxy/ 資料夾中已有同名檔案，未覆寫：{path}', { path: res.path }) }
+      if (res.status === 'skipped') return { ok: false, message: $t('不是影片，已略過') }
+      return { ok: false, message: $t('失敗：{reason}', { reason: res.reason || $t('原因請見 arkiv 服務的執行紀錄') }) }
     }
-    return { ok: false, message: $t('未知動作: {action}', { action }) }
+    return { ok: false, message: $t('無法辨識的動作：{action}', { action }) }
   }
 
   // C — rating write. UI value → backend value (db.set_rating: good/ng/review/None).
@@ -1298,10 +1378,11 @@
     items = items.map((m) => (m.id === id ? { ...m, rating: uiRating } : m))
     try {
       await api.setRating(id, backendVal)
+      if (items.length < total) refreshDays() // a day that is not all on the page is counted by the server
     } catch (e) {
       // revert on failure
       items = items.map((m) => (m.id === id ? { ...m, rating: prev } : m))
-      pushToast($t('rating 寫入失敗: {error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
+      pushToast($t('無法儲存評分：{error}', { error: e.message }), 'error')  // round-5 #43 — was a silent revert
     }
   }
 
@@ -1320,16 +1401,16 @@
       if (failed.length) {
         const bad = new Set(failed.map((f) => f.id))
         items = items.map((m) => (bad.has(m.id) && prev.has(m.id) ? { ...m, rating: prev.get(m.id) } : m))
-        pushToast($t('rating 寫入失敗 {failed}/{n} 支: {error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
+        pushToast($t('{n} 支素材中有 {failed} 支無法儲存評分：{error}', { failed: failed.length, n: ids.length, error: failed[0].error }), 'error')
       } else {
-        pushToast($t('已將 {n} 支設為 {label}', { n: ids.length, label: rateLabel(uiRating) }))
+        pushToast($t('已將 {n} 支素材設為「{label}」', { n: ids.length, label: RATE_LABELS[uiRating] }))
       }
+      if (items.length < total) refreshDays()
     } finally {
       bulkRateBusy = false
     }
   }
-  const RATE_LABELS = { good: 'GOOD', rev: 'REVIEW', ng: 'N·G' }
-  const rateLabel = (r) => (r === 'none' ? $t('未評分') : RATE_LABELS[r])
+  $: RATE_LABELS = { good: $t('可用'), rev: $t('待確認'), ng: 'N·G', none: $t('未評分') }
 
   // Persist the inspector's IN/OUT marks (debounced upstream in the inspector).
   // Optimistically fold into the local detail so re-opening the clip restores the
@@ -1339,7 +1420,7 @@
     try {
       await api.setInOut(id, inS ?? null, outS ?? null)
     } catch (e) {
-      pushToast($t('IN/OUT 寫入失敗: {error}', { error: e.message }), 'error')
+      pushToast($t('無法儲存 IN/OUT：{error}', { error: e.message }), 'error')
     }
   }
 </script>
@@ -1350,118 +1431,130 @@
   <TopBar panels bind:query onSearch={() => runSearch()} />
   <div class="body" class:overlay={$shell.poolMode === 'overlay'}>
     {#if $shell.poolMode === 'overlay'}
-      <button class="pooldim" aria-label={$t('關閉側欄')} on:click={closePoolOverlay}></button>
+      <button class="pooldim" aria-label={$t('關閉側邊欄')} on:click={closePoolOverlay}></button>
     {/if}
     {#if $shell.poolMode !== 'hidden'}
     <!-- Narrow window: the pool floats over the grid; picking anything in it
          (a project, pool, tag…) closes the drawer so the result is visible. -->
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="poolslot" on:click={(e) => e.target.closest('.proj.switchable, .poolrow, .tag') && closePoolOverlay()}>
-    <PoolSidebar live {liveProjects} {entitlement} onProject={canSwitchLibrary() ? onProjectClick : null} onAddLibrary={canSwitchLibrary() ? onAddLibrary : null} onRemoveLibrary={(p) => (removeLib = p)} {switching} {livePools} {liveTags} {liveCollections} {liveStorage} {liveCameras} {liveShotYears} onTag={onTagClick} {activeTag} onCollection={onCollectionClick} {activeCollection} onCamera={onCameraClick} {activeCamera} onShotYear={onShotYearClick} {activeShotYear} onShotDate={onShotDateClick} {activeShotDate} onPool={onPoolClick} {activePool} liveBins={binList} onBin={() => (window.location.hash = '#/bins')} />
+    <PoolSidebar live {liveProjects} {entitlement} onProject={canSwitchLibrary() ? onProjectClick : null} onAddLibrary={canSwitchLibrary() ? onAddLibrary : null} onRemoveLibrary={(p) => (removeLib = p)} {switching} {livePools} {liveTags} {liveCollections} allLoaded={!!stats && stats.total <= PAGE} {liveStorage} {liveCameras} {liveShotYears} onTag={onTagClick} {activeTag} onCollection={onCollectionClick} {activeCollection} onCamera={onCameraClick} {activeCamera} onShotYear={onShotYearClick} {activeShotYear} onShotDate={onShotDateClick} {activeShotDate} onPool={onPoolClick} {activePool} liveBins={binList} onBin={() => (window.location.hash = '#/bins')} />
     </div>
     {/if}
 
-    <main class="center">
+    <main class="center" class:tight bind:clientWidth={centerW}>
       <div class="toolrow">
         <div class="tr-main">
           <!-- One line: the library name already sits in the sidebar's PROJECTS list
                and the top-bar logo; a 28px display title here cost a whole row. -->
-          <div class="proj" title={projectName}>
+          <div class="proj" title={[projectName, ...headStats].join(' · ')}>
             <span class="projname">{projectName}</span>
-            <Mono dim style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">
-              · {#if stats && subsetTotal !== null}{subsetTotal} / {stats.total} items · {$t('篩選中')}{:else if stats}{stats.total} items · {Math.round(stats.total_duration_s || 0)}s · {Math.round(stats.total_size_mb || 0)} MB{:else}loading…{/if}
-            </Mono>
+            <span class="stats">{#each headStats as s}<span>· {s}</span>{/each}</span>
           </div>
-          <FilterRow bind:activeFilter bind:activeRating />
-          {#if view !== 'list'}<DensityToggle />{/if}
-          <ViewToggle bind:view />
+          <div class="tr-end">
+            <a
+              class="ak-btn tbtn"
+              href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
+              title={$t('排名檢視（顯示分數與摘要）')}
+            >{$t('排名 →')}</a>
+            <!-- List view sorts from its column headers; the grid has none, and the
+                 short list hides some of them, so both keep the menu. -->
+            {#if view !== 'list' || shortList}
+              {#if orderedBy === 'sort'}
+              <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
+                      title={$t('排序方式（搜尋結果依相關度排序；無拍攝日期的素材排在最後）')} aria-label={$t('排序')}>
+                {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
+              </select>
+              {:else if orderedBy === 'match'}
+              <select class="ak-input poolsort" disabled aria-label={$t('排序')}><option>{$t('依相關度')}</option></select>
+              {/if}
+            {/if}
+            <button
+              class="ak-btn tbtn metacsv"
+              on:click={() => exportMetadataCsv(null)}
+              disabled={!!exportBusy}
+              aria-busy={exportBusy === 'csv:all'}
+              title={$t('匯出整個素材庫的中繼資料（CSV，供 DaVinci Resolve 匯入）')}
+            >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
+            <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、仍可還原的原始檔）')}>{$t('回收桶')}</button>
+          </div>
         </div>
         <div class="tr-sub">
-          <a
-            class="ak-btn tbtn"
-            href={query.trim() ? `#/search-live?q=${encodeURIComponent(query.trim())}` : '#/search-live'}
-            title={$t('排名檢視（score + 摘要）')}
-          >{$t('排名 →')}</a>
+          <FilterRow bind:activeFilter bind:activeRating />
           <div class="tr-end">
-          <!-- List view sorts from its column headers; the grid has none, so it keeps the menu. -->
-          {#if view !== 'list'}
-            <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
-                    title={$t('排序（搜尋結果依相關度；沒有拍攝日期的排最後）')} aria-label={$t('排序')}>
-              {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
-            </select>
-          {/if}
-          <button
-            class="ak-btn tbtn metacsv"
-            on:click={() => exportMetadataCsv(null)}
-            disabled={!!exportBusy}
-            aria-busy={exportBusy === 'csv:all'}
-            title={$t('匯出整庫 metadata CSV（DaVinci Resolve）')}
-          >{exportBusy === 'csv:all' ? 'CSV …' : 'CSV ↓'}</button>
-          <button class="ak-btn tbtn" on:click={() => (trashOpen = true)} title={$t('回收桶（已刪除、可還原）')}>{$t('回收桶')}</button>
+            {#if view !== 'list'}<DensityToggle />{/if}
+            <ViewToggle bind:view />
           </div>
         </div>
       </div>
 
       {#if picked.length}
-        <div class="exportbar">
-          <Mono style="font-size:11px;letter-spacing:0.04em;">{$t('已選 {n} 支', { n: picked.length })}</Mono>
-          <div class="expbtns">
-            <span class="barlabel">{$t('評分')}</span>
-            {#each ['good', 'rev', 'ng', 'none'] as r}
-              <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
-                      title={r === 'none' ? $t('清除所選的評分') : $t('所選全部設為 {label}', { label: rateLabel(r) })}
-              >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
-            {/each}
-            <div class="barvrule"></div>
-            <span class="barlabel">{$t('時間軸')}</span>
-            {#each EXPORT_FMTS as fmt}
-              <button class="ak-btn expbtn" on:click={() => exportTimeline(fmt)}
-                      disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
-              >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
-            {/each}
-            <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選 metadata CSV')}
-                    disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
-            >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
-            <div class="barvrule"></div>
-            <span class="barlabel">{$t('精選集')}</span>
-            <select class="ak-input binsel" bind:value={targetBinId} disabled={!projectRegName}
-                    title={projectRegName ? '' : $t('本專案未登記，無法加入精選集')}>
-              <option value="">{$t('選精選集…')}</option>
-              {#each binList as b}<option value={b.id}>{b.name}（{b.item_count}）</option>{/each}
-            </select>
-            <input class="ak-input binnew" placeholder={$t('新精選集…')} bind:value={newBinName} disabled={!projectRegName}
-                   on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
-            <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
-                    title={projectRegName ? $t('加入跨庫精選集') : $t('本專案未登記（設定→跨庫專案）')}>{$t('加入精選集')}</button>
-            <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
-            <div class="barvrule"></div>
-            <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選（移至回收桶，可還原）')}>{$t('刪除')}</button>
-            <button class="ak-btn expbtn clear" on:click={clearPicks}>{$t('清除')}</button>
+        <div class="exportbar" class:short={shortBar}>
+          <div class="bargroups">
+            <div class="bargroup">
+              <Mono style="font-size:11px;letter-spacing:0.04em;white-space:nowrap;">{$t('已選取 {n} 支', { n: picked.length })}</Mono>
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('評分')}>
+              <span class="barlabel">{$t('評分')}</span>
+              {#each ['good', 'rev', 'ng', 'none'] as r}
+                <button class="ak-btn expbtn" on:click={() => rateBulk(r)} disabled={bulkRateBusy}
+                        title={r === 'none' ? $t('清除所選素材的評分') : $t('將所選素材設為「{label}」', { label: RATE_LABELS[r] })}
+                >{r === 'none' ? '—' : RATE_LABELS[r]}</button>
+              {/each}
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('時間軸')}>
+              <span class="barlabel">{$t('時間軸')}</span>
+              {#each EXPORT_FMTS as fmt}
+                <button class="ak-btn expbtn" on:click={() => exportTimeline(fmt)}
+                        disabled={!!exportBusy} aria-busy={exportBusy === `timeline:${fmt}`}
+                >{fmt.toUpperCase()}{exportBusy === `timeline:${fmt}` ? ' …' : ''}</button>
+              {/each}
+              <button class="ak-btn expbtn" on:click={() => exportMetadataCsv(picked)} title={$t('匯出所選素材的中繼資料（CSV，供 DaVinci Resolve 匯入）')}
+                      disabled={!!exportBusy} aria-busy={exportBusy === 'csv:picked'}
+              >CSV{exportBusy === 'csv:picked' ? ' …' : ''}</button>
+            </div>
+            <div class="bargroup" role="group" aria-label={$t('精選集')}>
+              <span class="barlabel">{$t('精選集')}</span>
+              <select class="ak-input binsel" bind:value={targetBinId} disabled={!projectRegName}
+                      title={projectRegName ? '' : $t('目前的素材庫不在專案清單中，無法加入精選集')}>
+                <option value="">{$t('選擇精選集…')}</option>
+                {#each binList as b}<option value={b.id}>{b.name} · {b.item_count}</option>{/each}
+              </select>
+              <input class="ak-input binnew" placeholder={$t('新增精選集…')} bind:value={newBinName} disabled={!projectRegName}
+                     on:keydown={(e) => e.key === 'Enter' && addPicksToBin()} />
+              <button class="ak-btn expbtn" on:click={addPicksToBin} disabled={!projectRegName}
+                      title={projectRegName ? $t('加入跨素材庫的精選集') : $t('此素材庫不在專案清單中，請先至「設定 → 專案」加入清單')}>{$t('加入精選集')}</button>
+              <a class="ak-btn expbtn" href="#/bins" title={$t('檢視精選集')}>★</a>
+            </div>
+            <div class="bargroup">
+              <button class="ak-btn expbtn danger" on:click={askDeleteBulk} title={$t('刪除所選素材（素材庫資料夾內的原始檔會移至回收桶）')}>{$t('刪除')}</button>
+              <button class="ak-btn expbtn clear" on:click={clearPicks}>{$t('清除')}</button>
+            </div>
           </div>
         </div>
       {/if}
 
       <div class="gridwrap">
         {#if sampleInfo?.loaded && stats?.total}
-          <div class="samplebar">
-            <Mono dim>{$t('範例素材 · {n} 支 CC-BY 示範片 — 換成你自己的素材時可移除', { n: sampleInfo.media_ids?.length || 4 })}</Mono>
+          <div class="samplebar" bind:offsetHeight={samplebarH}>
+            <Mono dim>{$t('範例素材 · {n} 支 CC BY 授權的示範影片，匯入實際素材後可移除', { n: sampleInfo.media_ids?.length || 4 })}</Mono>
             <button class="ak-btn sm" on:click={removeSampleAction} disabled={removingSample}>
-              {removingSample ? $t('移除中…') : $t('移除範例')}
+              {removingSample ? $t('移除中…') : $t('移除範例素材')}
             </button>
           </div>
         {/if}
         {#if state === 'loading'}
-          <div class="msg"><Mono dim>loading…</Mono></div>
+          <div class="msg"><Mono dim>{$t('載入中…')}</Mono></div>
         {:else if readyState === 'unreachable'}
           <div class="msg readypanel">
-            <Eyebrow>◇ BACKEND UNREACHABLE</Eyebrow>
-            <Mono dim>{$t('後端沒有回應 — 伺服器還在啟動、或還沒開。')}</Mono>
-            <div class="readyactions"><button class="ak-btn" on:click={load}>Retry</button></div>
+            <Eyebrow>◇ {$t('arkiv 服務沒有回應')}</Eyebrow>
+            <Mono dim>{$t('arkiv 服務可能正在啟動，或尚未執行。')}</Mono>
+            <div class="readyactions"><button class="ak-btn" on:click={load}>{$t('重試')}</button></div>
           </div>
         {:else if readyState === 'notready' && !stats?.total}
           <div class="msg readypanel">
-            <Eyebrow>◇ SETUP INCOMPLETE</Eyebrow>
-            <Mono dim>{$t('arkiv 需要這些才能索引 / 搜尋：')}</Mono>
+            <Eyebrow>◇ {$t('設定尚未完成')}</Eyebrow>
+            <Mono dim>{$t('索引與搜尋功能需要下列項目：')}</Mono>
             <ul class="checklist">
               {#each Object.entries(health?.checks || {}) as [name, c]}
                 {#if !c.ok}
@@ -1470,35 +1563,37 @@
               {/each}
             </ul>
             <div class="readyactions">
-              <button class="ak-btn" on:click={load}>Recheck</button>
-              <a class="ak-btn" href="#/settings">Settings</a>
+              <button class="ak-btn" on:click={load}>{$t('重新檢查')}</button>
+              <a class="ak-btn" href="#/settings">{$t('設定')}</a>
             </div>
           </div>
         {:else if state === 'error'}
-          <div class="msg"><Mono style="color:var(--cyan);">ERROR: {err}</Mono></div>
+          <div class="msg"><Mono>{$t('錯誤：{error}', { error: err })}</Mono></div>
         {:else if readyState === 'ready' && stats?.total === 0}
           <div class="msg readypanel">
-            <Eyebrow>Library is empty</Eyebrow>
-            <Mono dim>{$t('打一句中文或英文，五年素材唰跳出 — 先載個範例庫試搜。')}</Mono>
+            <Eyebrow>{$t('素材庫中尚無素材')}</Eyebrow>
+            <Mono dim>{$t('輸入一句中文或英文，即可搜尋整個素材庫。可先載入範例素材庫試用。')}</Mono>
             <div class="readyactions">
-              <button class="ak-btn" on:click={onSeed} disabled={seeding}>{seeding ? 'Loading…' : 'Load sample library'}</button>
-              <a class="ak-btn" href="#/ingest-setup">or ingest your footage</a>
+              <button class="ak-btn" on:click={onSeed} disabled={seeding}>{seeding ? $t('載入中…') : $t('載入範例素材庫')}</button>
+              <a class="ak-btn" href="#/ingest-setup">{$t('或匯入素材')}</a>
             </div>
           </div>
         {:else if visible.length === 0}
-          <div class="msg"><Eyebrow>No media</Eyebrow><Mono dim>{$t('清搜尋或篩選。')}</Mono></div>
+          <div class="msg"><Eyebrow>{$t('沒有符合的素材')}</Eyebrow><Mono dim>{$t('請清除搜尋文字或篩選條件。')}</Mono></div>
         {:else if view === 'list'}
           <table class="medialist" class:picking={picked.length > 0}>
             <thead>
               <tr>
                 <th class="c-thumb"></th>
-                <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（Good → Review → N·G → 未評）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
-                <th>{$t('解析度')}</th>
-                <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依時長排序（再按一次反向）')}>{$t('時長')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依容量排序（再按一次反向）')}>{$t('容量')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('shot', poolSort)} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次反向；沒有拍攝日期的排最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('date', poolSort)} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', poolSort)}</span></button></th>
+                <th class="c-name"><button class="sorth" class:on={columnArrow('name', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次改為反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('rating', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', shownSort)}</span></button></th>
+                {#if !shortList}<th>{$t('解析度')}</th>{/if}
+                <th><button class="sorth" class:on={columnArrow('duration', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('duration')} title={$t('依長度排序（再按一次改為反向）')}>{$t('長度')}<span class="arrow">{columnArrow('duration', shownSort)}</span></button></th>
+                {#if !shortList}
+                <th><button class="sorth" class:on={columnArrow('size', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('size')} title={$t('依檔案大小排序（再按一次改為反向）')}>{$t('大小')}<span class="arrow">{columnArrow('size', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('shot', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次改為反向；無拍攝日期的素材排在最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('date', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次改為反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', shownSort)}</span></button></th>
+                {/if}
               </tr>
             </thead>
             <tbody>
@@ -1506,48 +1601,63 @@
                 <tr
                   class:sel={m.id === selectedId}
                   class:ng={m.rating === 'ng'}
+                  use:asker.watch={m.pending ? m.id : null}
                   on:click={() => (selectedId = m.id)}
                 >
                   <td class="c-thumb">
                     <input
                       type="checkbox"
                       class="lpick"
+                      title={$t('選取此素材')}
+                      aria-label={$t('選取此素材')}
                       checked={pickedSet.has(m.id)}
                       on:click|stopPropagation={() => togglePick(m.id)}
                     />
                     {#if m.thumb}<img src={m.thumb} alt="" />{:else}<div class="lthumbph" class:audio={m.kind === 'audio'}></div>{/if}
                   </td>
-                  <td class="c-name" title={m.name}>{m.name}</td>
+                  <td class="c-name" title={m.name}>
+                    <span class="lname">{m.name}</span>
+                    {#if shortList}<span class="lsub">{#each shortCells(m) as c}<span>{c}</span>{/each}</span>{/if}
+                  </td>
                   <td><Rating value={m.rating} /></td>
-                  <td class="mono">{m._raw?.width && m._raw?.height ? `${m._raw.width}×${m._raw.height}` : '—'}</td>
+                  {#if !shortList}<td class="mono">{fmtRes(m) || '—'}</td>{/if}
                   <td class="mono">{m.dur}</td>
+                  {#if !shortList}
                   <td class="mono">{m.size}</td>
                   <!-- 拍攝日讀不到就顯示「—」，不 fallback 到入庫日（理由見 toCard 的 shot） -->
                   <td class="mono">{fmtDate(m.shot)}</td>
-                  <td class="mono">{fmtDate(m._raw?.processed_at)}</td>
+                  <td class="mono">{fmtDate(localTime(m._raw?.processed_at))}</td>
+                  {/if}
                 </tr>
               {/each}
             </tbody>
           </table>
         {:else}
-          <div class="mediagrid" style="--card-min:{DENSITY_PX[$gridDensity]}px">
-            {#each visible as m (m.id)}
-              <MediaCard
-                {m}
-                {theme}
-                thumbUrl={m.thumb}
-                selected={m.id === selectedId}
-                hover={m.id === hoverId}
-                selectable={true}
-                dragOut={canDragOut()}
-                checked={pickedSet.has(m.id)}
-                picking={picked.length > 0}
-                compact={$gridDensity === 's'}
-                on:toggle={(e) => togglePick(e.detail)}
-                on:click={() => (selectedId = m.id)}
-                on:mouseenter={() => (hoverId = m.id)}
-                on:mouseleave={() => (hoverId = null)}
-              />
+          <div class="clips" bind:clientWidth={gridW} style="--slots:{slots};--picture-h:{pictureHeight(gridW, slots)}px;--dayhead-top:{sampleInfo?.loaded && stats?.total ? samplebarH : 0}px">
+            {#each days as day (day.clips[0].id)}
+              {#if headed}<DayHead date={day.date} facts={dayFacts(day)} />{/if}
+              <div class="cliprow" class:small={$gridDensity === 's'}>
+                {#each layOut(day.clips, widest) as { m, n } (m.id)}
+                  <MediaCard
+                    {m}
+                    {theme}
+                    shown={pictures(m, n)}
+                    fact={shownSort.startsWith('size') ? m.size : clipLength(m.sec)}
+                    selected={m.id === selectedId}
+                    hover={m.id === hoverId}
+                    selectable={true}
+                    dragOut={canDragOut()}
+                    checked={pickedSet.has(m.id)}
+                    picking={picked.length > 0}
+                    compact={$gridDensity === 's'}
+                    watch={asker.watch}
+                    on:toggle={(e) => togglePick(e.detail)}
+                    on:click={() => (selectedId = m.id)}
+                    on:mouseenter={() => (hoverId = m.id)}
+                    on:mouseleave={() => (hoverId = null)}
+                  />
+                {/each}
+              </div>
             {/each}
           </div>
         {/if}
@@ -1556,7 +1666,7 @@
           <div class="loadmore">
             <Mono dim>{$t('顯示 {shown} / {total} 支', { shown: items.length, total })}</Mono>
             <button class="ak-btn" on:click={loadMore} disabled={loadingMore}>
-              {loadingMore ? $t('載入中…') : $t('載入更多 (+{n})', { n: Math.min(PAGE, total - items.length) })}
+              {loadingMore ? $t('載入中…') : $t('載入更多（+{n}）', { n: Math.min(PAGE, total - items.length) })}
             </button>
           </div>
         {/if}
@@ -1572,6 +1682,8 @@
         videoSrc={inspVideoSrc}
         fps={inspectorMedia ? inspectorMedia.fpsExact : null}
         peaks={inspPeaks}
+        frames={detailLive && clipFrames(detailLive, api.thumbUrlFromPath)}
+        segments={_displaySegs}
         pathLabel={inspPath}
         transcriptLines={inspTranscript}
         {startAt}
@@ -1581,7 +1693,6 @@
         {onViewLang}
         {onActivateLang}
         onCorrect={canCorrect ? correctTranscript : null}
-        frameDescriptions={inspFrames}
         frameScenes={inspScenes}
         tags={inspTags}
         canonicalTags={inspCanonTags}
@@ -1618,11 +1729,11 @@
     open={!!confirmDel}
     title={confirmDel ? (confirmDel.kind === 'bulk' ? $t('刪除所選素材') : $t('刪除素材')) : $t('確認')}
     message={confirmDel
-      ? $t('確定要將「{label}」移至回收桶嗎？', { label: confirmDel.label }) + '\n' +
-        $t('原始檔會保留 30 天，可從回收桶還原；') + '\n' +
-        $t('但標籤、評分／備註、IN/OUT、手改逐字稿不會隨還原回來。')
+      ? $t('要刪除「{label}」嗎？', { label: confirmDel.label }) + '\n' +
+        $t('原始檔若位於素材庫資料夾內，會移至回收桶，之後可還原；若位於其他位置，則保留在原處。') + '\n' +
+        $t('標籤、評分、備註、人物標註、IN/OUT、逐字稿與精選集中的項目會一併刪除，且無法還原。')
       : ''}
-    confirmLabel={$t('移至回收桶')}
+    confirmLabel={$t('刪除')}
     danger={true}
     busy={delBusy}
     on:confirm={confirmDelete}
@@ -1631,8 +1742,8 @@
 
   <ConfirmDialog
     open={!!removeLib}
-    title={removeLib ? $t('從清單移除「{name}」？', { name: removeLib.name }) : null}
-    message={$t('只是從素材庫清單拿掉，資料夾與裡面的檔案都不會動，之後可以再加回來。移除後，精選集裡來自這個庫的項目會顯示「未登記」，直到再加回來。')}
+    title={removeLib ? $t('要從清單移除「{name}」嗎？', { name: removeLib.name }) : null}
+    message={$t('僅從專案清單移除，資料夾與其中的檔案都不受影響，之後可重新加入。移除後，精選集中來自此素材庫的項目會顯示「不在專案清單」；以相同名稱重新加入後即恢復。')}
     confirmLabel={$t('移除')}
     busy={removeLibBusy}
     on:confirm={confirmRemoveLibrary}
@@ -1643,7 +1754,7 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; position: relative; display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); position: relative; display: grid; grid-template-rows: 52px 1fr; background: var(--bg); color: var(--ink); overflow: hidden; margin: 0 auto; }
   /* Column widths come from prefs.js `shell` (window width → shellLayout.js).
      Children are placed explicitly so a hidden panel (0-width column, element
      not rendered) can't pull the grid into its slot. */
@@ -1659,29 +1770,35 @@
   }
   .pooldim {
     position: absolute; inset: 0; z-index: 19; border: 0; padding: 0; margin: 0;
-    background: color-mix(in srgb, var(--bg) 55%, transparent); cursor: pointer;
+    background: var(--bg); opacity: 0.55; cursor: pointer;
   }
   .center { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-  /* Row 1 is the design's tool row (01 / 01a): title + stats left, kind/rating
-     filters + view toggle right. Row 2 holds what the design doesn't draw but the
-     app needs — pool search, 排名, CSV, 回收桶 — as a quieter utility line. Both
-     wrap on a narrow window instead of clipping (the artboard is overflow:hidden).
+  /* Row 1: which library this is, and what to do with all of it (ranked search,
+     sort, CSV, trash). Row 2: what the grid shows (kind, rating) and how (card
+     size, grid / list). With the filters on row 1 the title had 130px left at
+     1440 and the whole bar took three rows at 1120. Both rows can still wrap
+     rather than clip (the artboard is overflow:hidden).
      Every control is --tb-h tall so they share a baseline. */
   .toolrow { --tb-h: 26px; display: flex; flex-direction: column; gap: 10px; padding: 14px 22px 10px; border-bottom: 1px solid var(--rule); }
   .tr-main, .tr-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
   .tr-main { gap: 10px 14px; }
+  /* A narrow middle column (both panels open at 1100-1280): the same buttons with
+     less air. FilterRow, DensityToggle and ViewToggle read these three. */
+  .tight .toolrow { --tb-pad: 6px; --tb-track: 0.02em; --tb-gap: 2px; }
+  .tight .tr-end { gap: 8px 6px; }
+  .tight .tbtn { padding: 0 8px; letter-spacing: 0.04em; }
+  .tight .poolsort { padding: 0 20px 0 7px; letter-spacing: 0; background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%; }
   /* Right-hand groups wrap as a unit and stay on the right edge. */
-  .tr-end { display: flex; align-items: center; gap: 8px 10px; margin-left: auto; }
-  /* flex-basis 0 + ellipsis: the title block gives up width first, so the filters
-     and view toggle stay on the title's line in a 780px center column. */
-  /* The name keeps its width (up to 60% of the block); the stats line after it
-     is what ellipsizes when the filters crowd the row. */
-  .proj { flex: 1 1 0; min-width: 150px; overflow: hidden; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-  .proj :global(*) { overflow: hidden; text-overflow: ellipsis; }
-  .projname { font-family: var(--ak-sans); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); flex: 0 0 auto; max-width: 60%; }
-  .proj :global(.ak-mono), .proj > :global(:last-child) { flex: 1 1 auto; min-width: 0; }
-  /* min-width so the search shrinks then WRAPS rather than collapsing the buttons
-     off-screen. */
+  .tr-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 10px; margin-left: auto; }
+  /* The title block takes what the buttons leave. The name keeps its width (up to
+     60% of the block); of the stats after it, the ones that don't fit wrap to a
+     second line that is cut off: a whole value goes, never half of one. */
+  .proj { flex: 1 1 0; min-width: 110px; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .projname { font-family: var(--ak-sans); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); flex: 0 0 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+  .stats {
+    flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 6px; height: 16px; overflow: hidden;
+    font-family: var(--ak-mono); font-size: 11px; line-height: 16px; letter-spacing: 0.04em; color: var(--quiet);
+  }
   .tbtn { font-size: 10px; height: var(--tb-h); box-sizing: border-box; padding: 0 12px; display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; }
   /* A <select> is not covered by input.ak-input, so WKWebView drew its own rounded
      control; square it off to match the buttons beside it. */
@@ -1704,12 +1821,13 @@
     padding: 8px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2);
   }
   .samplebar .ak-btn.sm { padding: 3px 10px; font-size: 11px; }
-  /* G9: prototype card width = 198px (runtime-measured from the 1400px design canvas).
-     repeat(4,1fr) ballooned cards on wide windows (310px @1920) and squeezed them on
-     narrow (168px @1280). auto-fill holds the design rhythm and reflows column count;
-     auto-fill (not auto-fit) so a sparse last row keeps card size instead of stretching. */
-  /* --card-min: S / M / L from the density toggle (prefs DENSITY_PX; M = 198). */
-  .mediagrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min, 198px), 1fr)); gap: 1px; padding: 22px; background: var(--rule); }
+  /* A clip spans one slot per picture (MediaCard), so every full row ends flush. */
+  .clips { margin: 0 22px; }
+  .cliprow {
+    display: grid; grid-template-columns: repeat(var(--slots, 5), minmax(0, 1fr));
+    gap: 18px 14px; padding: 16px 0 22px;
+  }
+  .cliprow.small { row-gap: 12px; padding: 14px 0 18px; }
 
   /* G1 list view — design 01a: 16:9 thumbs at 110px, mono throughout, values in
      the quiet tone with only the filename at full ink, selection as a 2px left bar
@@ -1717,7 +1835,7 @@
   .medialist { width: 100%; border-collapse: collapse; font-family: var(--ak-mono); font-size: 11px; }
   .medialist thead th {
     position: sticky; top: 0; z-index: 1; background: var(--bg);
-    text-align: left; padding: 10px 7px 8px; border-bottom: 1px solid var(--rule);
+    text-align: left; padding: 5px 7px 3px; border-bottom: 1px solid var(--rule);
     font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase;
     color: var(--quiet); font-weight: 400; white-space: nowrap;
   }
@@ -1727,27 +1845,42 @@
      there (fixed width) so switching the active column doesn't shift labels. */
   .sorth {
     font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
-    background: none; border: none; padding: 0; margin: 0; cursor: pointer;
+    background: none; border: none; padding: 0; margin: 0; cursor: pointer; min-height: 24px;
     display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
   }
   .sorth:hover, .sorth.on { color: var(--ink); }
+  .sorth:disabled { color: inherit; cursor: default; }
   .sorth .arrow { display: inline-block; width: 8px; text-align: center; }
   .medialist tbody tr { cursor: pointer; border-bottom: 1px solid var(--rule); }
   .medialist tbody tr:hover { background: var(--surface); }
   .medialist tbody tr.sel { background: var(--surface); box-shadow: inset 2px 0 0 var(--invert); }
-  .medialist tbody tr.ng { opacity: 0.55; }
-  .medialist tbody tr.ng td.c-name { text-decoration: line-through; }
+  /* N·G steps back by its picture and a struck-out name; fading the whole row took
+     its text down to 2:1. */
+  .medialist tbody tr.ng .c-thumb img, .medialist tbody tr.ng .lthumbph { opacity: 0.45; }
+  .medialist tbody tr.ng .lname { color: var(--quiet); text-decoration: line-through; }
   .medialist td { padding: 7px; vertical-align: middle; white-space: nowrap; color: var(--quiet); }
   /* max-width:0 + width:100% lets the name column absorb the slack and ellipsize,
      so the date columns stay on screen at 1400px instead of being cut off. */
-  .medialist td.c-name { color: var(--ink); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; }
+  .medialist td.c-name { color: var(--ink); font-size: 11.5px; max-width: 0; width: 100%; }
+  .lname { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .lsub { display: flex; flex-wrap: wrap; column-gap: 10px; margin-top: 3px; font-size: 10.5px; color: var(--quiet); }
   /* The design has no checkbox column — a column of its own pushed the thumbnails
      27px right of the 22px line the title and toolbar sit on. The box rides on the
      thumbnail's top-left corner instead (as on a grid card) and shows on hover, when
      checked, or while anything is picked, so multi-select stays one click away. */
   .c-thumb { width: 110px; position: relative; }
-  .medialist td.c-thumb .lpick { position: absolute; top: 11px; left: 26px; z-index: 1; margin: 0; opacity: 0; }
-  .medialist tr:hover .lpick, .medialist .lpick:checked, .medialist.picking .lpick { opacity: 1; }
+  /* The input is the 24px target, the box in it is drawn like a card's. */
+  .medialist td.c-thumb .lpick {
+    position: absolute; top: 8px; left: 23px; z-index: 1; margin: 0; opacity: 0;
+    appearance: none; -webkit-appearance: none; width: 24px; height: 24px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; background: none; border: none;
+  }
+  .lpick::before {
+    content: ''; width: 18px; height: 18px; box-sizing: border-box; border: 1px solid rgba(243, 242, 238, 0.5);
+    background: rgba(10, 10, 12, 0.7); font: 700 11px/16px var(--ak-mono); text-align: center;
+  }
+  .lpick:checked::before { content: '✓'; background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
+  .medialist tr:hover .lpick, .medialist .lpick:checked, .medialist .lpick:focus-visible, .medialist.picking .lpick { opacity: 1; }
   .medialist td.c-thumb img, .medialist td.c-thumb .lthumbph {
     width: 110px; height: 62px; object-fit: cover; display: block; background: var(--surface-2);
   }
@@ -1759,21 +1892,28 @@
   .readyactions { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
   .readyactions .ak-btn { text-decoration: none; }
   .loadmore { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px 22px; border-top: 1px solid var(--rule); }
-  .exportbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    padding: 9px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2);
+  .exportbar { padding: 9px 22px; border-bottom: 1px solid var(--rule); background: var(--surface-2); }
+  /* A group stays in one piece when the bar wraps. The rule between two groups hangs in the gap
+     on the left of the second one: at the start of a row that is outside the box and clipped, so
+     no row begins or ends with a stray rule. The 3px keep the focus outline from being clipped. */
+  .bargroups { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: -3px; padding: 3px; overflow: hidden; }
+  .bargroup { display: flex; align-items: center; gap: 6px; position: relative; min-height: 24px; }
+  .bargroup + .bargroup::before {
+    content: ''; position: absolute; left: -12px; top: 4px; bottom: 4px; width: 1px; background: var(--rule-hi);
   }
-  .expbtns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .expbtn { font-size: 10px; padding: 5px 10px; text-decoration: none; }
-  .expbtn.clear { opacity: 0.7; }
+  .short .barlabel { display: none; }
+  .short .expbtn { padding: 5px 8px; }
+  .expbtn { font-size: 10px; padding: 5px 10px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; box-sizing: border-box; }
+  .expbtn.clear { color: var(--quiet); }
   .expbtn:disabled { opacity: 0.4; cursor: default; }
   /* B11: other exports dim while one runs; the running one stays legible */
   .expbtn[aria-busy='true'] { opacity: 1; cursor: progress; }
   .metacsv:disabled { opacity: 0.4; cursor: default; }
   .metacsv[aria-busy='true'] { opacity: 1; cursor: progress; }
   .barlabel { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--quiet); }
-  .barvrule { width: 1px; height: 16px; background: var(--rule-hi); margin: 0 4px; }
-  .binsel, .binnew { font-size: 10px; padding: 4px 6px; }
+  .binsel, .binnew { font-size: 10px; min-height: 24px; box-sizing: border-box; }
+  .binnew { padding: 4px 6px; }
+  .binsel { padding: 4px 20px 4px 6px; }
   .binnew { width: 110px; }
   .binsel:disabled, .binnew:disabled { opacity: 0.4; }
 </style>

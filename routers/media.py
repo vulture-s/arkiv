@@ -30,9 +30,12 @@ import commands
 import config
 import corrections
 import db
+import filmstrip
+import framelines
 import media_delete
 import mediatypes
 import progress
+import search_match
 import search_syntax
 import tag_quality
 import transcript_compare
@@ -280,46 +283,6 @@ def shoot_date_facets(
     return db.get_shoot_date_facets()
 
 
-def _attach_match_times(items, semantic, q):
-    """Set ``match_start_s`` on each page item whose hit lives in the transcript:
-    where the matched chunk begins (semantic) or where the query first appears
-    (keyword). Absent when the hit is in tags/frames/filename, or the time cannot
-    be placed with confidence — the UI then just opens the clip at 0, as before.
-    One query for the page; never fails the search."""
-    wanted = {}
-    for rec in items:
-        sem = semantic.get(rec["id"])
-        if sem is not None:
-            if sem.get("chunk_type") == "transcript" and sem.get("excerpt"):
-                wanted[rec["id"]] = sem["excerpt"]
-        elif q:
-            wanted[rec["id"]] = q
-    if not wanted:
-        return
-    try:
-        import transcript_time
-        ids = list(wanted)
-        with db.get_conn() as conn:
-            rows = conn.execute(
-                "SELECT id, transcript, segments_json FROM media WHERE id IN ({0})".format(
-                    ",".join("?" * len(ids))),
-                ids,
-            ).fetchall()
-        times = {}
-        for row in rows:
-            r = dict(row)
-            t = transcript_time.locate_text(r.get("transcript") or "", r.get("segments_json"),
-                                            wanted[r["id"]])
-            if t is not None:
-                times[r["id"]] = round(t, 2)
-    except Exception as exc:  # a timestamp is a convenience; the results must still return
-        _logging.getLogger(__name__).warning("match time lookup failed: %s", exc)
-        return
-    for rec in items:
-        if rec["id"] in times:
-            rec["match_start_s"] = times[rec["id"]]
-
-
 @router.get("/api/media")
 def list_media(
     offset: int = 0,
@@ -352,6 +315,8 @@ def list_media(
         tags_by_id = _get_tags_bulk([rec["id"] for rec in records])
         for rec in records:
             rec["tags"] = tags_by_id.get(rec["id"], [])
+        search_match.attach_descriptions(records)
+        filmstrip.attach(records)
         return {"items": records, "total": len(records), "search": True}
     # `camera:a7s3 tag:海邊 …` in the search box → typed filters (search_syntax).
     # `q` is narrowed to the free text; the filters become one SQL predicate that
@@ -498,8 +463,9 @@ def list_media(
                 if tid not in lexical_ids:
                     lexical_ids.append(tid)
         else:
-            # Filters only, no text: the matching set IS the result, newest first.
-            lexical_ids = sorted(cond_ids, reverse=True)[:SEARCH_CAP]
+            # Filters only, no text: the matching set IS the result, in the order
+            # the caller asked for, like the list without a filter.
+            lexical_ids = db.in_order(cond_ids, sort)[:SEARCH_CAP]
 
         # Stable, offset-independent ordering: semantic hits by score desc, then
         # lexical hits in id order, de-duplicated. Capped at SEARCH_CAP.
@@ -524,7 +490,7 @@ def list_media(
                 rec["match_type"] = "semantic"
             else:
                 rec["score"] = None
-                rec["excerpt"] = (rec.get("transcript") or "")[:300] or rec.get("filename") or ""
+                rec["excerpt"] = rec.get("filename") or ""
                 rec["match_type"] = "text"
             records_by_id[mid] = rec
         ordered = [records_by_id[mid] for mid in ordered_ids if mid in records_by_id]
@@ -533,8 +499,13 @@ def list_media(
         tags_by_id = _get_tags_bulk([rec["id"] for rec in items])
         for rec in items:
             rec["tags"] = tags_by_id.get(rec["id"], [])
-        _attach_match_times(items, semantic, q)
-        resp = {"items": items, "total": total, "search": True}
+        lines = search_match.attach_descriptions(items)
+        if q:
+            search_match.attach_matches(items, lines, semantic, q)
+        else:    # nothing was searched for, so there is no one picture to show
+            filmstrip.attach(items)
+        # `ranked`: closest first, so `sort` was not used.
+        resp = {"items": items, "total": total, "search": True, "ranked": bool(q)}
         if parsed is not None:
             resp["parsed"] = parsed
         if search_warning:
@@ -563,8 +534,39 @@ def list_media(
     for rec in records:
         _resolve_record(rec)
         rec["tags"] = tags_by_id.get(rec["id"], [])
+    search_match.attach_descriptions(records)
+    filmstrip.attach(records)
 
-    return {"items": records, "total": total, "search": False}
+    answer = {"items": records, "total": total, "search": False}
+    if offset == 0 and sort in ("shot_new", "shot_old"):
+        answer["days"] = db.get_shoot_day_totals(**filters)
+    return answer
+
+
+# Before /api/media/{media_id}, or that route takes "match-lines" for an id.
+@router.get("/api/media/match-lines")
+def match_lines(
+    q: str,
+    ids: str,
+    _tok: dict = Depends(require_scopes("videos_read")),
+):
+    """For search results marked `match_pending`: which of each clip's sentences is
+    nearest to the query in meaning, in the fields the search itself uses. A clip
+    with nothing to show is left out; at most 8 clips per call."""
+    try:
+        text, _ = search_syntax.parse(q)
+    except search_syntax.QueryError as exc:
+        raise HTTPException(422, str(exc))
+    records = _get_light_records_by_ids((_parse_ids_query(ids) or [])[:8])
+    lines = framelines.lines_by_media([rec["id"] for rec in records])
+    if not text or not lines:
+        return {"items": []}
+    try:
+        found = search_match.nearest_matches(records, lines, text)
+    except Exception as exc:    # no embedding service: the rows keep what they have
+        _logging.getLogger(__name__).warning("match line lookup failed: %s", exc)
+        return {"items": [], "search_degraded": True}
+    return {"items": [dict(found[rec["id"]], id=rec["id"]) for rec in records if rec["id"] in found]}
 
 
 @router.get("/api/media/{media_id}")
@@ -577,6 +579,7 @@ def get_media_detail(
     if not rec:
         raise HTTPException(404, "找不到")
     _resolve_record(rec)
+    search_match.attach_descriptions([rec])
     # Structured frame analysis data
     rec["frames"] = [_resolve_frame(frame) for frame in db.get_frames(media_id)]
     if rec.get("editability_score") is None:
@@ -681,7 +684,7 @@ def get_media_waveform(
         raise HTTPException(404, "找不到檔案")
     peaks = _compute_waveform(str(file_path), bins)
     if peaks is None:
-        raise HTTPException(500, "波形計算失敗")
+        raise HTTPException(500, "無法產生波形圖")
     payload = {"media_id": media_id, "bins": bins, "peaks": peaks}
     try:
         # audit L5: atomic write (tmp + os.replace) — a direct write_text could
@@ -1005,7 +1008,7 @@ def retranscribe_media(
     if not Path(media_path).exists():
         # fable-audit 2026-07-12: don't leak the resolved absolute path in the
         # error body — surface the PROJECT_ROOT-relative/basename form (Phase 16.2).
-        raise ApiError(400, "找不到媒體檔案：{path}", path=_display_path(rec.get('path') or ''))
+        raise ApiError(400, "找不到素材檔案：{path}", path=_display_path(rec.get('path') or ''))
     # The ingest slot (audit H3) exists to stop two whisper decodes running at
     # once — that is the OOM guard on a 16 GB box. Every batch path takes it;
     # this one never did. So starting a batch and then clicking one clip's
@@ -1016,19 +1019,20 @@ def retranscribe_media(
     # retranscribed twice, which the slot would happily allow once the first one
     # finished. The per-id one is also what gives the status endpoint an identity.
     if not transcribe_jobs.start(media_id, stage="queued"):
-        raise HTTPException(409, "這支素材的轉錄正在進行中")
+        raise HTTPException(409, "此素材正在轉錄")
     if not _acquire_ingest_slot():
         transcribe_jobs.finish(media_id, state="idle")
-        raise HTTPException(409, "已有匯入或轉錄任務進行中，請稍候")
+        raise HTTPException(409, "匯入或轉錄正在進行中，請在完成後再試")
     try:
         import transcribe as tr
+        tr.use_saved_quality()
         with progress.capture(lambda ev: transcribe_jobs.update(media_id, **ev)):
             text, lang, segments, words = tr.transcribe(media_path, language=body.language)
     except Exception as e:
         # Extraction/transcription failed — leave the existing transcript untouched
         # rather than blanking it (audit H1/H2).
         transcribe_jobs.finish(media_id, state="error")
-        raise ApiError(500, "retranscribe 失敗：{error}", error=e)
+        raise ApiError(500, "重新轉錄失敗：{error}", error=e)
     finally:
         # Released as soon as whisper is done: the DB writes below are milliseconds
         # and hold no model in memory, and keeping the slot across them would make
@@ -1039,7 +1043,7 @@ def retranscribe_media(
     # refuse to overwrite a good transcript with nothing (audit H1).
     if not (text or "").strip() and (rec.get("transcript") or "").strip():
         transcribe_jobs.finish(media_id, state="error")
-        raise HTTPException(422, "transcribe 回空，拒絕覆寫既有逐字稿（可能是音訊擷取失敗）")
+        raise HTTPException(422, "未轉錄出任何文字，已保留原有的逐字稿（可能未能擷取音訊）")
     active_lang = lang or body.language
     seg_json = json.dumps(segments, ensure_ascii=False) if segments else None
     words_json = json.dumps(words, ensure_ascii=False) if words else None
@@ -1139,7 +1143,7 @@ def activate_transcript(
         raise HTTPException(404, "找不到")
     row = db.get_transcript(media_id, body.lang)
     if not row:
-        raise HTTPException(404, "該語言尚無轉錄")
+        raise HTTPException(404, "尚無此語言的逐字稿")
     with db.get_conn() as conn:
         # Archive what is active NOW before replacing it. media.* can be newer than
         # its archive row — the correction dictionary (corrections.apply) rewrites
@@ -1159,61 +1163,8 @@ def activate_transcript(
     return {"ok": True, "active_lang": body.lang}
 
 
-@router.post("/api/media/{media_id}/retry-vision")
-def retry_vision(
-    media_id: int,
-    _tok: dict = Depends(require_scopes("ingest_write")),
-):
-    """Retry vision analysis on frames with empty descriptions.
-    Two-phase fallback: primary model → lighter fallback model."""
-    rec = db.get_record_by_id(media_id)
-    if not rec:
-        raise HTTPException(404, "找不到")
-    frames = db.get_frames(media_id)
-    empty_frames = [f for f in frames if not f.get("description")]
-    if not empty_frames:
-        return {"ok": True, "message": "所有幀都已有描述", "patched": 0}
-
-    import vision as vis
-    frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
-
-    # Per-clip claim, not a process-wide one: two different clips may legitimately
-    # be retried at once, but the same clip twice would have both runs writing the
-    # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
-    if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
-        raise HTTPException(409, "這支素材的視覺重試正在進行中")
-    try:
-        # The sink is bound here and nowhere else: `vision.describe_frames` reports
-        # into whatever context it happens to run in, and knows nothing about jobs,
-        # ids, or HTTP. That is what keeps its signature unchanged.
-        with progress.capture(lambda ev: vision_jobs.update(media_id, **ev)):
-            # Phase 1: try primary vision model
-            results = vis.describe_frames(frame_paths)
-            failed = [i for i, r in enumerate(results) if r.get("error") or not r.get("description")]
-
-            # Phase 2: fallback to lighter model for failed frames. Config-driven
-            # (unified with ingest.py) and skipped gracefully when the fallback
-            # model isn't installed, instead of 404-ing once per failed frame.
-            if failed and config.VISION_FALLBACK_MODEL and vis.model_available(config.VISION_FALLBACK_MODEL):
-                fallback_model = config.VISION_FALLBACK_MODEL
-                vision_jobs.update(media_id, phase="fallback", done=0, total=len(failed))
-                # round-5 #50: pass the fallback model straight through to
-                # _call_vision. The old vis.VISION_MODEL global-swap was dead
-                # (_call_vision re-read the model from settings) — and being a
-                # module global it also raced across concurrent retry-vision calls.
-                # Threading the arg fixes both.
-                retry_paths = [frame_paths[i] for i in failed]
-                retry_results = vis.describe_frames(retry_paths, model=fallback_model)
-                for idx, retry_r in zip(failed, retry_results):
-                    if retry_r.get("description") and not retry_r.get("error"):
-                        results[idx] = retry_r
-    except Exception:
-        # A crash must clear the claim, or this clip can never be retried again
-        # without restarting the server.
-        vision_jobs.finish(media_id, state="error")
-        raise
-
-    # Write results to DB
+def _save_descriptions(media_id, empty_frames, results) -> int:
+    """Write what the model said about each frame. Returns how many got a description."""
     patched = 0
     with db.get_conn() as conn:
         for f, vr in zip(empty_frames, results):
@@ -1265,6 +1216,63 @@ def retry_vision(
             "UPDATE media SET frame_tags=?, editability_score=COALESCE(?, editability_score) WHERE id=?",
             (frame_tags_json, editability_score, media_id),
         )
+    return patched
+
+
+@router.post("/api/media/{media_id}/retry-vision")
+def retry_vision(
+    media_id: int,
+    _tok: dict = Depends(require_scopes("ingest_write")),
+):
+    """Retry vision analysis on frames with empty descriptions.
+    Two-phase fallback: primary model → lighter fallback model."""
+    rec = db.get_record_by_id(media_id)
+    if not rec:
+        raise HTTPException(404, "找不到")
+    frames = db.get_frames(media_id)
+    empty_frames = [f for f in frames if not f.get("description")]
+    if not empty_frames:
+        return {"ok": True, "message": "所有影格都已有描述", "patched": 0}
+
+    import vision as vis
+    frame_paths = [_resolve_media_path(f["thumbnail_path"]) for f in empty_frames]
+
+    # Per-clip claim, not a process-wide one: two different clips may legitimately
+    # be retried at once, but the same clip twice would have both runs writing the
+    # same frame rows. The coarse OOM guard is the ingest slot, a separate thing.
+    if not vision_jobs.start(media_id, phase="primary", done=0, total=len(empty_frames)):
+        raise HTTPException(409, "正在補齊此素材的畫面描述，請在完成後再試")
+    try:
+        # The sink is bound here and nowhere else: `vision.describe_frames` reports
+        # into whatever context it happens to run in, and knows nothing about jobs,
+        # ids, or HTTP. That is what keeps its signature unchanged.
+        with progress.capture(lambda ev: vision_jobs.update(media_id, **ev)):
+            # Phase 1: try primary vision model
+            results = vis.describe_frames(frame_paths)
+            failed = [i for i, r in enumerate(results) if r.get("error") or not r.get("description")]
+
+            # Phase 2: fallback to lighter model for failed frames. Config-driven
+            # (unified with ingest.py) and skipped gracefully when the fallback
+            # model isn't installed, instead of 404-ing once per failed frame.
+            if failed and config.VISION_FALLBACK_MODEL and vis.model_available(config.VISION_FALLBACK_MODEL):
+                fallback_model = config.VISION_FALLBACK_MODEL
+                vision_jobs.update(media_id, phase="fallback", done=0, total=len(failed))
+                # round-5 #50: pass the fallback model straight through to
+                # _call_vision. The old vis.VISION_MODEL global-swap was dead
+                # (_call_vision re-read the model from settings) — and being a
+                # module global it also raced across concurrent retry-vision calls.
+                # Threading the arg fixes both.
+                retry_paths = [frame_paths[i] for i in failed]
+                retry_results = vis.describe_frames(retry_paths, model=fallback_model)
+                for idx, retry_r in zip(failed, retry_results):
+                    if retry_r.get("description") and not retry_r.get("error"):
+                        results[idx] = retry_r
+        patched = _save_descriptions(media_id, empty_frames, results)
+    except Exception:
+        # A crash must clear the claim, or this clip can never be retried again
+        # without restarting the server, and no other library can be opened.
+        vision_jobs.finish(media_id, state="error")
+        raise
 
     still_empty = sum(1 for vr in results if not vr.get("description") or vr.get("error"))
     vision_jobs.finish(media_id, patched=patched, still_empty=still_empty,
@@ -1311,7 +1319,7 @@ def delete_media(
         media_id, allow_file_delete=allow_file_delete, token_info=_tok
     )
     if result is None:
-        raise HTTPException(404, "找不到該媒體")
+        raise HTTPException(404, "找不到素材")
     return result
 
 

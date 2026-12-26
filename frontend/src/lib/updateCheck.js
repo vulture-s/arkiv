@@ -31,7 +31,7 @@ export function describeUpdate(s) {
   if (!s?.enabled) return ''
   const parts = []
   if (s.newer) parts.push(tr('有新版 {v}', { v: s.latest }))
-  else if (s.latest) parts.push(tr('已是最新版（{when} 查過）', { when: stamp(s.checked_at) }))
-  if (s.failed) parts.push(tr('這次查不到版號，晚一點會再試'))
+  else if (s.latest) parts.push(tr('已是最新版本（{when} 檢查）', { when: stamp(s.checked_at) }))
+  if (s.failed) parts.push(tr('無法取得最新版號，稍後會再試一次'))
   return parts.join(' · ')
 }

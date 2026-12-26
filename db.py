@@ -441,6 +441,9 @@ def init_db():
             # "scene-detect" (hard cut) / "dissolve" — frames.extract_frames. NULL = written
             # before this column existed, i.e. unknown, not "fixed".
             ("boundary_source", "TEXT"),
+            # The clip's first frame with nearly this picture, by number in time order;
+            # NULL = not compared yet or not readable (filmstrip.py).
+            ("looks_like", "INTEGER"),
         ]:
             _add_column_if_missing(conn, "frames", col, typ)  # audit L10
         conn.execute("""
@@ -1669,6 +1672,7 @@ def upsert_frame(
     edit_position: Optional[str] = None,
     edit_reason: Optional[str] = None,
     boundary_source: Optional[str] = None,
+    looks_like: Optional[int] = None,
     _conn=None,
 ):
     def _do(c):
@@ -1676,9 +1680,9 @@ def upsert_frame(
             INSERT INTO frames (
                 media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
                 content_type, focus_score, exposure, stability, audio_quality,
-                atmosphere, energy, edit_position, edit_reason, boundary_source
+                atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(media_id, frame_index) DO UPDATE SET
                 timestamp_s=excluded.timestamp_s, thumbnail_path=excluded.thumbnail_path,
                 description=excluded.description, tags=excluded.tags,
@@ -1687,11 +1691,12 @@ def upsert_frame(
                 audio_quality=excluded.audio_quality, atmosphere=excluded.atmosphere,
                 energy=excluded.energy, edit_position=excluded.edit_position,
                 edit_reason=excluded.edit_reason,
-                boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source)
+                boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source),
+                looks_like=excluded.looks_like
         """, (
             media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
             content_type, focus_score, exposure, stability, audio_quality,
-            atmosphere, energy, edit_position, edit_reason, boundary_source,
+            atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like,
         ))
     if _conn is not None:
         _do(_conn)
@@ -2232,6 +2237,13 @@ SORT_MAP = {
 }
 
 
+def in_order(ids, sort: str = "date") -> list:
+    """The given media ids in one of the media list's orders."""
+    with get_conn() as conn:
+        rows = conn.execute(f"SELECT id FROM media ORDER BY {SORT_MAP.get(sort, 'id')}")
+        return [r[0] for r in rows if r[0] in ids]
+
+
 def get_media_filtered(
     offset: int = 0,
     limit: int = 50,
@@ -2250,6 +2262,20 @@ def get_media_filtered(
             params + [limit, offset],
         ).fetchall()
         return [dict(r) for r in rows], total
+
+
+def get_shoot_day_totals(**filters) -> List[Dict]:
+    """What the page writes above each shoot day: how many clips, how long together,
+    how many with a transcript, how many rated good. Of all the clips the filters
+    let through, not of the page that is loaded."""
+    where, params = _build_filter_clause(**filters)
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT shot_date, COUNT(*) AS clips, COALESCE(SUM(duration_s), 0) AS seconds, "
+            "COUNT(CASE WHEN transcript <> '' THEN 1 END) AS spoken, "
+            "COUNT(CASE WHEN rating = 'good' THEN 1 END) AS good "
+            f"FROM media WHERE {where} GROUP BY shot_date", params).fetchall()
+        return [dict(r) for r in rows]
 
 
 def get_rating_stats() -> dict:

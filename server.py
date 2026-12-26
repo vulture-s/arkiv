@@ -558,8 +558,9 @@ def serve_index(request: Request):
     # P4: the SPA's CSP is set here, not in tauri.conf.json — see webguard.spa_csp
     # for why Tauri's config never reaches this remote-URL page.
     from webguard import spa_csp
+    import ui_prefs
     return HTMLResponse(
-        _load_index(),
+        ui_prefs.inject(_load_index()),
         headers={"Content-Security-Policy": spa_csp(request.headers.get("host", ""))},
     )
 
