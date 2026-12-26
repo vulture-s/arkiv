@@ -67,6 +67,8 @@ def _ingest_cmd_opts(body: "IngestRequest") -> list:
         opts.append("--skip-failed")
     if body.no_embed:
         opts.append("--no-embed")
+    if not body.catch_up:
+        opts.append("--no-catch-up")
     # brick 4 — only emit when explicitly set (and valid) so defaults stay untouched.
     if body.whisper_guard is not None and body.whisper_guard in config.WHISPER_GUARD_LAYERS:
         opts += ["--whisper-guard", str(int(body.whisper_guard))]

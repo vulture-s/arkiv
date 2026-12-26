@@ -180,7 +180,7 @@ export default {
   '可能是 ffmpeg 或畫面描述模型沒有回應，請先確認 Ollama 正在執行，再重新匯入。': 'ffmpeg or the description model may have stopped responding. Check that Ollama is running, then import again.',
   '已執行 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。停止時仍有進度，': 'Ran for {elapsed} min, over this run’s {budget} min limit. It was still reporting progress,',
   '可能是預估時間偏低，不是停滯。': 'so the estimate may have been too low; the import was not stalled.',
-  '已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。若其中有素材缺少畫面描述，請在重新匯入時開啟「重新處理素材庫中已有的檔案」。': 'Clips already written to the library are kept, and importing the same folder again skips them. If some of them have no descriptions yet, turn on “Reprocess files already in the library” when you import again.',
+  '已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。尚未完成的畫面描述，會在下次匯入時先補齊。': 'Clips already written to the library are kept, and importing the same folder again skips them. Descriptions that are still missing are added first in the next import.',
 
   // routes/SearchLive.svelte
   "目前專案": "Current project",
@@ -225,7 +225,7 @@ export default {
   '匯入已停止 · 手動停止': 'Import stopped manually',
   '本次匯入已手動停止，停止時正在處理的素材未完成。': 'This import was stopped manually. The clip that was being processed was not finished.',
   '要停止匯入嗎？': 'Stop the import?',
-  '將停止本次匯入。已寫入素材庫的素材會保留，正在處理的素材不會完成。重新匯入同一資料夾時會略過已有的素材；若停止時正在分析畫面，請在重新匯入時開啟「重新處理素材庫中已有的檔案」，才會補上缺少的畫面描述。': 'This stops the current import. Clips already written to the library are kept; the one being processed is not finished. Importing the same folder again skips clips that are already there. If you stop during picture analysis, clips without descriptions are only completed when “Reprocess files already in the library” is on.',
+  '將停止本次匯入。已寫入素材庫的素材會保留，正在處理的素材不會完成。重新匯入同一資料夾時會略過已有的素材；尚未完成的畫面描述，會在下次匯入時先補齊。': 'This stops the current import. Clips already written to the library are kept; the one being processed is not finished. Importing the same folder again skips clips that are already there. Descriptions that are still missing are added first in the next import.',
 
   // ── inspector: words that were English in both languages ──
   '素材資訊': 'Inspector',
@@ -249,6 +249,16 @@ export default {
   '畫面描述': 'Descriptions',
   '重新處理': 'Reprocess',
   '補齊畫面描述': 'Add missing descriptions',
+  '先補齊先前匯入缺少的畫面描述': 'First add the descriptions missing from earlier imports',
+  '{n} 支素材，約需 {time}；完成後才開始匯入新檔案': '{n} {n|clip|clips}, about {time}; new files are imported after that',
+  '補齊 {n} 支素材的畫面描述': 'Add descriptions for {n} {n|clip|clips}',
+  '正在補齊先前匯入缺少的畫面描述 · 第 {i} 支（共 {n} 支）': 'Adding descriptions missing from earlier imports · clip {i} of {n}',
+  '影格 {i}/{n}': 'Frame {i}/{n}',
+  '已補齊 {done}/{n} 支素材的畫面描述': 'Descriptions added for {done}/{n} {n|clip|clips}',
+  '補齊畫面描述後，開始匯入新檔案。': 'New files are imported after the missing descriptions have been added.',
+  '尚有 {n} 支素材缺少畫面描述，下次匯入時會先補齊。': '{n} {n|clip|clips} still without descriptions. The next import adds them first.',
+  '尚有 {n} 支素材缺少畫面描述：畫面描述模型無法使用（Ollama 未執行，或未安裝所選的模型）。下次匯入時會先補齊。': '{n} {n|clip|clips} still without descriptions: the description model is not available (Ollama is not running, or the selected model is not installed). The next import adds them first.',
+  '有 {n} 支素材的部分影格無法產生畫面描述。可在素材資訊中按「補齊畫面描述」重試。': '{n} {n|clip|clips} with frames that could not be described. To try again, click “Add missing descriptions” in the clip details.',
 
   // ── search page ──
   '同時搜尋專案清單中的所有專案（在「設定 → 專案」新增；免費版不適用）': 'Search every project in the list at once (add them in Settings → Projects; not included in the free version)',
@@ -301,6 +311,7 @@ export default {
   '不支援': 'Unsupported',
   '不會匯入': 'skipped',
   '預估時間': 'Estimated',
+  '主要計入畫面分析的時間（取決於影格數，而非檔案數）。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。': 'Mainly counts picture analysis (which follows the number of frames, not files). If the import exceeds the limit or makes no progress for {stall}, it stops and reports the reason; clips already in the library are kept.',
   '依 {probed}/{of} 支素材的實際長度推算，主要計入畫面分析的時間（取決於影格數，而非檔案數），未計入轉錄時間。超過上限，或連續 {stall}沒有進度時，匯入會停止並說明原因；已寫入素材庫的素材會保留。': 'Based on the actual duration of {probed}/{of} {of|clip|clips}. It mainly counts picture analysis (which follows the number of frames, not files) and does not include transcription. If the import exceeds the limit or makes no progress for {stall}, it stops and reports the reason; clips already in the library are kept.',
   '提醒': 'Notice',
   '檔案在此電腦上處理，不會上傳。只有 AI 模型設定為使用其他伺服器時，畫面與逐字稿才會傳送到那台伺服器。匯入與過卡都不會刪除來源檔案。': 'Files are processed on this computer and not uploaded. Frames and transcripts are sent elsewhere only if the AI model is set to run on another server. Neither import nor offload deletes the source files.',
