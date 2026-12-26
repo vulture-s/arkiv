@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/noto-sans-tc": "^5.3.2",
     "svelte-spa-router": "^5.1.1",
