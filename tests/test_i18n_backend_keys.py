@@ -41,6 +41,15 @@ def test_extra_keys_still_exist_in_the_source():
     assert gone == [], "EXTRA lists sentences the code no longer has: {0}".format(gone)
 
 
+def test_shell_text_outside_msg_is_counted():
+    keys, remaining = set(), {}
+    _scanner()._scan_shell(
+        'msg("甲：{e}", [])\n// 註解\nErr(msg(\n    "乙", []))\nErr("丙".into())\n#[cfg(test)]\n"丁"',
+        keys, remaining)
+    assert keys == {"甲：{e}", "乙"}
+    assert list(remaining.values()) == [1]
+
+
 def test_no_formatted_chinese_detail_regresses():
     # Formatted CJK inside a plain HTTPException cannot be translated; new ones
     # must go through ApiError. (Counted in backend-keys.json "remaining".)

@@ -8,7 +8,7 @@
 // sidebar stays the read-only list it always was.
 
 /** True only inside the desktop shell. */
-import { tr } from './i18n.js'
+import { tr, apiText } from './i18n.js'
 
 export function canSwitchLibrary() {
   return typeof window !== 'undefined' && !!window.__TAURI__?.core?.invoke
@@ -22,10 +22,20 @@ export async function libraryState() {
 
 /** Restart the backend on `path`. On success the shell reloads the window onto
  *  the new backend, so the promise may never resolve; on refusal it rejects with
- *  a human-readable reason (busy, missing folder, new backend did not start). */
+ *  the reason (busy, missing folder, new backend did not start) — show it through
+ *  shellErrorText(). */
 export async function switchLibrary(path) {
   if (!canSwitchLibrary()) throw new Error(tr('只有桌面版可以切換素材庫'))
   return window.__TAURI__.core.invoke('switch_library', { path })
+}
+
+/** What the shell refused with → the sentence in the UI language. The shell sends
+ *  what the API sends (main.rs `Msg`: message, message_key, message_params); a value
+ *  can itself be such a message. Anything else (an Error, a plain string) as it is. */
+export function shellErrorText(e) {
+  if (!e?.message_key) return String(e?.message ?? e ?? '')
+  const params = Object.entries(e.message_params || {}).map(([k, v]) => [k, v && typeof v === 'object' ? shellErrorText(v) : v])
+  return apiText({ ...e, message_params: Object.fromEntries(params) })
 }
 
 // Thunks so each label is translated when the message is built, not at module load.
