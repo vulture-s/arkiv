@@ -71,6 +71,10 @@ locale.subscribe((l) => {
   try { document.documentElement.lang = l } catch { /* no DOM (node:test) */ }
 })
 
+// English writes a count two ways: '{n} {n|file|files}' reads "1 file" and "3 files". Only
+// the dictionary uses this form; Chinese has one. The count may arrive as text ("1").
+const COUNTED = /\{(\w+)\|([^{}|]*)\|([^{}|]*)\}/g
+
 export function translate(loc, s, params) {
   let out = s
   if (loc !== 'zh-TW') {
@@ -78,6 +82,7 @@ export function translate(loc, s, params) {
     if (d && Object.prototype.hasOwnProperty.call(d, s)) out = d[s]
   }
   if (params) {
+    out = out.replace(COUNTED, (m, k, one, many) => (String(params[k]) === '1' ? one : many))
     out = out.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : m))
   }
   return out

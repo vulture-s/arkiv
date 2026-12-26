@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 import config
+from msgtext import Text
 
 SCOPES = ("global", "word", "line")
 
@@ -110,10 +111,11 @@ def load_rules_checked() -> Tuple[List[Dict], Optional[str]]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return [], "無法讀取 corrections.json（{0}: {1}）".format(type(exc).__name__, exc)
+        return [], Text("無法讀取 corrections.json（{error}）",
+                        error="{0}: {1}".format(type(exc).__name__, exc))
     raw_rules = data.get("rules") if isinstance(data, dict) else data
     if not isinstance(raw_rules, list):
-        return [], "corrections.json 格式不正確：找不到 rules 清單"
+        return [], Text("corrections.json 格式不正確：找不到 rules 清單")
     out = []
     for raw in raw_rules:
         rule = _clean_rule(raw)
@@ -213,9 +215,9 @@ def learn(frm: str, to: str, scope: str = "global") -> Dict:
     frm = (frm or "").strip() if isinstance(frm, str) else ""
     to = to.strip() if isinstance(to, str) else None
     if not frm or to is None:
-        raise ValueError("規則的原文字不可空白，替換文字必須為文字格式")
+        raise ValueError(Text("規則的原文字不可空白，替換文字必須為文字格式"))
     if frm == to:
-        raise ValueError("規則的原文字與替換文字相同")
+        raise ValueError(Text("規則的原文字與替換文字相同"))
     rules, load_error = load_rules_checked()
     if load_error is not None:
         # Same rule as the editor: never build a new dictionary on top of a file

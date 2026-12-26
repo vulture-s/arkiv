@@ -17,8 +17,10 @@ from nanoid import generate as nanoid_generate
 
 from config import ARKIV_CHAT_MODEL, ARKIV_INTENT_MODEL
 from db import get_conn
+from export_builders import _parse_frame_tags
 from llm import chat as llm_chat
 from vectordb import EmbeddingDimensionMismatch, search as vector_search
+from zh_convert import to_taiwan
 
 
 INTENT_PROMPT = """你是 video archive 助手。將用戶 prompt 分類成下列其中一個 intent，回 JSON 不要任何其他文字：
@@ -34,9 +36,96 @@ INTENT_PROMPT = """你是 video archive 助手。將用戶 prompt 分類成下�
 
 MAX_PROMPT_CHARS = 4000
 KNOWN_INTENTS = {"compilation", "refinement", "similarity", "analytics", "general"}
-# All user-facing responses must be Taiwan Traditional Chinese — qwen models
-# default to Simplified, so enforce it explicitly on every response-generating call.
-RESPONSE_ZH = "請一律用台灣正體中文（繁體字）回答，禁止出現任何簡體字。"
+# The language of an answer is the language of the interface that asked; a caller that
+# does not say gets Chinese, as before.
+DEFAULT_LANG = "zh-TW"
+# Chinese answers must be Taiwan Traditional Chinese — qwen models default to
+# Simplified, so enforce it explicitly on every response-generating call.
+RESPONSE_ZH = (
+    "請一律用台灣正體中文（繁體字）回答，禁止出現任何簡體字。"
+    "用詞採用台灣的慣用說法，例如軟體、影片、檔案、資訊、搜尋、品質，不夾雜不必要的英文。"
+)
+# What the chat says itself, and how it asks the model to answer.
+SAY = {
+    "zh-TW": {
+        "answer": RESPONSE_ZH,
+        # The search always lists the closest clips, up to the limit; it has no idea which of
+        # them really fit, and the model answering here has not seen them either.
+        "found": (
+            "使用者問：{0}\n語意搜尋從素材庫列出最接近的 {1} 支素材，最接近的排在最前面，"
+            "排在後面的可能不符合。請用一到兩句話告訴使用者這件事。"
+            "這是搜尋結果，不是剪好的影片，arkiv 不會自動剪輯；可以說明選取素材後能匯出 "
+            "EDL、FCPXML 或 SRT，再到 DaVinci Resolve 剪輯，絕對不要說或暗示已經剪好。"
+            "你看不到素材的內容，不要描述素材。想找得更準時，請使用者把條件寫得更具體。"
+        ),
+        "none": (
+            "使用者問：{0}\n語意搜尋沒有找到任何素材。請用一句話告訴使用者，"
+            "並請對方確認素材已匯入，也已建立語意搜尋索引。"
+        ),
+        "filter": (
+            "上一次列出的 {0} 支素材（編號: 內容）：\n{2}\n\n"
+            "只留下符合這個條件的素材：{1}\n"
+            "回 JSON: {{\"filtered_ids\": [<編號>], \"reason\": \"<用一句繁體中文說明留下的依據>\"}}"
+        ),
+        "filter_unread": "無法判斷哪些符合條件，因此保留全部結果。",
+        "filtered": "已從 {0} 支素材中篩選出 {1} 支。{2}",
+        "similar": "語意搜尋列出與素材 {0} 最接近的 {1} 支素材。請用一句話告訴使用者，不要描述素材的內容。",
+        "hours": "總長度 {0:.1f} 小時",
+        "count": "共有 {0} 支素材",
+        "stats": "統計結果：\n{0}\n請用一句話告訴使用者，只寫統計結果裡有的內容，不要推測。",
+        "general": (
+            "你是 arkiv 素材庫的助理。這個問題不需要查素材庫，請直接回答。"
+            "如果使用者其實想找素材，請提示換個問法（例如「給我所有黃昏的鏡頭」）。"
+        ),
+        "no_answer": "語言模型暫時無回應（{0}），請稍後再試。",
+        "no_model": "語言模型拒絕此要求，原因通常是模型尚未安裝。請在執行 Ollama 的電腦上執行：ollama pull {0}",
+        "index": "語意搜尋索引與目前的嵌入模型不相容。請在執行 arkiv 的電腦上執行：python embed.py --rebuild",
+        "cut_off": "回答過程中與語言模型的連線中斷（{0}），請稍後再試。",
+        "broken": "處理時發生內部錯誤，請調整提問方式後再試。",
+    },
+    "en": {
+        "answer": "Always answer in English, even if the question, the earlier messages or the "
+                  "material is in another language.",
+        "found": (
+            "The user asked: {0}\nThe semantic search listed the {1} closest clips in the library, "
+            "the closest first; the ones further down may not fit. Tell the user this in one or two "
+            "sentences. It is a search result, not an edited video: arkiv does not edit on its own. "
+            "You may add that selected clips can be exported as EDL, FCPXML or SRT and edited in "
+            "DaVinci Resolve. Never say or imply that a video has already been cut. You cannot see "
+            "the clips, so do not describe them. For closer results, suggest a more specific request."
+        ),
+        "none": (
+            "The user asked: {0}\nThe semantic search found no clips at all. Say so in one sentence "
+            "and ask the user to check that media has been imported and the semantic search index built."
+        ),
+        "filter": (
+            "The {0} clips listed before (id: content):\n{2}\n\n"
+            "Keep only the clips that fit this condition: {1}\n"
+            "Return JSON: {{\"filtered_ids\": [<ids>], \"reason\": \"<one sentence in English on what decided it>\"}}"
+        ),
+        "filter_unread": "It was not clear which clips fit, so all results are kept.",
+        "filtered": "Kept {1} of {0} results. {2}",
+        "similar": "The semantic search listed the {1} clips closest to clip {0}. Tell the user in one "
+                   "sentence, without describing the clips.",
+        "hours": "Total duration: {0:.1f} hours",
+        "count": "Clips in total: {0}",
+        "stats": "Statistics:\n{0}\nTell the user in one sentence. Use only what the statistics say and do "
+                 "not guess.",
+        "general": (
+            "You are the assistant of arkiv, a local media library. This question does not need "
+            "a search of the library, so answer it directly. If the user is really looking for "
+            "clips, suggest another way to ask (for example “show me all sunset shots”)."
+        ),
+        "no_answer": "The language model is not responding ({0}). Try again in a moment.",
+        "no_model": "The language model rejected the request, usually because the model is not "
+                    "installed. On the computer that runs Ollama, run: ollama pull {0}",
+        "index": "The semantic search index does not match the current embedding model. On the "
+                 "computer that runs arkiv, run: python embed.py --rebuild",
+        "cut_off": "The connection to the language model was lost while it was answering ({0}). "
+                   "Try again in a moment.",
+        "broken": "Something went wrong while answering. Try asking in a different way.",
+    },
+}
 
 
 def _trim_prompt(prompt: str) -> str:
@@ -79,12 +168,20 @@ def classify_intent(prompt: str, history: List[Dict[str, Any]]) -> Dict[str, Any
     return parsed
 
 
+def _clip_ids(results: List[Dict[str, Any]]) -> List[int]:
+    """The clips of a search result as numbers. The search index keeps the ids as text; a
+    refinement compares them with numbers, so as text no clip ever matched and every
+    "only the outdoor ones" kept the whole list."""
+    return [int(r["media_id"]) for r in results if r.get("media_id")]
+
+
 def handle_compilation(
     prompt: str,
     history: List[Dict[str, Any]],
     project_scope: Optional[List[str]],
     conversation_id: str,
     intent_result: Optional[Dict[str, Any]] = None,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
     del conversation_id
     # Reuse dispatch's classification instead of re-running the intent LLM call —
@@ -95,18 +192,13 @@ def handle_compilation(
         n_results=intent.get("limit", 20),
         project_scope=project_scope,
     )
-    summary_prompt = (
-        "用戶問：{0}\n從素材庫搜到 {1} 段符合的素材。"
-        "用一段繁中說明『找到了哪些素材』。這是搜尋結果，不是剪好的成片——"
-        "arkiv 不會自動剪輯。措辭要誠實：說『找到 N 段符合的鏡頭，"
-        "可以選來匯出 EDL / FCPXML / SRT 拿去 Resolve 剪』，"
-        "絕對不要說『我幫你剪成一段』或暗示已經剪好。"
-        "如果結果不夠精準，提示用戶 refine 查詢。"
-    ).format(prompt, len(results))
-    summary = llm_chat(summary_prompt, model=ARKIV_CHAT_MODEL, system=RESPONSE_ZH, conversation=history)
+    say = SAY[lang]
+    asked = say["found" if results else "none"].format(prompt, len(results))
+    summary = llm_chat(asked, model=ARKIV_CHAT_MODEL,
+                       system=say["answer"], conversation=history)
     return {
         "assistant_text": summary["text"],
-        "scene_ids": [r.get("media_id") for r in results if r.get("media_id")],
+        "scene_ids": _clip_ids(results),
         "intent": "compilation",
         "tokens_used": intent.get("tokens_used", 0) + summary.get("tokens_used", 0),
         "stage": "done",
@@ -114,13 +206,33 @@ def handle_compilation(
     }
 
 
-def _media_summary(row) -> str:
-    parts = [row["filename"] or "untitled"]
-    if row["transcript"]:
-        parts.append(row["transcript"][:120])
-    if row["frame_tags"]:
-        parts.append(row["frame_tags"][:160])
-    return " ".join(parts)
+# How much a refinement reads about all clips together. On a computer with little memory Ollama
+# gives a model 4,096 tokens and drops the start of anything longer without a word; Chinese
+# text takes about 0.8 tokens a character.
+FILTER_CHARS = 3200
+FILTER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "filtered_ids": {"type": "array", "items": {"type": "integer"}},
+        "reason": {"type": "string"},
+    },
+    "required": ["filtered_ids", "reason"],
+}
+
+
+def _media_summary(row, room: int) -> str:
+    """What the model may know about a clip: its name, what the first picture shows, and with
+    the room that is left the first words spoken. The picture comes before the words, since a
+    condition like "only outdoors" is about what is seen. Only the first picture: with the
+    descriptions of all of them the model kept nearly every clip."""
+    seen, _, tags = _parse_frame_tags(row["frame_tags"])[:3]
+    text = "{0} {1}".format(row["filename"] or "untitled", " ".join(seen.split())).strip()
+    if tags:
+        text += " ({0})".format(", ".join(tags[:5]))
+    said = " ".join((row["transcript"] or "").split())[:100]
+    if said:
+        text += " | " + said
+    return text[:room]
 
 
 def handle_refinement(
@@ -128,6 +240,7 @@ def handle_refinement(
     history: List[Dict[str, Any]],
     project_scope: Optional[List[str]],
     conversation_id: str,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
     with get_conn() as conn:
         last_assistant = conn.execute(
@@ -138,15 +251,16 @@ def handle_refinement(
         ).fetchone()
 
         if not last_assistant or not last_assistant["scene_ids_json"]:
-            return handle_compilation(prompt, history, project_scope, conversation_id)
+            return handle_compilation(prompt, history, project_scope, conversation_id, lang=lang)
 
         try:
-            prior_ids = json.loads(last_assistant["scene_ids_json"])
+            # older answers hold the ids as text
+            prior_ids = [int(i) for i in json.loads(last_assistant["scene_ids_json"])]
         except (TypeError, ValueError):
             prior_ids = []
 
         if not prior_ids:
-            return handle_compilation(prompt, history, project_scope, conversation_id)
+            return handle_compilation(prompt, history, project_scope, conversation_id, lang=lang)
 
         placeholders = ",".join("?" * len(prior_ids))
         rows = conn.execute(
@@ -154,46 +268,43 @@ def handle_refinement(
             "WHERE id IN ({0})".format(placeholders),
             prior_ids,
         ).fetchall()
+    rows.sort(key=lambda row: prior_ids.index(row["id"]))  # the order the user sees
 
-    scene_text = "; ".join(
-        "{0}: {1}".format(row["id"], _media_summary(row)[:120]) for row in rows
-    )
-    filter_prompt = (
-        "用戶上輪結果 {0} 個 scene，refine 條件：{1}\n"
-        "場景簡述 (id: desc): {2}\n"
-        "回 JSON: {{\"filtered_ids\": [<ids>], \"reason\": \"<一句中文>\"}}"
-    ).format(len(rows), prompt, scene_text)
-    result = llm_chat(filter_prompt, model=ARKIV_CHAT_MODEL, conversation=history, json_mode=True)
+    room = max(60, min(200, FILTER_CHARS // max(1, len(rows))))
+    scene_text = "\n".join("{0}: {1}".format(row["id"], _media_summary(row, room)) for row in rows)
+    say = SAY[lang]
+    filter_prompt = say["filter"].format(len(rows), prompt, scene_text)
+    # The list holds everything needed. With the conversation in front of it the model mixed the
+    # earlier question into this condition and answered with file names instead of ids.
+    # temperature 0: the same condition keeps the same clips every time.
+    result = llm_chat(filter_prompt, model=ARKIV_CHAT_MODEL, conversation=[], schema=FILTER_SCHEMA,
+                      temperature=0)
     try:
         parsed = json.loads(result["text"])
-        filtered = parsed.get("filtered_ids", prior_ids)
-    except (TypeError, ValueError):
-        parsed = {"reason": "無法解讀篩選條件，保留全部結果"}
-        filtered = prior_ids
+        answered, reason = parsed["filtered_ids"], parsed.get("reason") or ""
+        if not isinstance(answered, list):
+            raise ValueError("no list of ids")
+    except (AttributeError, KeyError, TypeError, ValueError):
+        answered, reason = prior_ids, say["filter_unread"]
 
-    if not isinstance(filtered, list):
-        filtered = prior_ids
     # Intersect with the prior set: the filter prompt embeds raw transcript/
     # filename text, so a transcript can steer the model to emit arbitrary IDs
     # that would otherwise be persisted into scene_ids_json (H9). Coerce to int
     # and keep only ids that were actually in the previous result.
-    prior_set = set(prior_ids)
-    valid = []
-    for i in filtered:
+    picked = set()
+    for i in answered:
         try:
-            iv = int(i)
+            picked.add(int(i))
         except (TypeError, ValueError):
             continue
-        if iv in prior_set:
-            valid.append(iv)
+    filtered = [i for i in prior_ids if i in picked]
     # All returned ids were outside the prior set → treat as hallucinated/injected
     # and keep the prior set rather than persisting bogus ids or showing nothing.
-    if filtered and not valid:
-        valid = prior_ids
-    filtered = valid
+    if answered and not filtered:
+        filtered, reason = prior_ids, say["filter_unread"]
     return {
-        "assistant_text": "已從 {0} 個場景篩選至 {1} 個。{2}".format(
-            len(prior_ids), len(filtered), parsed.get("reason", "")
+        "assistant_text": say["filtered"].format(
+            len(prior_ids), len(filtered), reason
         ),
         "scene_ids": filtered,
         "intent": "refinement",
@@ -208,6 +319,7 @@ def handle_similarity(
     history: List[Dict[str, Any]],
     project_scope: Optional[List[str]],
     conversation_id: str,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
     match = re.search(r"(?:scene|id)\s*(\d+)", prompt, re.IGNORECASE)
     if match:
@@ -221,31 +333,32 @@ def handle_similarity(
                 (conversation_id,),
             ).fetchone()
         if not last_assistant or not last_assistant["scene_ids_json"]:
-            return handle_compilation(prompt, history, project_scope, conversation_id)
+            return handle_compilation(prompt, history, project_scope, conversation_id, lang=lang)
         try:
             prior_ids = json.loads(last_assistant["scene_ids_json"])
         except (TypeError, ValueError):
             prior_ids = []
         if not prior_ids:
-            return handle_compilation(prompt, history, project_scope, conversation_id)
+            return handle_compilation(prompt, history, project_scope, conversation_id, lang=lang)
         ref_id = int(prior_ids[0])
 
     import vectordb
 
     find_similar = getattr(vectordb, "find_similar", None)
     if find_similar is None:
-        return handle_compilation(prompt, history, project_scope, conversation_id)
+        return handle_compilation(prompt, history, project_scope, conversation_id, lang=lang)
 
     similar = find_similar(ref_id, n_results=20, project_scope=project_scope)
+    say = SAY[lang]
     summary = llm_chat(
-        "跟 scene {0} 相似的 {1} 個 scene。一句繁中說明。".format(ref_id, len(similar)),
+        say["similar"].format(ref_id, len(similar)),
         model=ARKIV_CHAT_MODEL,
-        system=RESPONSE_ZH,
+        system=say["answer"],
         conversation=history,
     )
     return {
         "assistant_text": summary["text"],
-        "scene_ids": [r.get("media_id") for r in similar if r.get("media_id")],
+        "scene_ids": _clip_ids(similar),
         "intent": "similarity",
         "tokens_used": summary.get("tokens_used", 0),
         "stage": "done",
@@ -258,6 +371,7 @@ def handle_analytics(
     history: List[Dict[str, Any]],
     project_scope: Optional[List[str]],
     conversation_id: str,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
     del project_scope, conversation_id
     analytics_prompt = (
@@ -298,6 +412,7 @@ def handle_analytics(
         where += " AND processed_at < ?"
         args.append(end + "-32")
 
+    say = SAY[lang]
     metric = params.get("metric", "count")
     with get_conn() as conn:
         if metric == "duration_sum":
@@ -305,7 +420,7 @@ def handle_analytics(
                 "SELECT COALESCE(SUM(duration_s), 0) AS s FROM media WHERE 1=1 {0}".format(where),
                 args,
             ).fetchone()
-            stat = "總長度 {0:.1f} 小時".format((row["s"] or 0) / 3600)
+            stat = say["hours"].format((row["s"] or 0) / 3600)
         elif metric == "by_month":
             rows = conn.execute(
                 "SELECT substr(processed_at, 1, 7) AS month, COUNT(*) AS n "
@@ -318,12 +433,12 @@ def handle_analytics(
                 "SELECT COUNT(*) AS n FROM media WHERE 1=1 {0}".format(where),
                 args,
             ).fetchone()
-            stat = "找到 {0} 個 media".format(row["n"])
+            stat = say["count"].format(row["n"])
 
     summary = llm_chat(
-        "統計結果：\n{0}\n用一段繁中描述。".format(stat),
+        say["stats"].format(stat),
         model=ARKIV_CHAT_MODEL,
-        system=RESPONSE_ZH,
+        system=say["answer"],
         conversation=history,
     )
     return {
@@ -341,13 +456,10 @@ def handle_general(
     history: List[Dict[str, Any]],
     project_scope: Optional[List[str]],
     conversation_id: str,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
     del project_scope, conversation_id
-    system = (
-        RESPONSE_ZH + "\n"
-        "你是 arkiv video archive 助手。用戶問題不需要查 video 庫，請直接回答。"
-        "如果用戶其實想找 scene，提示他換問法（例：『給我所有黃昏鏡頭』）。"
-    )
+    system = SAY[lang]["answer"] + "\n" + SAY[lang]["general"]
     result = llm_chat(prompt, model=ARKIV_CHAT_MODEL, system=system, conversation=history)
     return {
         "assistant_text": result["text"],
@@ -391,16 +503,16 @@ def dispatch(
     prompt: str,
     conversation_id: str,
     project_scope: Optional[List[str]] = None,
+    lang: str = DEFAULT_LANG,
 ) -> Dict[str, Any]:
+    say = SAY[lang]
     prompt = _trim_prompt(prompt)
     history = load_history(conversation_id, limit=10)
     try:
         intent_result = classify_intent(prompt, history)
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
         return {
-            "assistant_text": "語言模型暫時無回應（{0}），請稍後再試。".format(
-                type(exc).__name__
-            ),
+            "assistant_text": say["no_answer"].format(type(exc).__name__),
             "scene_ids": [],
             "tokens_used": 0,
             "stage": "error",
@@ -409,10 +521,7 @@ def dispatch(
         }
     except requests.exceptions.HTTPError:
         return {
-            "assistant_text": (
-                "語言模型拒絕此要求，原因通常是模型尚未安裝。請在執行 Ollama 的電腦上執行："
-                "ollama pull {0}".format(ARKIV_INTENT_MODEL)
-            ),
+            "assistant_text": say["no_model"].format(ARKIV_INTENT_MODEL),
             "scene_ids": [],
             "tokens_used": 0,
             "stage": "error",
@@ -427,15 +536,12 @@ def dispatch(
     try:
         if handler is handle_compilation:
             # Pass the precomputed intent so the flagship path classifies once.
-            result = handler(prompt, history, project_scope, conversation_id, intent_result)
+            result = handler(prompt, history, project_scope, conversation_id, intent_result, lang=lang)
         else:
-            result = handler(prompt, history, project_scope, conversation_id)
+            result = handler(prompt, history, project_scope, conversation_id, lang=lang)
     except EmbeddingDimensionMismatch:
         return {
-            "assistant_text": (
-                "語意搜尋索引與目前的嵌入模型不相容。請在執行 arkiv 的電腦上執行："
-                "python embed.py --rebuild"
-            ),
+            "assistant_text": say["index"],
             "scene_ids": [],
             "tokens_used": intent_result.get("tokens_used", 0),
             "stage": "error",
@@ -444,10 +550,7 @@ def dispatch(
         }
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
         return {
-            "assistant_text": "處理過程中與語言模型的連線中斷（{0}）；已記錄的問題類型：{1}。".format(
-                type(exc).__name__,
-                intent,
-            ),
+            "assistant_text": say["cut_off"].format(type(exc).__name__),
             "scene_ids": [],
             "tokens_used": intent_result.get("tokens_used", 0),
             "stage": "error",
@@ -456,10 +559,7 @@ def dispatch(
         }
     except requests.exceptions.HTTPError:
         return {
-            "assistant_text": (
-                "語言模型拒絕此要求，原因通常是模型尚未安裝。請在執行 Ollama 的電腦上執行："
-                "ollama pull {0}".format(ARKIV_CHAT_MODEL)
-            ),
+            "assistant_text": say["no_model"].format(ARKIV_CHAT_MODEL),
             "scene_ids": [],
             "tokens_used": intent_result.get("tokens_used", 0),
             "stage": "error",
@@ -472,7 +572,7 @@ def dispatch(
         # user turn was already persisted (M1/H4).
         logging.getLogger(__name__).warning("chat handler %s failed: %s", intent, exc)
         return {
-            "assistant_text": "處理時發生內部錯誤，請調整提問方式後再試。",
+            "assistant_text": say["broken"],
             "scene_ids": [],
             "tokens_used": intent_result.get("tokens_used", 0),
             "stage": "error",
@@ -480,6 +580,9 @@ def dispatch(
             "latency_ms": intent_result.get("latency_ms", 0),
         }
     result["intent"] = result.get("intent", intent)
+    if lang == DEFAULT_LANG:
+        # The models slip into mainland usage (軟件, 視頻) whatever the prompt says.
+        result["assistant_text"] = to_taiwan(result["assistant_text"])
     return result
 
 

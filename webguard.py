@@ -20,6 +20,7 @@ from fastapi import HTTPException, Request
 from apimsg import ApiError
 
 import config
+from msgtext import Text
 
 # CORS / same-site allowlist. Owned HERE, not in server.py, because both
 # `_assert_same_site` (below) AND server's CORSMiddleware need it — leaving it in
@@ -304,9 +305,10 @@ def _extra_root_problem(entry: str) -> str:
     that got into the DB some other way is still filtered at use."""
     p = Path(entry).expanduser()
     if not p.is_absolute():
-        return "不是完整路徑（必須以磁碟機代號或 \\\\伺服器\\共用資料夾 開頭）：{0}".format(entry)
+        return Text("不是完整路徑：{path}。請填寫完整路徑，例如 /Volumes/Media、D:\\Media 或 \\\\伺服器\\共用資料夾。",
+                    path=entry)
     if _is_bare_local_root(p, _windows_network_drives()):
-        return "不可將整個本機磁碟加入允許清單：{0}".format(entry)
+        return Text("不可將整顆本機磁碟加入允許清單：{path}", path=entry)
     return ""
 
 

@@ -55,7 +55,7 @@ export function addedMessage(name, status) {
 /** ApiError from POST /api/projects → sentence. */
 export function addErrorMessage(err, name) {
   const status = err && err.status
-  // Prefer the backend's own detail over ApiError's "arkiv API 400 on …：" wrapper.
+  // The backend's own words, untranslated: the matching below runs on them.
   const d = err && err.body && typeof err.body === 'object' ? err.body.detail : null
   const msg = (d && typeof d === 'object' ? d.message : d) || (err && err.message) || ''
   if (status === 409) return tr('已有名稱為「{name}」的專案，請改用其他名稱。', { name })

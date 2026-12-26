@@ -5,6 +5,7 @@ list is extracted from the code rather than maintained by hand:
 
   * ApiError(status, "<template>", ...)            — formatted, sent with detail_key
   * api_msg("<template>", ...)                     — formatted, sent with message_key
+  * Text("<template>", ...)                        — a reason a router sends on later
   * HTTPException(status, "<fixed text>")          — the detail text itself is the key
   * {"message"/"error": "<fixed text>"} in a JSON body
   * {"label": "<fixed text>"} in settings.py — the notes on the Advanced page
@@ -34,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "frontend" / "src" / "lib" / "i18n" / "backend-keys.json"
 SOURCES = ["reqopts.py", "webguard.py", "health.py", "settings.py", "projects.py",
-           "smart_collections.py"] + sorted(
+           "smart_collections.py", "corrections.py"] + sorted(
     str(p.relative_to(ROOT)) for p in (ROOT / "routers").glob("*.py"))
 CJK = re.compile(r"[㐀-鿿]")
 MSG_FIELDS = ("message", "error")
@@ -74,6 +75,11 @@ def _const(n):
 def _has_cjk(n):
     return any(isinstance(x, ast.Constant) and isinstance(x.value, str) and CJK.search(x.value)
                for x in ast.walk(n))
+
+
+def _is_text(n):
+    """Text("<template>", ...) carries its key along, so the page can translate it."""
+    return isinstance(n, ast.Call) and getattr(n.func, "id", None) == "Text"
 
 
 def _bump(remaining, rel):
@@ -124,7 +130,7 @@ def scan():
             if (isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
                     and (getattr(n.exc.func, "id", None) or getattr(n.exc.func, "attr", None))
                     not in ("HTTPException", "ApiError")
-                    and any(_has_cjk(a) and _const(a) is None for a in n.exc.args)):
+                    and any(_has_cjk(a) and _const(a) is None and not _is_text(a) for a in n.exc.args)):
                 _bump(remaining, rel)
             if (isinstance(n, ast.Call) and getattr(n.func, "id", None) == "path_access_message"
                     and rel != "health.py" and id(n) not in pa_ok):
@@ -141,7 +147,7 @@ def scan():
                     v = _const(n.args[1])
                     if v:
                         keys.add(v)
-                elif fn == "api_msg" and n.args:
+                elif fn in ("api_msg", "Text") and n.args:
                     v = _const(n.args[0])
                     if v:
                         keys.add(v)

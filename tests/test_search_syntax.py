@@ -125,6 +125,18 @@ def test_rest_filters_alone_list_the_matching_set(fastapi_client, library, no_ve
     assert _names(fastapi_client.get("/api/media", params={"q": q}).json()) == expected
 
 
+def test_filters_alone_follow_the_sort_menu_and_text_goes_by_relevance(fastapi_client, library, no_vectors):
+    def ask(q, sort):
+        return fastapi_client.get("/api/media", params={"q": q, "sort": sort}).json()
+
+    up, down = ask("lang:zh", "name"), ask("lang:zh", "name_desc")
+    assert [i["filename"] for i in up["items"]] == ["a.mp4", "b.mp4"]
+    assert [i["filename"] for i in down["items"]] == ["b.mp4", "a.mp4"]
+    assert up["ranked"] is False
+    # Text is ranked whatever the menu says, and the answer says so.
+    assert ask("格爾木氧氣", "name_desc")["ranked"] is True
+
+
 def test_rest_semantic_hits_are_filtered_too(fastapi_client, library, monkeypatch):
     # The live case: the vector index returns BOTH clips for the text; the filter
     # must still cut it to one, not let the nearest neighbours through.

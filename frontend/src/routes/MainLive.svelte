@@ -130,6 +130,10 @@
   let activeShotYear = null
   // Server-side for the same reason as the shoot filters: the pool is paginated.
   let poolSort = loadPoolSort()
+  // What the list on screen is ordered by: the menu's choice, how close each clip is to
+  // the search ('match'), or its own fixed order ('fixed': a collection).
+  let orderedBy = 'sort'
+  $: shownSort = orderedBy === 'sort' ? poolSort : ''
   let activeShotDate = null // an ISO day inside activeShotYear; narrows it further
   let liveShotYears = null
   // #/main-live?ids=… is a narrowing with no sidebar row to represent it, so the
@@ -500,6 +504,7 @@
         applyShotYearFacets(f)
         items = (m.items || []).map(toCard)
         keepDays(m)
+        orderedBy = 'sort'
         total = m.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, ...shotArgs() })
         liveTags = (tagRows || []).map((x) => ({ name: x.name, count: x.count }))
@@ -656,6 +661,7 @@
     viewGen.apply(gen, () => {
       const whole = new Map(answers.flatMap((r) => r?.items || []).map((it) => [it.id, it]))
       items = members.map((it) => toCard(whole.get(it.id) || { ...it, thumbnail_path: it.thumb }))
+      orderedBy = 'fixed'
       total = items.length
       selectedId = items.length ? items[0].id : null
       state = 'ok'
@@ -806,6 +812,7 @@
       viewGen.apply(gen, () => {
         items = (r.items || []).map(toCard)
         keepDays(r)
+        orderedBy = r.ranked ? 'match' : 'sort'
         total = r.total ?? items.length
         moreParams = mediaParams({ limit: PAGE, query, ...shotArgs() })
         selectedId = items.length ? items[0].id : null
@@ -856,6 +863,7 @@
         deepLinkSubset = true
         items = (m.items || []).map(toCard)
         keepDays(m)
+        orderedBy = 'match' // the assistant lists the closest clip first
         // A deep-link ?ids= subset is exactly the returned rows — no further pages.
         total = items.length
         moreParams = null
@@ -1452,10 +1460,14 @@
             <!-- List view sorts from its column headers; the grid has none, and the
                  short list hides some of them, so both keep the menu. -->
             {#if view !== 'list' || shortList}
+              {#if orderedBy === 'sort'}
               <select class="ak-input poolsort" bind:value={poolSort} on:change={onPoolSortChange}
                       title={$t('排序方式（搜尋結果依相關度排序；無拍攝日期的素材排在最後）')} aria-label={$t('排序')}>
                 {#each POOL_SORTS as [key, label]}<option value={key}>{$t(label)}</option>{/each}
               </select>
+              {:else if orderedBy === 'match'}
+              <select class="ak-input poolsort" disabled aria-label={$t('排序')}><option>{$t('依相關度')}</option></select>
+              {/if}
             {/if}
             <button
               class="ak-btn tbtn metacsv"
@@ -1573,14 +1585,14 @@
             <thead>
               <tr>
                 <th class="c-thumb"></th>
-                <th class="c-name"><button class="sorth" class:on={columnArrow('name', poolSort)} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次改為反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('rating', poolSort)} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', poolSort)}</span></button></th>
+                <th class="c-name"><button class="sorth" class:on={columnArrow('name', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('name')} title={$t('依檔名排序（再按一次改為反向）')}>{$t('檔名')}<span class="arrow">{columnArrow('name', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('rating', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('rating')} title={$t('依評分排序（可用 → 待確認 → N·G → 未評分）')}>{$t('評分')}<span class="arrow">{columnArrow('rating', shownSort)}</span></button></th>
                 {#if !shortList}<th>{$t('解析度')}</th>{/if}
-                <th><button class="sorth" class:on={columnArrow('duration', poolSort)} on:click={() => sortByColumn('duration')} title={$t('依長度排序（再按一次改為反向）')}>{$t('長度')}<span class="arrow">{columnArrow('duration', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('duration', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('duration')} title={$t('依長度排序（再按一次改為反向）')}>{$t('長度')}<span class="arrow">{columnArrow('duration', shownSort)}</span></button></th>
                 {#if !shortList}
-                <th><button class="sorth" class:on={columnArrow('size', poolSort)} on:click={() => sortByColumn('size')} title={$t('依檔案大小排序（再按一次改為反向）')}>{$t('大小')}<span class="arrow">{columnArrow('size', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('shot', poolSort)} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次改為反向；無拍攝日期的素材排在最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', poolSort)}</span></button></th>
-                <th><button class="sorth" class:on={columnArrow('date', poolSort)} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次改為反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', poolSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('size', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('size')} title={$t('依檔案大小排序（再按一次改為反向）')}>{$t('大小')}<span class="arrow">{columnArrow('size', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('shot', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('shot')} title={$t('依拍攝日期排序（再按一次改為反向；無拍攝日期的素材排在最後）')}>{$t('拍攝日期')}<span class="arrow">{columnArrow('shot', shownSort)}</span></button></th>
+                <th><button class="sorth" class:on={columnArrow('date', shownSort)} disabled={!shownSort} on:click={() => sortByColumn('date')} title={$t('依匯入日期排序（再按一次改為反向）')}>{$t('匯入日期')}<span class="arrow">{columnArrow('date', shownSort)}</span></button></th>
                 {/if}
               </tr>
             </thead>
@@ -1630,7 +1642,7 @@
                     {m}
                     {theme}
                     shown={pictures(m, n)}
-                    fact={poolSort.startsWith('size') ? m.size : clipLength(m.sec)}
+                    fact={shownSort.startsWith('size') ? m.size : clipLength(m.sec)}
                     selected={m.id === selectedId}
                     hover={m.id === hoverId}
                     selectable={true}
@@ -1837,6 +1849,7 @@
     display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
   }
   .sorth:hover, .sorth.on { color: var(--ink); }
+  .sorth:disabled { color: inherit; cursor: default; }
   .sorth .arrow { display: inline-block; width: 8px; text-align: center; }
   .medialist tbody tr { cursor: pointer; border-bottom: 1px solid var(--rule); }
   .medialist tbody tr:hover { background: var(--surface); }

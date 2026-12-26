@@ -2237,6 +2237,13 @@ SORT_MAP = {
 }
 
 
+def in_order(ids, sort: str = "date") -> list:
+    """The given media ids in one of the media list's orders."""
+    with get_conn() as conn:
+        rows = conn.execute(f"SELECT id FROM media ORDER BY {SORT_MAP.get(sort, 'id')}")
+        return [r[0] for r in rows if r[0] in ids]
+
+
 def get_media_filtered(
     offset: int = 0,
     limit: int = 50,

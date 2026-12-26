@@ -11,7 +11,8 @@
 //   /api/media    → {items:[], total, search:bool}
 //   /api/tags     → []
 
-import { tr, apiText } from './i18n.js'
+import { get } from 'svelte/store'
+import { tr, apiText, locale } from './i18n.js'
 
 const BASE = import.meta.env?.VITE_API_URL ?? ''
 
@@ -41,28 +42,20 @@ initToken()
 
 class ApiError extends Error {
   constructor(status, path, body) {
-    // round-5 #49: fold the backend's FastAPI `detail` into the message so every
-    // toast that shows e.message surfaces WHY it failed (e.g. "找不到媒體檔案") instead
-    // of an opaque "arkiv API 500 on /path". body is usually {detail: "..."}.
+    // What the page shows (toasts, forms) is this message. When the server says in a
+    // sentence what went wrong ({detail: "…"}, or a refusal's {detail: {code, message}}),
+    // the message is that sentence, in the language of the interface (#634); the status and
+    // the address stay on the error itself. Only without a sentence (a validation list, a
+    // bare 500) is the technical line better than nothing.
     const detail = body && typeof body === 'object' ? body.detail : body
-    // ...but the entitlement refusals (403 {code, message}) send a STRUCTURED
-    // detail, and JSON.stringify would put raw JSON in front of the user. The
-    // code half is for this file to branch on; the message half is the only
-    // part a person should ever read. A refusal that renders as
-    // `{"code":"project_limit",...}` tells the user less than the plain
-    // sentence it contains, which defeats the reason the message exists.
-    // #634: shown in the UI language — a structured detail's message is looked
-    // up as-is, a plain detail through its detail_key/detail_params when sent.
-    const human =
+    const reason =
       detail && typeof detail === 'object' && typeof detail.message === 'string'
         ? tr(detail.message)
-        : typeof detail === 'string' && body && typeof body === 'object'
+        : typeof detail === 'string' && detail && detail !== body
           ? apiText(body, 'detail')
-          : detail
-    const suffix = human
-      ? `：${typeof human === 'string' ? human : JSON.stringify(human)}`
-      : ''
-    super(`arkiv API ${status} on ${path}${suffix}`)
+          : ''
+    const rest = detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''
+    super(reason || `arkiv API ${status} on ${path}${rest}`)
     this.status = status
     this.path = path
     this.body = body
@@ -197,11 +190,11 @@ export const getTags = (opts) => req('/api/tags', opts)
 // /api/collections → {collections:[{key,title,category,count,items:[{id,filename,thumb,processed_at,score}]}], total}
 export const getCollections = (opts) => req('/api/collections', opts)
 
-// POST /api/chat {prompt, conversation_id?, project_scope?} →
+// POST /api/chat {prompt, conversation_id?, project_scope?, lang?} →
 //   {conversation_id, assistant_text, scene_ids[], intent, tokens_used, latency_ms}
 // Requires chat_write scope (token-free on loopback).
 export const chat = (prompt, conversationId = null, opts) =>
-  req('/api/chat', { method: 'POST', body: { prompt, conversation_id: conversationId }, ...opts })
+  req('/api/chat', { method: 'POST', body: { prompt, conversation_id: conversationId, lang: get(locale) }, ...opts })
 
 // Chat history. Requires chat_read (token-free on loopback; remote sees only its
 // own conversations).
