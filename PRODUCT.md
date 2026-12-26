@@ -30,7 +30,7 @@ Astro（`site/`），GitHub Actions build → GitHub Pages。Hevin 2026-10-03 �
 - 檔案不移動：路徑式 ingest，素材留在原處。
 - 時間碼對得上畫面：逐字稿點一句就跳到那一句真正的位置；逐格 IN／OUT（59.94p）。
 - 無對白素材也搜得到：視覺模型自己寫場景描述與標籤。
-- 中／日／英語意搜尋；DaVinci Resolve 原生外掛；360 素材（`.insv`／`.360`）進同一個庫。
+- 中／日／英語意搜尋；DaVinci Resolve 原生外掛；360 素材（`.insv`）進同一個庫。
 
 ## Operating Context
 

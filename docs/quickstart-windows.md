@@ -5,9 +5,10 @@ arkiv runs **100% locally** — nothing is uploaded. It needs three helpers on y
 machine first (Ollama for the AI models, FFmpeg for video, ExifTool for camera
 metadata), then it does the rest.
 
-> **Heads up on size:** the installer is ~230 MB and the AI models are ~15 GB
-> total, downloaded once. Budget a few minutes on first pull, and let the first
-> ingest run overnight for a big library.
+> **Heads up on size:** the installer is ~160 MB and the AI models are ~18 GB in
+> total: ~16 GB pulled below, plus a 1.6 GB Whisper model on the first
+> transcription. They download once, in about 25 minutes on a 100 Mbit/s
+> connection. Let the first ingest run overnight for a big library.
 
 ---
 
@@ -38,7 +39,7 @@ ollama pull qwen2.5:14b     # chat / RAG
 ```
 
 > These are the **defaults**. `qwen3-vl:8b` is a higher-quality vision model but
-> ~10× slower — don't pull it unless you specifically want it and set
+> 7–8× slower — don't pull it unless you specifically want it and set
 > `ARKIV_VISION_MODEL=qwen3-vl:8b`. Note that having `qwen3-vl:8b` does **not**
 > satisfy the `qwen2.5vl:7b` check: `/api/health` reports the configured model,
 > so pull the default or set the override.
@@ -54,7 +55,7 @@ ollama pull qwen2.5:14b     # chat / RAG
    admin/GPO deployment; it installs per-machine and does ask for elevation.)
 2. **First launch only**: Windows SmartScreen shows *"Windows protected your
    PC"*. Click **More info** → **Run anyway**. This is the unsigned-installer
-   warning, the same thing macOS does with right-click → Open; it does not come
+   warning, the same kind macOS shows on its first launch; it does not come
    back afterwards.
 3. Launch **arkiv** from the Start menu.
 

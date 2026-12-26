@@ -16,10 +16,10 @@ const current = entry.id === 'changelog' ? 'changelog'
   : entry.id.startsWith('quickstart') || entry.id === 'install' ? 'quickstart' : 'docs';
 ---
 <Base title={`${h1} · arkiv`} current={current}>
-  <main class="doc">
+  <div class="doc">
     <div class="wrap">
       <article class="prose"><Content /></article>
       <p class="doc-src">這一頁由 repo 裡的 <a href={`${REPO_BLOB}${src}`}>{src}</a> 產生 —— 要修正請改那個檔。</p>
     </div>
-  </main>
+  </div>
 </Base>

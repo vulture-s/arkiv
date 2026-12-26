@@ -29,7 +29,7 @@ def clip(tmp_db, tmp_path, monkeypatch):
     media_dir.mkdir()
     path = media_dir / "C0001.mp4"
     path.write_bytes(b"x")
-    monkeypatch.setattr(ingest.config, "BASE_DIR", tmp_path)  # bench_ingest.json
+    monkeypatch.setattr(ingest.config, "IMPORT_TIMINGS_PATH", tmp_path / "bench_ingest.json")
     for name in ("_preflight_vision_model", "_unload_ollama_model", "_ensure_vision_ready", "run_proxy_phase"):
         monkeypatch.setattr(ingest, name, lambda *a, **k: None)
     monkeypatch.setattr(ingest.config, "VISION_FALLBACK_MODEL", "")

@@ -2,7 +2,7 @@
 
 > ← [回產品頁](index.html)
 
-**Source-available AI metadata layer for DIT workflows — Resolve-native, CJK-first.**
+**Offload the card, and it goes through every clip for you. When you're ready to cut, one sentence finds the shot.**
 
 arkiv attaches AI metadata (transcript, vision tags, atmosphere, edit position) to your footage and surfaces clips via natural-language search in Chinese, Japanese, or English.
 

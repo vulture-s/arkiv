@@ -8,6 +8,9 @@
   /* Small gray text. Was #6a6a6d (3.7:1 on --bg, fails WCAG AA); #8a8a8e is
      5.8:1 on --bg and 5.4:1 on --surface. Every use of --quiet is text. */
   --quiet:#8a8a8e;
+  /* Outline of a field you type in and of a button that lies on a picture. --rule-hi is
+     1.6:1 there, below the 3:1 that WCAG asks for; this is 3.6:1 on --surface-2. */
+  --edge:#6f6f74;
   --invert:#f3f2ee; --invert-ink:#0a0a0c; --cyan:#18b6dc;
 }
 *{margin:0;padding:0;box-sizing:border-box}
@@ -16,7 +19,12 @@ body{
   background:var(--bg); color:var(--ink);
   font-family:var(--ak-sans); font-feature-settings:'ss01','cv11','tnum';
   line-height:1.7; -webkit-font-smoothing:antialiased;
+  word-spacing:.02px; /* without it WebKit swallows the space before a bold word or a link */
 }
+::selection{background:var(--cyan);color:var(--invert-ink)}
+html{scrollbar-color:var(--rule-hi) var(--bg)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+#main{outline:0}
 .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
 section{padding:72px 0;border-bottom:1px solid var(--rule)}
 section:last-of-type{border-bottom:0}
@@ -26,37 +34,74 @@ p{color:var(--ink-2)}
 a{color:var(--cyan)}
 .mono{font-family:var(--ak-mono)}
 
-/* hero */
-.hero{padding:96px 0 80px;border-bottom:1px solid var(--rule)}
-.eyebrow{font-family:var(--ak-mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--quiet);margin-bottom:20px}
-.wordmark{font-family:var(--ak-display);font-size:clamp(52px,11vw,92px);line-height:.92;letter-spacing:-.03em}
-.wordmark .dot{color:var(--cyan)}
-.lede{font-size:clamp(22px,4vw,34px);font-weight:600;letter-spacing:-.02em;color:var(--ink);margin:28px 0 16px;line-height:1.3}
+/* First screen. One column: words, buttons, the search picture, then what else to install. */
+.hero{padding:48px 0 56px;border-bottom:1px solid var(--rule)}
+.hero h1{font-size:43px;font-weight:700;line-height:1.32;letter-spacing:-.01em;word-break:keep-all}
+html[lang="en"] .hero h1{font-size:37px;line-height:1.24;letter-spacing:-.02em;max-width:15em;text-wrap:balance}
+.hero-lead{margin-top:24px;font-size:17px;line-height:1.85;word-break:keep-all;overflow-wrap:anywhere}
+html[lang="en"] .hero-lead{font-size:16px}
+.hero-alt{margin-top:14px;font-size:14px}
+.hero-shot{margin-top:36px;max-width:680px}
+.hero-shot img{display:block;width:100%;height:auto;border:1px solid var(--rule)}
+.hero-shot figcaption{margin-top:10px;font-size:12.5px;color:var(--quiet)}
+.hero-note{margin-top:16px;font-size:13px;line-height:1.75;color:var(--quiet)}
+.copy-status:not(:empty){margin-top:10px;font-size:14px;overflow-wrap:anywhere}
+/* Two columns once the four lines of the headline and a readable picture fit side by side.
+   The words and the note under them stay together, centred on the picture. */
+@media (min-width:1100px){
+  .hero{padding:0}
+  .hero-in{display:grid;grid-template-columns:510px minmax(0,1fr);grid-template-rows:auto auto;column-gap:56px;align-content:center;min-height:744px}
+  .hero-copy{align-self:end}
+  .hero-note{grid-column:1;align-self:start}
+  .hero-shot{grid-column:2;grid-row:1 / span 2;align-self:center;margin-top:0}
+}
+/* Which download to offer. Hero.astro sets <html data-os> (mac, win, phone, other) before anything
+   is drawn; without JavaScript there is no data-os and both installers show. */
+html:not([data-os="mac"]) [data-only="mac"],html:not([data-os="win"]) [data-only="win"],html:not([data-os="phone"]) [data-only="phone"],
+[data-os="mac"] [data-not~="mac"],[data-os="win"] [data-not~="win"],[data-os="phone"] [data-not~="phone"]{display:none}
+
+/* The two opening paragraphs of 收工之後 / After the shoot. */
 .sub{font-size:clamp(15px,2.2vw,17px);max-width:62ch;word-break:keep-all;overflow-wrap:anywhere}
-/* 兩段以上時才需要間距。.sub 的 margin 是 0，hero 從一段變兩段後，痛點那句
-   會緊貼上一段、讀起來像同一段（實測 p1.bottom === p2.top）。 */
+.sub b{color:var(--ink)}
 .sub + .sub{margin-top:18px}
-.badges{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
-.badge{font-family:var(--ak-mono);font-size:12px;color:var(--ink-2);border:1px solid var(--rule-hi);border-radius:999px;padding:5px 13px}
-.badge b{color:var(--cyan);font-weight:500}
+.sub.plain{word-break:normal}
+.sub.last{margin-bottom:40px}
+
+/* Name on the left, what happens on the right: the five steps, and who gets the result. */
+.flow{list-style:none;margin-top:36px}
+h2 + .flow{margin-top:0}
+.flow li{display:grid;grid-template-columns:184px minmax(0,1fr);gap:4px 40px;padding:20px 0 22px;border-top:1px solid var(--rule)}
+.flow h3{margin:0;font-size:17px;line-height:1.6}
+.flow p{max-width:62ch;font-size:15.5px}
+.flow b{color:var(--ink)}
+.flow p > a{white-space:nowrap}
+.flow-more{max-width:72ch;margin-top:20px;font-size:15px}
+@media (max-width:600px){.flow li{grid-template-columns:1fr;padding:16px 0 18px}}
 
 /* buttons */
-.dl{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
+.dl{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .btn{
   display:inline-flex;flex-direction:column;gap:2px;
   background:var(--invert);color:var(--invert-ink);
-  text-decoration:none;border-radius:10px;padding:13px 22px;
-  font-weight:600;font-size:15px;transition:transform .12s ease,opacity .12s ease;
+  text-decoration:none;border:0;border-radius:10px;padding:13px 22px;cursor:pointer;
+  font-family:inherit;font-weight:600;font-size:15px;line-height:1.7;transition:transform .12s ease,opacity .12s ease;
 }
 .btn:hover{transform:translateY(-1px);opacity:.9}
 .btn small{font-weight:400;font-size:11.5px;opacity:.62;font-family:var(--ak-mono)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule-hi)}
-.dl-note{margin-top:14px;font-size:13px;color:var(--quiet)}
+/* Room for the file size, which arrives a moment later: the button beside it must not jump. */
+.dl .btn[data-file]{min-width:172px}
+html[lang="en"] .dl .btn[data-file]{min-width:198px}
+/* Stops whatever moves by itself: the tour film, the drawings of the 功能 page. */
+.pause{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:7px 16px;font:inherit;font-size:14px;cursor:pointer}
+.pause:hover{background:var(--surface-2)}
 
 .why .q{color:var(--quiet);font-size:13.5px}
 /* product shot */
 .shot-sec{padding:72px 0}
 .shot{margin:0}
+.tour-frame{position:relative}
+.tour-frame .pause{position:absolute;right:16px;bottom:16px}
 .shot img,.shot video{width:100%;height:auto;display:block;border:1px solid var(--rule);border-radius:12px;background:var(--surface)}
 .tour-steps{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:14px}
 .tour-steps button{width:100%;height:100%;text-align:left;display:flex;gap:8px;align-items:baseline;background:none;border:0;border-top:2px solid var(--rule);padding:10px 2px 0;color:var(--quiet);font:inherit;font-size:13px;line-height:1.5;cursor:pointer;transition:color .2s,border-color .2s}
@@ -64,7 +109,6 @@ a{color:var(--cyan)}
 .tour-steps button:hover{color:var(--ink-2)}
 .tour-steps li.on button{color:var(--ink);border-top-color:var(--cyan)}
 .tour-steps li.on .ts-n{color:var(--cyan)}
-.tour-steps button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 @media (max-width:700px){.tour-steps{grid-template-columns:1fr;gap:0}.tour-steps button{padding:9px 2px}}
 .shot figcaption{margin-top:14px;font-size:13.5px;color:var(--quiet);line-height:1.65;max-width:72ch}
 .shot figcaption b{color:var(--ink-2);font-weight:500}
@@ -114,7 +158,7 @@ td b{color:var(--ink)}
 .tiers tr.price td.pro{border-radius:0 0 8px 8px}
 .tiers .amt{font-family:var(--ak-mono);font-weight:500;letter-spacing:-.02em}
 .tiers .once{margin-left:8px;font-size:13px;color:var(--ink-2)}
-#tiers,#pricing,#features,#requirements{scroll-margin-top:56px} /* sticky nav height */
+#main,#download,#tiers,#real,#pricing,#features,#requirements{scroll-margin-top:56px} /* sticky nav height */
 .buy-box{margin-top:28px}
 .buy-main{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 32px}
 .buy-main > div{flex:1 1 320px}
@@ -122,8 +166,6 @@ td b{color:var(--ink)}
 .btn.buy{background:var(--cyan);color:var(--invert-ink);padding:14px 28px;font-size:16px;flex:0 0 auto}
 .btn.buy small{opacity:.78}
 .btn.buy:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-/* In the hero row it sits beside the download buttons, so it takes their size. */
-.dl .btn.buy{padding:13px 22px;font-size:15px}
 .buy-terms{list-style:none;margin-top:20px;padding-top:16px;border-top:1px solid var(--rule);display:grid;gap:6px;font-size:13.5px;color:var(--quiet)}
 .buy-terms li{padding-left:14px;position:relative}
 .buy-terms li::before{content:"";position:absolute;left:0;top:.75em;width:6px;height:1px;background:var(--rule-hi)}
@@ -137,9 +179,10 @@ td b{color:var(--ink)}
 
 /* email */
 #signup{display:none}
-#signup form{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+#signup form{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#signup label{flex:1 0 100%;font-size:14px;color:var(--ink-2)}
 #signup input{
-  flex:1 1 260px;background:var(--surface-2);border:1px solid var(--rule-hi);
+  flex:1 1 260px;background:var(--surface-2);border:1px solid var(--edge);
   color:var(--ink);border-radius:10px;padding:13px 16px;font-size:15px;font-family:inherit;
 }
 #signup input:focus{outline:2px solid var(--cyan);outline-offset:1px}
@@ -161,7 +204,19 @@ footer a:hover{color:var(--cyan)}
 @media (max-width:600px){
   .buy-box .btn.buy{width:100%}
   section{padding:56px 0}
-  .hero{padding:64px 0 56px}
+  .hero{padding:28px 0 40px}
+  .hero h1{font-size:min(29px,7.2vw)}
+  html[lang="en"] .hero h1{font-size:min(27px,6.3vw)}
+  .hero-lead{margin-top:14px;font-size:15.5px}
+  .hero .wide{display:none}
+  .dl{margin-top:22px}
+  .dl .btn{flex:1 1 100%;align-items:center}
+  /* The picture runs off the right edge: it shows the left part of a wider window. */
+  .hero-shot{margin-top:18px}
+  .hero-shot picture{display:block;margin-right:-24px}
+  .hero-shot img{border-right:0}
+  .tour-frame{text-align:right}
+  .tour-frame .pause{position:static;margin-top:10px}
   .lic{padding:24px 20px}
   table{font-size:14px}
   th,td{padding:12px 8px}

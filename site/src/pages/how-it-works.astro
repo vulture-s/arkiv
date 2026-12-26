@@ -51,7 +51,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   <h2 class="lg-group">接進你的工作流程</h2>
 
-  <Row level={3} id="resolve" q="DaVinci Resolve 外掛|能做什麼？" mark="yes"
+  <Row level={3} id="resolve" q="DaVinci Resolve 外掛|能做什麼？" mark="cond"
     ev={`Resolve 裡從「工作區 → 腳本」開啟。macOS 需安裝 python.org 的 Python 3.10（Resolve 不認 Homebrew 裝的 Python）。<a href="${GH}README.md">README：DaVinci Resolve Plugin</a>`}>
     <p><b>不離開 Resolve，就能搜 arkiv 的素材庫。</b>在外掛視窗裡用口語搜尋，勾選結果一鍵匯入目前專案的 Media Pool：</p>
     <ul>
@@ -60,6 +60,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <li><b>場景變標記</b>：視覺模型寫的場景描述，可以加成時間軸上片段的 marker，依時間軸的格率換算位置。</li>
       <li><b>相機資訊</b>：機型、鏡頭、ISO、快門、光圈、GPS、拍攝時間匯出成 CSV，用 Resolve 的「從 CSV 匯入詮釋資料」一次帶進去。</li>
     </ul>
+    <p><b>Resolve 21.1 起，外掛需要付費的 Studio 版</b>：Blackmagic 從這一版把執行 Python 腳本的功能移到 Studio（<a href="https://www.blackmagicdesign.com/us/support/content/readme/59dd4eef1f4941c29fb8dc48b33f5c87">版本說明</a>）。免費版可以從桌面 App 把素材拖進去，或匯入 arkiv 匯出的 EDL、FCPXML。</p>
   </Row>
 
   <Row level={3} id="timecode" q="匯出到剪輯軟體，|時間碼對得上嗎？" mark="yes"
@@ -74,7 +75,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   </Row>
 
   <Row level={3} id="mcp" q="MCP 是什麼？|AI 助手能拿到什麼？" mark="cond"
-    ev={`7 個唯讀工具：search_media・get_media・get_scenes・get_transcript・list_recent・library_stats・list_tags。<a href="${base}/faq.html#why-mcp">常見問答：為什麼主打離線還要串 MCP</a>`}>
+    ev={`9 個唯讀工具：search_media・get_media・get_scenes・get_transcript・list_recent・library_stats・list_tags・export_project・exposure_report。<a href="${base}/faq.html#why-mcp">常見問答：為什麼主打離線還要串 MCP</a>`}>
     <p><b>MCP 讓 Claude 這類 AI 助手直接查你的素材庫。</b>例如問它「上週拍的訪談裡，誰講到產品價格」，它會自己去搜、讀逐字稿、找到時間點回答你。</p>
     <p>它拿到的是 arkiv 在本機整理出來的 <b>IR 層</b>（把影片轉成文字的中介層）：場景描述、逐字稿與時間碼、標籤、檔名、相機資訊。<b>影片和圖檔本身不經過 MCP。</b>所有工具都是唯讀的，不能新增、修改或刪除任何東西。</p>
     <p>預設只在本機（stdio）；要讓區網裡別台電腦連，另有 HTTP 版本，需要 token。</p>

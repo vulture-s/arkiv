@@ -4,7 +4,7 @@
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://python.org)
 [![Tauri](https://img.shields.io/badge/Tauri-Desktop_App-FFC131.svg)](https://tauri.app)
 
-**Source-available AI metadata layer for DIT workflows — Resolve-native, CJK-first.**
+**Offload the card, and it goes through every clip for you. When you're ready to cut, one sentence finds the shot.**
 
 > 🌐 **English** | [繁體中文](README.zh-TW.md)
 >
@@ -38,8 +38,8 @@ Designed for solo DITs and small crews who own their data: local-first, self-hos
 
 ```
 ┌─────────────┐    ┌──────────────┐    ┌─────────────┐
-│  index.html │◄──►│  server.py   │◄──►│   db.py      │
-│  (Tailwind) │    │  (FastAPI)   │    │  (SQLite)    │
+│  frontend/  │◄──►│  server.py   │◄──►│   db.py      │
+│  (Svelte)   │    │  (FastAPI)   │    │  (SQLite)    │
 └─────────────┘    └──────┬───────┘    └─────────────┘
                           │
                    ┌──────┴───────┐
@@ -80,7 +80,7 @@ Designed for solo DITs and small crews who own their data: local-first, self-hos
 
 **AI metadata**
 - Whisper large-v3-turbo transcription + a **4-layer anti-hallucination guard** (VAD silence filter → no_speech threshold → blank/repeat filter → LLM correction)
-- Frame vision analysis with brand/object recognition; 360 footage (Insta360 / GoPro Max) reprojected before indexing
+- Frame vision analysis with brand/object recognition; 360 footage (Insta360 `.insv`) reprojected before indexing
 - Chinese transcripts stored as Taiwan Traditional (plus a batch converter for an existing library)
 - Full camera metadata: EXIF + Sony XAVC sidecar, so FX-series footage keeps its identity
 
@@ -120,7 +120,7 @@ Designed for solo DITs and small crews who own their data: local-first, self-hos
 - **DIT Offload UI (`/dit`)** — browser control panel for card→backup offload: preview the destination layout, run with **live per-file progress streaming**, multi-destination + `xxh3` verify + ASC MHL v2. Never deletes the source card
 - **Offload organize policy** — `offload.py --organize "{date}/{camera}/{reel}"` files footage into a date/camera/reel tree (tokens: `{date}/{camera}/{reel}/{stem}/{ext}`, fs-safe, path-traversal guarded) — or leave it empty to mirror the source structure
 - **Card-watcher** — `offload.py --watch` auto-offloads on card insert (detects DCIM / media volumes), with re-insert / mount-flicker guard so a wobbling card never re-copies
-- **360 reprojection** — dual-fisheye `.insv` / `.360` clips are reprojected to **equirectangular** before vision tagging (FFmpeg `v360`), so on-frame text and events the raw fisheye hides become searchable
+- **360 reprojection** — dual-fisheye `.insv` clips are reprojected to **equirectangular** before vision tagging (FFmpeg `v360`), so on-frame text and events the raw fisheye hides become searchable
 - **Vision failure tolerance** — `ingest.py --max-failures N` / `--skip-failed` tolerate flaky per-frame vision on long unattended runs; failed frames are left empty for a later `--vision-only` resume (a whole-Ollama outage still halts fast)
 
 </details>
@@ -129,11 +129,13 @@ Designed for solo DITs and small crews who own their data: local-first, self-hos
 
 arkiv isn't just another asset manager sitting beside your NLE — it runs inside it:
 
-- **Resolve plugin** (`resolve_plugin/`): search your arkiv library from within Resolve, import results **with clip color** onto the timeline, and drop frame markers — without leaving the NLE.
+- **Resolve plugin** (`resolve_plugin/`): search your arkiv library from within Resolve, import results **with clip color** into the Media Pool, and drop frame markers — without leaving the NLE.
 - **Ratings carry through**: GOOD / NG / Review become Resolve clip colors.
 - **Metadata CSV**: `/api/export/metadata-csv` emits exactly the columns Resolve's `File → Import Metadata from CSV` expects (Camera/Lens/ISO/Shutter/Aperture/GPS/CreateDate); the plugin prompts for it after import.
 - **Timeline interchange**: EDL (drop-frame / non-drop timecode) and FCPXML 1.8, compatible with both FCPX and DaVinci.
 
+> From DaVinci Resolve 21.1 on, Python scripting needs the paid Studio edition ([Blackmagic's release notes](https://www.blackmagicdesign.com/us/support/content/readme/59dd4eef1f4941c29fb8dc48b33f5c87)), and so does this plugin. On the free edition, drag clips over from the desktop app, or import an EDL / FCPXML exported from arkiv.
+>
 > On macOS, Resolve needs the official python.org Python 3.10 Framework (see Prerequisites below).
 
 ## API / MCP
@@ -161,7 +163,7 @@ brew install ffmpeg ollama
 ollama pull bge-m3 && ollama pull qwen2.5vl:7b && ollama pull qwen2.5:14b
 ```
 
-Download **`arkiv_<version>_aarch64.dmg`** from the [latest release](https://github.com/vulture-s/arkiv/releases/latest), open it, and drag **arkiv** to Applications. On first launch the build is unsigned, so macOS Gatekeeper blocks a double-click — **right-click → Open** once (or run `xattr -dr com.apple.quarantine /Applications/arkiv.app`); afterwards it opens normally. Full walkthrough: [`docs/quickstart-mac.md`](docs/quickstart-mac.md).
+Download **`arkiv_<version>_aarch64.dmg`** from the [latest release](https://github.com/vulture-s/arkiv/releases/latest), open it, and drag **arkiv** to Applications. The build is unsigned, so macOS blocks the first launch. Double-click it once and click **Done** in the warning, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (on macOS 14 or earlier: **right-click → Open**). Running `xattr -dr com.apple.quarantine /Applications/arkiv.app` does the same. You only do this once. Full walkthrough: [`docs/quickstart-mac.md`](docs/quickstart-mac.md).
 
 **Windows (x64)**
 
@@ -363,7 +365,7 @@ Copy `.env.example` to `.env` and customize:
 | `ARKIV_THUMBNAILS_DIR` | `<PROJECT_ROOT>/.arkiv/thumbnails` | Thumbnail output dir |
 | `ARKIV_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama API endpoint |
 | `ARKIV_EMBED_MODEL` | `bge-m3` | Embedding model — **do not change after indexing** (see note below) |
-| `ARKIV_VISION_MODEL` | `qwen2.5vl:7b` | Vision model for frame descriptions. **2.5-VL is the deliberate default over qwen3-vl:8b**: Qwen3-VL's vision path is ~10× slower under Ollama (measured ~60s/frame vs ~8s/frame) — 30h vs 3.5h across 2000 frames, at comparable tag quality. Set `ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b` for the higher ceiling |
+| `ARKIV_VISION_MODEL` | `qwen2.5vl:7b` | Vision model for frame descriptions. **2.5-VL is the deliberate default over qwen3-vl:8b**: Qwen3-VL's vision path is 7–8× slower under Ollama (same frames on an M2 Max: ~60 s vs ~8 s per frame) — about 33 h vs 4.4 h across 2,000 frames, at comparable tag quality. Set `ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b` for the higher ceiling |
 | `ARKIV_CHAT_MODEL` | `qwen2.5:14b` | Chat model — answers and (by default) intent classification |
 | `ARKIV_INTENT_MODEL` | *(= `ARKIV_CHAT_MODEL`)* | Optional faster model for intent classification only; must be installed |
 | `ARKIV_WHISPER_MODEL` | `mlx-community/whisper-large-v3-turbo` (macOS) / `large-v3-turbo` (other) | Whisper model |
@@ -385,7 +387,7 @@ Copy `.env.example` to `.env` and customize:
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | Tailwind CSS + vanilla JS |
+| Frontend | Svelte 5 + Vite |
 | Backend | FastAPI + Uvicorn |
 | Database | SQLite (metadata) + ChromaDB (vectors) |
 | Embedding | Ollama bge-m3 (1024d, cosine) |
@@ -417,7 +419,7 @@ Yes — the native Python install is the primary workflow. Docker is optional fo
 
 **Q: What file formats are supported?**
 Video: `.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`, `.m4v`, `.mts`, `.mxf` (Sony FX6/FX9/Venice XAVC)
-360: `.insv` (Insta360), `.360` (GoPro Max) — dual-fisheye is reprojected to equirectangular before vision tagging (single-lens 360 footage is indexed as-is)
+360: `.insv` (Insta360) — dual-fisheye is reprojected to equirectangular before vision tagging (single-lens 360 footage is indexed as-is)
 Audio: `.wav`, `.mp3`, `.m4a`, `.aac`, `.flac`, `.ogg`
 Camera metadata (make/model/lens/timecode) is read from embedded EXIF **and** Sony XAVC NRT sidecar XML — so FX30/FX-series footage keeps its identity.
 

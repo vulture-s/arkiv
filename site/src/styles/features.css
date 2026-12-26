@@ -1,23 +1,26 @@
-/* Homepage feature stages. One motion grammar: things land with a small
-   overshoot (--bounce), the way a marker snaps onto a frame edge. Every
-   animation is paused until its stage is on screen (.stage.on). */
-.feat-sec{--bounce:cubic-bezier(.34,1.56,.64,1);--g:#3fb950;--y:#e3b341;--o:#f0883e}
-.feat-lede{margin:-12px 0 32px;max-width:60ch;font-size:15.5px}
-.feat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 32px}
-.feat-wide{grid-column:1 / -1}
-.feat h3{margin-top:16px;font-size:16.5px}
-.feat p{font-size:14.5px;line-height:1.7}
-.feat-note{margin-top:36px;font-size:13px;color:var(--quiet)}
+/* Drawings of the 功能 page; only features.html loads this file. One motion grammar: things land with a
+   small overshoot, the way a marker snaps onto a frame edge. Everything is paused until its drawing
+   is on screen (.on). */
+.fx-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 32px;align-items:center;margin:-8px 0 36px}
+.fx-nav{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px}
+.fx-note{max-width:68ch;font-size:13.5px;color:var(--quiet)}
+.lg-rows > .fx-note{padding-bottom:20px}
+.lg-group{scroll-margin-top:56px}
+.lg-row .lg-a{max-width:none}
+.lg-row .lg-a > p{max-width:68ch}
+.fx{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+.fx .lg-ev{margin-top:8px}
 
-.stage{position:relative;height:190px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden;padding:18px}
-.feat-wide .stage{height:150px}
-.stage *{animation-play-state:paused}
-.stage.on *{animation-play-state:running}
+.stage{--g:#3fb950;--y:#e3b341;--o:#f0883e;position:relative;line-height:1.7;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden;padding:18px}
+.stage *,.stage *::after{animation-play-state:paused}
+.stage.on *,.stage.on *::after{animation-play-state:running}
+/* The animation shorthands below set the play state back to running, hence !important. */
+.still .stage *,.still .stage *::after,.still .mini-art *{animation-play-state:paused!important}
 
 /* 1. IN / OUT — rebuilt from the real Inspector waveform block
    (frontend/src/lib/Waveform.svelte + Inspector.svelte), at 2x its size.
    IN 4.30s / OUT 9.05s on a 33.03s clip → 13.0% / 27.4%. */
-.feat-wide .stage.st-inout{height:auto;padding:20px 22px}
+.stage.st-inout{padding:20px 22px}
 .io-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-family:var(--ak-mono)}
 .io-eyebrow{font-size:11px;letter-spacing:.18em;color:var(--quiet)}
 .io-read{font-size:11.5px;color:var(--quiet)}
@@ -49,7 +52,7 @@
 .kb-i kbd{animation:kb-press 7s infinite}
 .kb-o kbd{animation:kb-press 7s infinite 1.12s}
 @keyframes kb-press{0%,13%{background:transparent;color:var(--ink-2);border-color:var(--rule-hi)}15%{background:var(--cyan);color:var(--bg);border-color:var(--cyan);transform:translateY(1px)}21%,100%{background:transparent;color:var(--ink-2);border-color:var(--rule-hi);transform:none}}
-.io-btn{font-family:var(--ak-mono);font-size:12px;color:var(--ink);border:1px solid var(--rule-hi);border-radius:4px;padding:4px 12px}
+.io-btn{white-space:nowrap;font-family:var(--ak-mono);font-size:12px;color:var(--ink);border:1px solid var(--rule-hi);border-radius:4px;padding:4px 12px}
 .io-dim{color:var(--quiet)}
 .io-frame,.io-count{font-family:var(--ak-mono);font-size:11.5px;color:var(--quiet);margin-left:8px}
 .io-count{margin-left:auto}
@@ -61,8 +64,8 @@
 .sc-bar{position:relative;height:4px;border-radius:2px;background:var(--rule-hi);margin:6px 0 20px}
 .sc-head{position:absolute;top:-6px;left:8%;width:2px;height:16px;background:var(--invert);animation:sc-head 5s infinite}
 @keyframes sc-head{0%,30%{left:8%}30%{animation-timing-function:cubic-bezier(.34,1.56,.64,1)}44%,85%{left:52%}100%{left:8%}}
-.sc-lines{list-style:none;display:grid;gap:4px;font-size:13.5px}
-.sc-lines li{display:flex;gap:12px;padding:6px 10px;border-radius:6px;color:var(--ink-2)}
+.sc-lines{list-style:none;padding:0;display:grid;gap:4px;font-size:13.5px}
+.sc-lines li{display:flex;margin:0;gap:12px;padding:6px 10px;border-radius:6px;color:var(--ink-2)}
 .sc-lines span{font-family:var(--ak-mono);font-size:12px;color:var(--quiet);padding-top:1px}
 .sc-hit{animation:sc-hit 5s infinite}
 .sc-hit span{animation:sc-tc 5s infinite}
@@ -109,13 +112,13 @@
 @keyframes se-pop{0%,30%{opacity:0;transform:translateY(16px) scale(.85)}30%{animation-timing-function:cubic-bezier(.34,1.56,.64,1)}42%,88%{opacity:1;transform:none}100%{opacity:0}}
 
 /* 0. DIT offload -------------------------------------------------------- */
-.feat-wide .stage.st-dit{height:auto;display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;padding:22px}
+.stage.st-dit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;padding:22px}
 .dt-src{display:grid;gap:10px;justify-items:start;padding:18px 16px;border:1px solid var(--rule-hi);border-radius:8px;background:var(--bg)}
 .dt-label{font-family:var(--ak-mono);font-size:11px;letter-spacing:.14em;color:var(--quiet)}
 .dt-keep{font-size:12.5px;color:var(--ink-2)}
 .dt-dsts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .dt-dst{display:grid;gap:8px;align-content:start}
-.dt-row{display:grid;grid-template-columns:minmax(0,1fr) 72px auto;gap:10px;align-items:center;font-family:var(--ak-mono);font-size:11px}
+.dt-row{display:grid;grid-template-columns:minmax(0,1fr) 56px auto;gap:10px;align-items:center;font-family:var(--ak-mono);font-size:11px}
 .dt-name{color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dt-bar{height:4px;border-radius:2px;background:var(--rule-hi);overflow:hidden}
 .dt-bar i{display:block;height:100%;background:var(--ink-2);transform-origin:left;transform:scaleX(0);animation:dt-fill 7s infinite;animation-delay:var(--d)}
@@ -124,14 +127,8 @@
 .dt-mhl{justify-self:start;margin-top:4px;font-family:var(--ak-mono);font-size:11px;border:1px solid var(--cyan);border-radius:4px;padding:2px 8px}
 @keyframes dt-ok{0%,13%{opacity:0;transform:scale(.6)}13%{animation-timing-function:cubic-bezier(.34,1.56,.64,1)}19%,86%{opacity:1;transform:none}96%,100%{opacity:0}}
 
-/* tier 2 / tier 3 ------------------------------------------------------ */
-.feat-tier{margin:72px 0 22px;font-size:clamp(19px,2.4vw,22px);font-weight:700;color:var(--ink)}
-.card-group{margin-bottom:36px}
-.card-group-h{font-size:14px;font-weight:600;color:var(--quiet);letter-spacing:.04em;margin-bottom:12px}
-.card-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.mini{display:flex;flex-direction:column;gap:6px;padding:14px 14px 16px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;transition:border-color .2s,transform .3s cubic-bezier(.34,1.56,.64,1)}
-.mini:hover{border-color:var(--rule-hi);transform:translateY(-3px)}
-.mini-art{width:100%;height:auto;aspect-ratio:160/90;display:block;margin-bottom:8px;border-radius:6px;background:var(--bg);
+/* small features: one drawing each ------------------------------------ */
+.mini-art{width:100%;height:auto;aspect-ratio:160/90;display:block;border:1px solid var(--rule);border-radius:6px;background:var(--surface);
   fill:none;stroke:var(--ink-2);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;color:var(--ink-2)}
 .mini-art .a{stroke:var(--cyan)}
 .mini-art .fill{fill:var(--cyan);stroke:none}
@@ -162,19 +159,11 @@
 @keyframes m-h1{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}
 @keyframes m-h2{0%,45%{opacity:0}50%,95%{opacity:1}100%{opacity:0}}
 @keyframes m-pan{0%,100%{transform:translateX(-14px)}50%{transform:translateX(14px)}}
-.mini h5{font-size:15px;font-weight:600;color:var(--ink);line-height:1.4}
-.mini p{font-size:13px;line-height:1.65;color:var(--ink-2);flex:1}
-.mini .more-where{align-self:flex-start;margin:4px 0 0}
-.more-where{display:inline-block;font-family:var(--ak-mono);font-size:11px;color:var(--quiet);border:1px solid var(--rule-hi);border-radius:3px;padding:0 6px;line-height:1.7;white-space:nowrap}
-.more-where.tag-cli{color:var(--ink-2)}
-.more-where.tag-pro{color:var(--cyan);border-color:var(--cyan)}
-.next-note{margin:-12px 0 16px;font-size:13.5px;color:var(--quiet)}
-.mini-next{border-style:dashed}
 
 /* 8. Resolve ----------------------------------------------------------- */
 .st-resolve{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px;align-items:stretch}
-.rv-src{list-style:none;display:grid;align-content:center;gap:8px;font-family:var(--ak-mono);font-size:10.5px;color:var(--ink-2);min-width:0}
-.rv-src li{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 8px;border:1px solid var(--rule);border-radius:5px}
+.rv-src{list-style:none;padding:0;display:grid;align-content:center;gap:8px;font-family:var(--ak-mono);font-size:10.5px;color:var(--ink-2);min-width:0}
+.rv-src li{display:flex;margin:0;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 8px;border:1px solid var(--rule);border-radius:5px}
 .rv-src li::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:currentColor}
 .rv-src .g::before{background:var(--g)}.rv-src .y::before{background:var(--y)}.rv-src .o::before{background:var(--o)}
 .rv-pool{position:relative;border:1px dashed var(--rule-hi);border-radius:8px;padding:28px 12px 12px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
@@ -184,9 +173,9 @@
 @keyframes rv{0%,15%{opacity:0;transform:translateX(-90px) scale(.7)}15%{animation-timing-function:cubic-bezier(.34,1.56,.64,1)}30%,88%{opacity:1;transform:none}100%{opacity:0}}
 
 /* first-run wizard (v1.7) — step rail, hardware read-out, model downloads */
-.feat-wide .stage.st-wiz{height:auto;display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr);gap:24px;align-items:center;padding:22px}
+.stage.st-wiz{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr);gap:24px;align-items:center;padding:22px}
 .wz-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;font-size:13px;color:var(--quiet)}
-.wz-steps li{display:flex;align-items:center;gap:10px}
+.wz-steps li{display:flex;margin:0;align-items:center;gap:10px}
 .wz-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:1px solid var(--rule-hi);font-family:var(--ak-mono);font-size:11px}
 .wz-s1{animation:wz-step1 8s infinite}.wz-s1 .wz-n{animation:wz-num1 8s infinite}
 .wz-s2{animation:wz-step2 8s infinite}.wz-s2 .wz-n{animation:wz-num2 8s infinite}
@@ -211,25 +200,27 @@
 @keyframes wz-fill{0%,10%{transform:scaleX(0)}38%,90%{transform:scaleX(1)}98%,100%{transform:scaleX(0)}}
 .wz-ok{color:var(--cyan);opacity:0;animation:wz-ok 8s infinite;animation-delay:var(--d)}
 @keyframes wz-ok{0%,37%{opacity:0;transform:scale(.6)}37%{animation-timing-function:cubic-bezier(.34,1.56,.64,1)}43%,90%{opacity:1;transform:none}98%,100%{opacity:0}}
-@media (max-width:1000px){.card-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){
-  .feat-wide .stage.st-dit{grid-template-columns:1fr}
-  .feat-wide .stage.st-wiz{grid-template-columns:1fr;gap:16px}
+  .stage.st-dit{grid-template-columns:1fr}
+  .stage.st-wiz{grid-template-columns:1fr;gap:16px}
   .wz-steps{grid-auto-flow:column;justify-content:start;gap:16px;font-size:12px}
   .wz-models{max-width:none}
   .dt-dsts{grid-template-columns:1fr}
-  .card-row{grid-template-columns:1fr}
-  .feat-grid{grid-template-columns:1fr;gap:36px}
-  .stage{height:176px;padding:14px}
-  .feat-wide .stage{height:150px}
+  .fx{grid-template-columns:1fr;gap:12px}
+  .fx .mini-art{max-width:220px}
+  .fx-top{grid-template-columns:1fr;justify-items:start}
+  .stage.st-inout{padding:16px 14px}
+  .io-tools{flex-wrap:wrap}
+  .io-frame{margin-left:0}
+  .stage{padding:14px}
   .sn-row{grid-template-columns:auto 1fr}
   .sn-tag{display:none}
 }
 /* No motion: every stage shows its finished state. */
 
 @media (prefers-reduced-motion:reduce){
-  .mini{transition:none}.mini:hover{transform:none}
-  .stage *,.stage.on *,.mini-art *,.mini-art.on *{animation:none!important}
+  .stage *,.stage *::after,.mini-art *{animation:none!important}
+  #feat-pause{display:none}
   .mini-art .m-h2{opacity:0}
   .sn-row,.se-res img,.rv-clip,.rt-stamp,.dt-ok,.dt-mhl,.wz-kv,.wz-ok{opacity:1}
   .dt-bar i,.wz-bar i{transform:none}

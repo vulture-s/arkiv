@@ -107,6 +107,14 @@ TRASH_TTL_DAYS = int(os.getenv("ARKIV_TRASH_TTL_DAYS", "30"))
 # Waveform cache lives under BASE_DIR/waveforms (see routers/media.py waveform);
 # kept here so delete + prune can clean it by media id.
 WAVEFORMS_DIR = BASE_DIR / "waveforms"
+# Colour tables made from the published log curves (color_profiles.py) and the timings of
+# the last import (ingest.py). Both used to go beside the code. That folder cannot be
+# written to in an .msi install, when the app runs straight from the .dmg, or for anybody
+# but the person who installed it: there every S-Log3 clip failed to import, and a finished
+# import ended with an error. On a Mac a new file in it also breaks the app's signature.
+# Nothing writes below BASE_DIR any more (tests/test_program_folder_stays_untouched.py).
+LUTS_DIR = _ARKIV_DIR / "luts"
+IMPORT_TIMINGS_PATH = _ARKIV_DIR / "bench_ingest.json"
 # Reviewed library tag alias map (tag_aliases.py) + its proposal staging file.
 # Plain JSON in the project data dir — reviewable, version-controllable, per-project.
 TAG_ALIASES_PATH = _ARKIV_DIR / "tag_aliases.json"
@@ -157,10 +165,10 @@ OLLAMA_EMBED_MODEL = os.getenv(
     os.getenv("ARKIV_EMBED_MODEL", "bge-m3"),
 )
 # Default vision model. qwen2.5-vl:7b, NOT qwen3-vl:8b: Qwen3-VL's vision path
-# (DeepStack / interleaved-MRoPE) is ~10x slower than Qwen2.5-VL under Ollama and
+# (DeepStack / interleaved-MRoPE) is 7-8x slower than Qwen2.5-VL under Ollama and
 # frequently offloads the vision encoder to CPU — measured ~60s/frame vs ~8s/frame
 # on an M2 Max for the same frames (Ollama issues #12854 / #12882 / #14548). At
-# ~2000 frames that's the difference between ~30h and ~3.5h, at comparable tag
+# ~2000 frames that's the difference between ~33h and ~4.4h, at comparable tag
 # quality. Override with ARKIV_OLLAMA_VISION_MODEL=qwen3-vl:8b for the higher
 # ceiling once Ollama fixes the regression.
 OLLAMA_VISION_MODEL = os.getenv(

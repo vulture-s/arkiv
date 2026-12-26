@@ -188,8 +188,8 @@ def search_media_impl(
     seen: set = set()
 
     # 1. Semantic (vector) search — preferred. vectordb (and its heavy chromadb
-    # dependency) is imported lazily HERE, not at module scope: six of the seven
-    # tools never touch a vector index, so the server must boot and serve them on
+    # dependency) is imported lazily HERE, not at module scope: the other tools
+    # never touch a vector index, so the server must boot and serve them on
     # a box with no vector backend — and so tests/test_mcp_e2e.py can run on CI,
     # which installs none. Bind vdb to the module *or* None BEFORE the try, so the
     # `except vdb.EmbeddingDimensionMismatch` clause below can never reference an

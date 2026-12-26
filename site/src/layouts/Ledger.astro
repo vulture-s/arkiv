@@ -6,6 +6,7 @@ import '../styles/ledger.css';
 // Shared shell for the read pages. Order here is the reading order the pager follows.
 const PAGES = [
   { id: 'how-it-works', label: '運作方式' },
+  { id: 'features', label: '功能' },
   { id: 'demo', label: '實際畫面' },
   { id: 'cases', label: '案例' },
   { id: 'limits', label: '支援設備' },
@@ -20,7 +21,7 @@ const prev = PAGES[i - 1];
 const next = PAGES[i + 1];
 ---
 <Base title={`${title} · arkiv`} description={description} current={id}>
-  <main class="lg">
+  <div class="lg">
     <div class="wrap">
       <header class="lg-head">
         <h1 class="lg-title">{title}<span class="dot">.</span></h1>
@@ -39,5 +40,5 @@ const next = PAGES[i + 1];
           : <a class="next" href={`${base}/quickstart.html`}><small>看完了</small>安裝說明</a>}
       </nav>
     </div>
-  </main>
+  </div>
 </Base>

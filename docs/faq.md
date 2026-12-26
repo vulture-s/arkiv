@@ -30,4 +30,8 @@ No. arkiv runs CPU-only with `faster-whisper` (no torch), but transcription is m
 
 **Q: Does the Resolve plugin work on Windows and Linux?**
 
-The plugin is developed and tested on macOS with DaVinci Resolve 18/19/21. `resolve_plugin/arkiv_resolve.py` includes Windows install paths; macOS is the only tested platform so far. Linux (Resolve Studio) is untested — open a GitHub Discussion if you get it working.
+The plugin is developed and tested on macOS with DaVinci Resolve 18/19/21. `resolve_plugin/arkiv_resolve.py` includes Windows install paths; macOS is the only tested platform so far. Linux (Resolve Studio) is untested — open a [GitHub issue](https://github.com/vulture-s/arkiv/issues) if you get it working.
+
+**Q: Does the plugin work with the free edition of Resolve?**
+
+Not from 21.1 on: Blackmagic moved Python scripting to the paid Studio edition ([release notes](https://www.blackmagicdesign.com/us/support/content/readme/59dd4eef1f4941c29fb8dc48b33f5c87)). On the free edition, drag clips over from the desktop app, or import an EDL / FCPXML exported from arkiv.
