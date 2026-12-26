@@ -23,6 +23,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde_json::{json, Value};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Holds the spawned backend so we can kill it on exit.
@@ -369,16 +370,45 @@ fn kill_backend(app: &tauri::AppHandle) {
     }
 }
 
+/// A refusal the page shows, in the shape the API uses (`apimsg.py`): the finished
+/// zh-TW sentence, the template it was made from and the values. The page's English
+/// dictionary is keyed by the template, so a sentence sent only finished stayed
+/// Chinese in the English UI. A value may itself be such a message (why the other
+/// library did not start).
+#[derive(Debug, serde::Serialize)]
+struct Msg {
+    message: String,
+    message_key: &'static str,
+    message_params: HashMap<&'static str, Value>,
+}
+
+fn msg<const N: usize>(key: &'static str, params: [(&'static str, Value); N]) -> Msg {
+    let mut message = key.to_string();
+    for (name, v) in &params {
+        let text = v
+            .as_str()
+            .or_else(|| v["message"].as_str())
+            .unwrap_or_default();
+        message = message.replace(&format!("{{{name}}}"), text);
+    }
+    Msg {
+        message,
+        message_key: key,
+        message_params: params.into_iter().collect(),
+    }
+}
+
 /// Start the backend for `root` on a fresh port and wait for it. Ok(port) or Err.
-fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, String> {
+fn start_and_wait(app: &tauri::AppHandle, spec: &Spec, root: &Path) -> Result<u16, Msg> {
     let port = free_port();
-    let child = spawn_backend(spec, root, port).map_err(|e| format!("無法啟動 arkiv 服務：{e}"))?;
+    let child = spawn_backend(spec, root, port)
+        .map_err(|e| msg("無法啟動 arkiv 服務：{e}", [("e", json!(e.to_string()))]))?;
     app.state::<Backend>().0.lock().unwrap().replace(child);
     if wait_ready(port, Duration::from_secs(45)) {
         Ok(port)
     } else {
         kill_backend(app);
-        Err("arkiv 服務未在 45 秒內啟動".into())
+        Err(msg("arkiv 服務未在 45 秒內啟動", []))
     }
 }
 
@@ -410,20 +440,24 @@ fn library_state(lib: tauri::State<'_, Library>) -> HashMap<&'static str, String
 /// `async` so the up-to-45 s wait runs off the main thread and the window stays
 /// responsive.
 #[tauri::command(async)]
-fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String> {
+fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, Msg> {
     let target = PathBuf::from(path.trim());
     if !target.is_absolute() || !target.is_dir() {
-        return Err("找不到此資料夾，或此路徑不是資料夾".into());
+        return Err(msg("找不到此資料夾，或此路徑不是資料夾", []));
     }
     let lib = app.state::<Library>();
     let mut st = lib.0.lock().unwrap();
-    let spec = st.spec.clone().ok_or("arkiv 服務尚未就緒")?;
+    let spec = st
+        .spec
+        .clone()
+        .ok_or_else(|| msg("arkiv 服務尚未就緒", []))?;
     if same_dir(&st.active, &target) {
         return Ok(format!("http://127.0.0.1:{}", st.port));
     }
     match http_get_body(st.port, "/api/library/busy") {
         Some(body) if body.contains("\"busy\":true") => {
-            return Err(format!("有工作正在進行中，請在完成後再切換素材庫：{body}"));
+            eprintln!("[arkiv-tauri] not switching, busy: {body}");
+            return Err(msg("有工作正在進行中，請在完成後再切換素材庫", []));
         }
         Some(_) => {}
         // The old backend is unreachable: nothing of its can be interrupted, so
@@ -445,9 +479,12 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
                 Ok(port) => {
                     st.port = port;
                     navigate_main(&app, port);
-                    Err(format!("{e}；已恢復為原本的素材庫"))
+                    Err(msg("{e}；已恢復為原本的素材庫", [("e", json!(e))]))
                 }
-                Err(e2) => Err(format!("{e}；原本的素材庫也無法啟動：{e2}")),
+                Err(e2) => Err(msg(
+                    "{e}；原本的素材庫也無法啟動：{e2}",
+                    [("e", json!(e)), ("e2", json!(e2))],
+                )),
             }
         }
     }
@@ -620,4 +657,29 @@ fn main() {
                 _ => {}
             }
         });
+}
+
+#[cfg(test)]
+mod msg_tests {
+    use super::*;
+
+    #[test]
+    fn carries_the_finished_text_and_what_the_english_ui_needs() {
+        let why = msg("無法啟動 arkiv 服務：{e}", [("e", json!("No such file"))]);
+        let m = msg("{e}；已恢復為原本的素材庫", [("e", json!(why))]);
+        assert_eq!(
+            m.message,
+            "無法啟動 arkiv 服務：No such file；已恢復為原本的素材庫"
+        );
+        let sent = json!(m);
+        assert_eq!(sent["message_key"], "{e}；已恢復為原本的素材庫");
+        assert_eq!(
+            sent["message_params"]["e"]["message_key"],
+            "無法啟動 arkiv 服務：{e}"
+        );
+        assert_eq!(
+            sent["message_params"]["e"]["message_params"]["e"],
+            "No such file"
+        );
+    }
 }
