@@ -3,7 +3,7 @@
 Fifth router peeled — the last clean one before the shared-helper blockers. Pins
 the split: leaf module, owns the 2 cache routes + the size helper, server.py no
 longer defines them, routes mounted + auth-guarded, and the router's code-root
-matches server.ROOT (so waveforms/__pycache__ resolve to the same dir). Cache
+matches server.ROOT (so __pycache__ resolves to the same dir). Cache
 behaviour (thumbnails-preserving 'app' clear, chromadb rebuild guard, client-cache
 invalidation) is covered by test_hardening_round4.py.
 """
@@ -37,7 +37,7 @@ def test_router_owns_cache_routes_and_helper():
 
 
 def test_router_code_root_matches_server_root():
-    # waveforms/__pycache__ must resolve to the same dir server.ROOT points at,
+    # __pycache__ must resolve to the same dir server.ROOT points at,
     # or /api/cache/{info,clear} would silently target the wrong (empty) dir.
     import server
     import routers.cache as rc
