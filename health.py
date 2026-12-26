@@ -540,12 +540,10 @@ def main():
     # runaway proxy/thumbnail cache. Informational (never fails).
     print("\n-- Cache dirs --")
     import config
-    # waveforms live at ROOT/waveforms (see server.py), not under .arkiv/ — derive it.
-    waveforms_dir = Path(__file__).parent / "waveforms"
     for label, d in [
         ("thumbnails", config.THUMBNAILS_DIR),
         ("proxies", config.PROXIES_DIR),
-        ("waveforms", waveforms_dir),
+        ("waveforms", config.WAVEFORMS_DIR),
         ("chroma_db", config.CHROMA_PATH),
     ]:
         # Per-dir guard so one unreadable cache can't suppress the others.
