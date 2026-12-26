@@ -194,7 +194,7 @@ export async function copyBin(id, body, { signal } = {}) {
 }
 
 export const getTags = (opts) => req('/api/tags', opts)
-// /api/collections → {collections:[{key,title,category,count,items:[{id,filename,thumb,score}]}], total}
+// /api/collections → {collections:[{key,title,category,count,items:[{id,filename,thumb,processed_at,score}]}], total}
 export const getCollections = (opts) => req('/api/collections', opts)
 
 // POST /api/chat {prompt, conversation_id?, project_scope?} →
@@ -373,7 +373,12 @@ export const appendToken = (url) =>
   _token ? `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(_token)}` : url
 // /api/stream now requires videos_read. A <video src> can't send an Authorization
 // header, so when a token is set (direct remote deployment) carry it as ?token=.
-export const streamUrl = (id) => appendToken(`${BASE}/api/stream/${id}`)
+// `v` says which file, not only which number: numbers start over in every library and are
+// reused after a delete, and Chrome replays what it already has under the same address.
+export const streamUrl = (clip) => {
+  const v = clip.processed_at ? `?v=${encodeURIComponent(clip.processed_at)}` : ''
+  return appendToken(`${BASE}/api/stream/${clip.id}${v}`)
+}
 // EDL/FCPXML/SRT/VTT/CSV export download URL for a clip (optional in/out trim).
 export const exportUrl = (id, fmt) => `${BASE}/api/media/${id}/export/${fmt}`
 // Batch timeline export: lay several clips end-to-end on one timeline.
