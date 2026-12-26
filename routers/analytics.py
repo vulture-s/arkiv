@@ -17,6 +17,7 @@ import collection_defs
 import config
 import db
 import exposure_report
+import framelines
 import projects as project_registry
 import smart_collections
 import tag_aliases
@@ -122,6 +123,7 @@ def list_collections(
     buckets = {c.key: {"key": c.key, "title": c.title, "category": c.category, "items": []} for c in defs}
 
     records = collection_defs.classification_records()
+    lines = framelines.lines_by_media([rec["id"] for rec in records])
     for rec in records:
         for hit in smart_collections.classify(rec, defs):
             buckets[hit["key"]]["items"].append({
@@ -132,9 +134,12 @@ def list_collections(
                 # The grid builds its cards straight from these items (no
                 # /api/media re-fetch), so a rating omitted here is a rating the
                 # user sees as absent. It was already in the narrow SELECT for the
-                # 待審查 predicate — it just never reached the client, and the
+                # 未評分 predicate — it just never reached the client, and the
                 # frontend filled the gap with a hardcoded 'none'.
                 "rating": rec.get("rating"),
+                # In the player's address (api.js streamUrl), and the list's import date.
+                "processed_at": rec.get("processed_at"),
+                "description": framelines.card_line(lines.get(rec["id"], ()), rec.get("duration_s")),
                 "score": hit["score"],
             })
 

@@ -22,10 +22,12 @@ def _set_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config_mod, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(config_mod, "TRASH_DIR", tmp_path / ".arkiv" / "trash")
     monkeypatch.setattr(config_mod, "WAVEFORMS_DIR", tmp_path / "waveforms")
+    monkeypatch.setattr(config_mod, "PROXIES_DIR", tmp_path / "proxies")
     monkeypatch.setattr(config_mod, "MEDIA_ROOTS", [])
     monkeypatch.setattr(config_mod, "TRASH_TTL_DAYS", 30)
     (tmp_path / ".arkiv").mkdir(parents=True, exist_ok=True)
     (tmp_path / "waveforms").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "proxies").mkdir(parents=True, exist_ok=True)
     (tmp_path / "media-in").mkdir(parents=True, exist_ok=True)
 
 

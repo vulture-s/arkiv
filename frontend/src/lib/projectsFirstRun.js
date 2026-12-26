@@ -45,7 +45,7 @@ export function healthLabel(status) {
  *  fine but is not a library. Say so instead of a cheerful "已加入". */
 export function addedMessage(name, status) {
   if (status === 'db_missing') {
-    return tr('已登記 {name}，但這個資料夾裡沒有 arkiv 素材庫（找不到 .arkiv/）。它不會出現在搜尋裡；要把素材匯入 arkiv，請改用右上角 ＋ INGEST，然後可以把這筆移除。', { name })
+    return tr('已登記 {name}，但這個資料夾裡沒有 arkiv 素材庫（找不到 .arkiv/）。它不會出現在搜尋裡；要把素材匯入 arkiv，請按右上角的「＋ 匯入」，這一筆可以移除。', { name })
   }
   if (status === 'path_not_found') return tr('已登記 {name}，但目前找不到這個資料夾。', { name })
   if (status === 'nas_unmounted') return tr('已登記 {name}，但 NAS 目前沒有掛載，連上後才搜得到。', { name })

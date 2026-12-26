@@ -6,11 +6,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { localePref, trApi, apiText, apiErrorText } from '../src/lib/i18n.js'
+import { localePref, loadLocale, trApi, apiText, apiErrorText } from '../src/lib/i18n.js'
 import en from '../src/lib/i18n/en/index.js'
 
 const backend = JSON.parse(readFileSync(new URL('../src/lib/i18n/backend-keys.json', import.meta.url), 'utf8'))
 const CJK = /[㐀-鿿]/
+await loadLocale('en')
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
 test('every backend key has an English entry with the same placeholders', () => {

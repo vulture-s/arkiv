@@ -16,6 +16,9 @@
   /** Show the pool / inspector toggles — only screens that have those panels. */
   export let panels = false
 
+  // Tooltip on ◐: which theme is on, in the words the settings page uses.
+  $: themeName = { dark: $t('深色'), light: $t('淺色'), system: $t('跟隨系統') }[$themePref] || $themePref
+
   let searchEl
   // Enter → ranked search screen; SearchLive reads ?q= (+ ?all=1) on mount, so the
   // "All projects" toggle here seeds federation mode over there.
@@ -58,7 +61,8 @@
     <Mono dim style="font-size:11px;">⌕</Mono>
     <input
       class="ak-input searchinput"
-      placeholder={$t('搜尋媒體… "格爾木氧氣"、camera:a7s3、tag:cycling、who:小明、lang:zh')}
+      placeholder={$t('搜尋畫面、對白或標籤…')}
+      title={$t('也可以限定範圍：camera:a7s3、tag:騎車、who:小明、lang:zh')}
       bind:this={searchEl}
       bind:value={query}
       on:keydown={(e) => e.key === 'Enter' && runSearch()}
@@ -78,16 +82,16 @@
   </div>
 
   <div class="actions">
-    <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>+ Ingest</button>
-    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('AI chat · 問你的素材庫')}>Chat</button>
-    <button class="ak-btn" on:click={() => push('/offload')} title="DIT offload · card → backup">DIT</button>
+    <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>{$t('＋ 匯入')}</button>
+    <button class="ak-btn" on:click={() => push('/chat-live')} title={$t('對話 · 問你的素材庫')}>{$t('對話')}</button>
+    <button class="ak-btn" on:click={() => push('/offload')} title={$t('收卡 · 記憶卡 → 備份')}>{$t('收卡')}</button>
     <div class="vrule"></div>
     {#if panels}
       <button class="ak-btn ptoggle-r" class:on={$shell.inspOpen} aria-pressed={$shell.inspOpen}
         title={$t('檢視面板')} aria-label={$t('檢視面板')} on:click={toggleInspector}>◨</button>
     {/if}
-    <button class="ak-btn" title={`theme · ${$themePref}`} on:click={cycleTheme}>◐</button>
-    <button class="ak-btn" title="settings" on:click={() => push('/settings')}>···</button>
+    <button class="ak-btn" title={$t('主題：{name}', { name: themeName })} on:click={cycleTheme}>◐</button>
+    <button class="ak-btn" title={$t('設定')} on:click={() => push('/settings')}>···</button>
   </div>
 </div>
 

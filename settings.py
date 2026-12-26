@@ -90,12 +90,14 @@ class SettingError(ValueError):
 # Each entry: group/label for the UI, a `type`, a lazy `default` (callable so a
 # test that rebinds config still gets the live default), optional `choices` for
 # enums and `min`/`max` for numerics, and `editable` (False = read-only surface).
+# `label` is the note the Advanced settings page shows for the key: zh-TW, and the
+# dictionary key of its English text (frontend/src/lib/i18n/en/api.js).
 def _schema() -> Dict[str, Dict[str, Any]]:
     return {
         # --- Transcription ---
         "transcription.default_mode": {
             "group": "transcription",
-            "label": "Whisper guard mode (0–4)",
+            "label": "預設的轉錄品質（0–4，0 最快，4 最準）",
             "type": "int",
             "default": lambda: config.WHISPER_GUARD_DEFAULT_MODE,
             "min": 0,
@@ -103,26 +105,26 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         },
         "transcription.default_language": {
             "group": "transcription",
-            "label": "Forced language (blank = auto-detect)",
+            "label": "預設的轉錄語言（空白＝中文；不會自動偵測）",
             "type": "str",
             "default": lambda: "",
         },
         # --- Vision ---
         "vision.model": {
             "group": "vision",
-            "label": "Ollama vision model",
+            "label": "畫面描述用的 Ollama 模型",
             "type": "str",
             "default": lambda: config.OLLAMA_VISION_MODEL,
         },
         "vision.base_url": {
             "group": "vision",
-            "label": "OpenAI-compatible vision server URL (blank = Ollama)",
+            "label": "畫面描述的伺服器網址，OpenAI 相容（空白＝用 Ollama）",
             "type": "str",
             "default": lambda: config.VISION_BASE_URL,
         },
         "vision.num_ctx": {
             "group": "vision",
-            "label": "Vision context window (num_ctx)",
+            "label": "畫面描述的模型一次能讀的長度（num_ctx）",
             "type": "int",
             "default": lambda: config.OLLAMA_VISION_NUM_CTX,
             "min": 512,
@@ -131,13 +133,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # --- Export defaults ---
         "export.default_dir": {
             "group": "export",
-            "label": "Default export directory (blank = browser download)",
+            "label": "預設匯出資料夾（只有用 API 匯出素材資料表、又沒有指定位置時會用到）",
             "type": "str",
             "default": lambda: "",
         },
         "export.subtitle_max_cjk": {
             "group": "export",
-            "label": "Subtitle line width (CJK units per line)",
+            "label": "字幕行寬，每行最多幾個中文字",
             "type": "int",
             "default": lambda: config.SUBTITLE_MAX_CJK,
             "min": 8,
@@ -150,13 +152,13 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # label because that label IS the UI for editing it.
         "ingest.source_presets": {
             "group": "ingest",
-            "label": "Ingest source shortcuts — 標籤|路徑，以分號分隔（例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/影片專案）",
+            "label": "匯入來源的捷徑，寫成「標籤|路徑」，用分號分隔，例：CARD|/Volumes/CARD/DCIM; NAS|/Volumes/home/Videos",
             "type": "str",
             "default": lambda: "",
         },
         "ingest.recursive": {
             "group": "ingest",
-            "label": "Recurse into sub-folders by default",
+            "label": "匯入時預設連子資料夾一起",
             "type": "bool",
             "default": lambda: True,
         },
@@ -168,7 +170,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # refused here (422) and again when read, so the J1 bound survives.
         "ingest.extra_roots": {
             "group": "ingest",
-            "label": "額外允許匯入的資料夾 — 一行一個（或以分號分隔），例：\\\\nas\\home\\Photos; D:\\Footage",
+            "label": "額外允許匯入的資料夾，一行一個或用分號分隔，例：\\\\nas\\home\\Photos; D:\\Footage",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_extra_roots(v),
@@ -179,7 +181,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # are mounted (/Volumes/SDCARD*, /Volumes/*).
         "watch.roots": {
             "group": "ingest",
-            "label": "自動監看的資料夾／記憶卡 — 一行一個（或以分號分隔），最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*",
+            "label": "自動監看的資料夾和記憶卡，一行一個或用分號分隔，最後一段可用 *，例：~/Movies/inbox; /Volumes/SDCARD*",
             "type": "str",
             "default": lambda: "",
             "validate": lambda v: _validate_watch_roots(v),
@@ -189,7 +191,7 @@ def _schema() -> Dict[str, Dict[str, Any]]:
         # clip has no proxy instead of implying the next ingest will make one.
         "ingest.proxies": {
             "group": "ingest",
-            "label": "Browser-playback proxies — auto（瀏覽器播不了的檔自動轉）／never（不轉，只用能直接播原檔的播放器）",
+            "label": "播放用 proxy：auto＝瀏覽器播不了的檔案自動轉；never＝不轉，只用能直接播原檔的播放器",
             "type": "str",
             "choices": list(config.PROXIES_MODES),
             "default": lambda: config.PROXIES_MODE,
@@ -383,7 +385,7 @@ def transcription_default_mode(project: Optional[str] = None) -> int:
 
 
 def transcription_default_language(project: Optional[str] = None) -> str:
-    """Effective forced language; "" means auto-detect."""
+    """Effective forced language; "" = the preset's hint, else zh (never auto-detected)."""
     return for_project("transcription.default_language", project)
 
 

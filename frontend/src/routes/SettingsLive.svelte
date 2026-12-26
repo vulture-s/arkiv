@@ -20,6 +20,7 @@
   import Eyebrow from '../lib/Eyebrow.svelte'
   import { themePref, resolvedTheme, uiScale, SCALE_MIN, SCALE_MAX } from '../lib/prefs.js'
   import { localePref, t, apiText, apiErrorText } from '../lib/i18n.js'
+  import { presetName } from '../lib/whisperPresets.js'
 
   import { VERSION } from '../lib/version.js'
   import { describeTier, readLicenceFile, rejectReason } from '../lib/licenceView.js'
@@ -28,17 +29,20 @@
   // interactive; tabs without backend (vision/export) show honest pending rows.
   let section = 'general'
   $: nav = [
-    ['general', 'General'],
-    ['ingest', $t('Ingest · 匯入')],
-    ['transcription', 'Transcription'],
-    ['vision', 'Vision tagging'],
-    ['export', 'Export defaults'],
-    ['storage', 'Storage · proxy'],
-    ['projects', 'Projects'],
-    ['advanced', 'Advanced'],
-    ['system', 'System · about'],
+    ['general', $t('一般')],
+    ['ingest', $t('匯入')],
+    ['transcription', $t('轉錄')],
+    ['vision', $t('畫面描述')],
+    ['export', $t('匯出預設')],
+    ['storage', $t('儲存空間 · Proxy')],
+    ['projects', $t('專案')],
+    ['advanced', $t('進階')],
+    ['system', $t('系統 · 關於')],
   ]
-  const themeOpts = [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]
+  $: themeOpts = [['dark', $t('深色')], ['light', $t('淺色')], ['system', $t('跟隨系統')]]
+  // the API's own words are the keys: where a value comes from, and where a correction rule matches
+  $: sourceLabel = { default: $t('預設'), global: $t('自訂'), project: $t('此庫') }
+  $: scopeLabel = { global: $t('任何位置'), word: $t('單獨出現'), line: $t('行首') }
   // Language names are shown in their own language; the sample is a real Chinese mishearing.
   const LANG_FALLBACK = [{ code: 'zh', label: '中文' }, { code: 'en', label: 'English' }] // i18n-ignore language names
   const DEFAULT_LANG_LABEL = '中文 zh' // i18n-ignore language name
@@ -200,14 +204,14 @@
     diagBusy = true; diagMsg = ''
     try {
       const text = await buildDiagnostic()
-      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); diagMsg = 'copied ✓' }
-      else { api.downloadText(text, 'arkiv-diagnostic.txt', 'text/plain'); diagMsg = 'downloaded ✓' }
-    } catch (e) { diagMsg = 'failed: ' + e.message } finally { diagBusy = false }
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); diagMsg = $t('已複製 ✓') }
+      else { api.downloadText(text, 'arkiv-diagnostic.txt', 'text/plain'); diagMsg = $t('已下載 ✓') }
+    } catch (e) { diagMsg = $t('失敗: {msg}', { msg: e.message }) } finally { diagBusy = false }
   }
   async function downloadDiagnostic() {
     diagBusy = true; diagMsg = ''
-    try { api.downloadText(await buildDiagnostic(), 'arkiv-diagnostic.txt', 'text/plain'); diagMsg = 'downloaded ✓' }
-    catch (e) { diagMsg = 'failed: ' + e.message } finally { diagBusy = false }
+    try { api.downloadText(await buildDiagnostic(), 'arkiv-diagnostic.txt', 'text/plain'); diagMsg = $t('已下載 ✓') }
+    catch (e) { diagMsg = $t('失敗: {msg}', { msg: e.message }) } finally { diagBusy = false }
   }
   let proxyBusy = false
   async function loadProxy() {
@@ -274,7 +278,7 @@
     cacheBusy = true; cacheMsg = ''; cacheErr = false
     try {
       const r = await api.clearCache(target)
-      cacheMsg = apiText(r) || $t('已清除 {target}', { target })
+      cacheMsg = apiText(r) || $t('已清除')
       setTimeout(loadCache, 800)
     } catch (e) { cacheMsg = $t('失敗: {msg}', { msg: e.message }); cacheErr = true } finally { cacheBusy = false }
   }
@@ -391,10 +395,13 @@
   const hms = (s) => {
     s = Math.round(s || 0)
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60)
-    return h ? `${h}h ${m}m` : `${m}m`
+    return h ? $t('{h} 小時 {m} 分', { h, m }) : $t('{m} 分', { m })
   }
   $: disk = stats?.disk ?? null
-  $: cacheRows = cache?.caches ? Object.entries(cache.caches) : []
+  // What 「清全部」 frees. The API's total_mb also counts the playback proxies and this computer's
+  // AI models (HuggingFace, Ollama), which no button here removes: next to one it read as "frees 40 GB".
+  const CLEARABLE = ['thumbnails', 'chromadb', 'waveforms', 'pycache']
+  $: clearableMb = cache?.caches ? CLEARABLE.reduce((sum, k) => sum + (cache.caches[k]?.size_mb || 0), 0) : null
   // The header advertises ESC · CLOSE; nothing listened for it. Skip while a
   // field has focus so Esc can still cancel an IME composition / clear a box.
   function onWinKey(e) {
@@ -416,10 +423,9 @@
   <div class="modal">
     <div class="mhead">
       <div class="mtitle">
-        <Eyebrow style="color:var(--ink-2);">Settings</Eyebrow>
-        <div class="ak-display mtitlebig">Preferences</div>
+        <div class="ak-display mtitlebig">{$t('設定')}</div>
       </div>
-      <button class="mclose" on:click={() => push('/')}>ESC · CLOSE</button>
+      <button class="mclose" on:click={() => push('/')}>ESC · {$t('關閉')}</button>
     </div>
 
     <div class="mbody">
@@ -433,13 +439,13 @@
         {#if section === 'general'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">THEME · INTERFACE</Eyebrow>
-              <div class="ak-display fstitle">General</div>
-              <div class="fsdesc">Theme applies across the whole app and persists. System follows your OS.</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('外觀與語言')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('一般')}</div>
+              <div class="fsdesc">{$t('主題會套用到整個 App，也會記住。選「跟隨系統」就照這台電腦的設定。')}</div>
             </div>
             <div class="frows">
               <div class="frow">
-                <Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Theme</Mono>
+                <Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('主題')}</Mono>
                 <div class="seg">
                   {#each themeOpts as [id, label], i}
                     {#if i > 0}<div class="segsep"></div>{/if}
@@ -457,7 +463,7 @@
                 </div>
               </div>
               <div class="frow">
-                <Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">UI scale</Mono>
+                <Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('介面縮放')}</Mono>
                 <div class="scalectl">
                   <input class="scalerange" type="range" min={SCALE_MIN} max={SCALE_MAX} step="0.05" bind:value={$uiScale} />
                   <Mono style="font-size:11px;color:var(--ink);min-width:38px;">{Math.round($uiScale * 100)}%</Mono>
@@ -469,42 +475,41 @@
         {:else if section === 'advanced'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('EFFECTIVE SETTINGS · 生效設定')}</Eyebrow>
-              <div class="ak-display fstitle">Advanced</div>
-              <div class="fsdesc">{$t('所有持久化設定的')}<b>{$t('生效值')}</b>{$t('與來源（')}<code>default</code>{$t(' = config 預設／')}<code>global</code>{$t(' = 全庫覆寫）。可從這裡一鍵重設任一覆寫回預設。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('目前的設定值')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('進階')}</div>
+              <div class="fsdesc">{$t('每一項設定現在用的值，以及這個值從哪裡來。改過的可以按 ↺ 改回預設。')}</div>
             </div>
             {#if settingsList.length}
               <div class="settbl">
-                <div class="settbl-h"><span>KEY</span><span>VALUE</span><span>SOURCE</span><span></span></div>
+                <div class="settbl-h"><span>{$t('項目')}</span><span>{$t('值')}</span><span>{$t('來源')}</span><span></span></div>
                 {#each settingsList as s}
                   <div class="settbl-r">
-                    <span class="setk" title={s.label}>{s.key}</span>
+                    <span class="setk" title={$t && apiText(s, 'label')}>{s.key}</span>
                     <span class="setv">{s.value === '' ? '—' : s.value}</span>
-                    <span class="srctag" class:srcset={s.source !== 'default'}>{s.source}</span>
+                    <span class="srctag" class:srcset={s.source !== 'default'}>{sourceLabel[s.source] || s.source}</span>
                     <span>{#if s.source !== 'default'}<button class="vx" title={$t('重設為預設')} aria-label={$t('重設為預設')} on:click={() => resetSettingKey(s.key)} disabled={settingsBusy}>↺</button>{/if}</span>
                   </div>
                 {/each}
               </div>
             {/if}
             <div class="fshead" style="margin-top:24px;">
-              <Eyebrow style="margin-bottom:4px;">{$t('CORRECTION DICTIONARY · 校正字典')}</Eyebrow>
-              <div class="ak-display fstitle" style="font-size:15px;">Correction dictionary</div>
-              <div class="fsdesc">{$t('一本 per-project 字典，兩條路徑：')}<b>pre</b>{$t(' 把 ')}<code>to</code>{$t(' 詞餵 Whisper hotword（轉錄前防聽錯）；')}<b>post</b>{$t(' 把 ')}<code>from→to</code>{$t(' 套到已存逐字稿（批次校正，秒級修整庫搜尋召回、不碰音訊）。寫入 ')}<code>.arkiv/corrections.json</code>{$t('。')}</div>
+              <div class="ak-display fstitle" style="font-size:15px;">{$t('校正字典')}</div>
+              <div class="fsdesc">{$t('常被聽錯的人名、品牌名寫在這裡，每個素材庫各有一本。勾「轉錄前」：轉錄時先提醒模型有這個詞。勾「轉錄後」：把已經存下的逐字稿裡的錯字換掉，只改文字，不重新聽聲音。存在 ')}<code>.arkiv/corrections.json</code>{$t('。')}</div>
             </div>
 
             <div class="vrules">
-              <div class="vhead"><span>FROM</span><span>TO</span><span>SCOPE</span><span>PRE</span><span>POST</span><span></span></div>
+              <div class="vhead"><span>{$t('聽成')}</span><span>{$t('改成')}</span><span>{$t('範圍')}</span><span>{$t('轉錄前')}</span><span>{$t('轉錄後')}</span><span></span></div>
               {#each rules as r, i}
                 <div class="crow">
                   <input class="vin" bind:value={r.from} placeholder={SAMPLE_FROM} />
                   <input class="vin" bind:value={r.to} placeholder="Furutech" />
-                  <select class="vsel" bind:value={r.scope}>
-                    <option value="global">global</option>
-                    <option value="word">word</option>
-                    <option value="line">line</option>
+                  <select class="vsel" bind:value={r.scope} title={$t('任何位置：出現就改。單獨出現：前後沒有接別的字才改。行首：在一句的開頭才改。')}>
+                    <option value="global">{scopeLabel.global}</option>
+                    <option value="word">{scopeLabel.word}</option>
+                    <option value="line">{scopeLabel.line}</option>
                   </select>
-                  <input class="vcb" type="checkbox" bind:checked={r.pre} title={$t('餵 hotword（轉錄前）')} />
-                  <input class="vcb" type="checkbox" bind:checked={r.post} title={$t('套已存逐字稿（轉錄後）')} />
+                  <input class="vcb" type="checkbox" bind:checked={r.pre} title={$t('轉錄時先提醒模型有這個詞')} />
+                  <input class="vcb" type="checkbox" bind:checked={r.post} title={$t('把已存的逐字稿裡的錯字換掉')} />
                   <button class="vx" on:click={() => removeRule(i)} title={$t('移除')} aria-label={$t('移除')}>✕</button>
                 </div>
               {/each}
@@ -519,8 +524,8 @@
             <div class="vdiv"></div>
 
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('BATCH RECORRECT · 批次套用')}</Eyebrow>
-              <div class="fsdesc">{$t('把 ')}<b>post</b>{$t(' 規則套到整個專案已存的逐字稿（transcript + 時間軸 segments 同步改）。')}<b>{$t('預覽不寫入')}</b>{$t('；套用前自動備份，可還原。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('批次套用')}</Eyebrow>
+              <div class="fsdesc">{$t('把勾了「轉錄後」的規則套到整個素材庫已存的逐字稿，全文和時間軸一起改。')}<b>{$t('預覽不寫入')}</b>{$t('；套用前自動備份，可還原。')}</div>
             </div>
             <div class="vctl">
               <button class="ak-btn" on:click={runPreview} disabled={vocabBusy}>{$t('預覽命中')}</button>
@@ -533,9 +538,9 @@
               <div class="vresult">
                 <Mono style="font-size:12px;color:var(--ink);">{$t('預覽：{n} 筆素材 · {hits} 處替換', { n: preview.media_affected, hits: preview.total_hits })}</Mono>
                 {#each preview.rules.filter((x) => x.hits) as x}
-                  <Mono dim style="font-size:11px;">· {x.from} → {x.to || $t('(刪除)')} [{x.scope}] ×{x.hits}</Mono>
+                  <Mono dim style="font-size:11px;">· {x.from} → {x.to || $t('(刪除)')} [{scopeLabel[x.scope] || x.scope}] ×{x.hits}</Mono>
                 {/each}
-                {#if !preview.total_hits}<Mono dim style="font-size:11px;">{$t('沒有命中（post 關閉、或無 transcript 含這些詞）。先「儲存字典」再預覽。')}</Mono>{/if}
+                {#if !preview.total_hits}<Mono dim style="font-size:11px;">{$t('沒有找到：規則沒有勾「轉錄後」，或逐字稿裡沒有這些詞。先按「儲存字典」再預覽。')}</Mono>{/if}
               </div>
             {/if}
             {#if applyResult}
@@ -548,8 +553,8 @@
 
             <div class="vdiv"></div>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('BATCH RETRANSCRIBE · 批次重轉錄（2a · 升級）')}</Eyebrow>
-              <div class="fsdesc">{$t('重跑整庫 Whisper，讓新加的 hotword 生效——')}<b>{$t('慢、耗資源')}</b>{$t('，只在某詞被聽成完全不同的東西、批次校正救不回時才用。重轉前自動備份，可還原。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('批次重轉錄')}</Eyebrow>
+              <div class="fsdesc">{$t('把整個素材庫重新轉錄一次，讓勾了「轉錄前」的新詞生效——')}<b>{$t('慢、耗資源')}</b>{$t('，只在某個詞被聽成完全不同的東西、批次套用救不回來時才用。重新轉錄前會自動備份，可還原。')}</div>
             </div>
             <div class="vctl">
               <select class="ak-input" bind:value={retrLang} disabled={retr && retr.running} title={$t('批次重轉錄語言（強制指定，非自動偵測）')} style="max-width:170px;">
@@ -566,16 +571,16 @@
         {:else if section === 'ingest'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">INGEST · ALLOWED FOLDERS</Eyebrow>
+              <Eyebrow style="margin-bottom:4px;">{$t('匯入')}</Eyebrow>
               <div class="ak-display fstitle">{$t('額外允許的資料夾')}</div>
-              <div class="fsdesc">{$t('arkiv 預設只讀這個庫的資料夾、Desktop、Documents、Movies／Videos、Pictures，以及已連上的網路磁碟（Mac 的 /Volumes、Windows 對應的網路磁碟機如 Z:）。NAS 上的資料夾如果是 ')}<code>{$t('\\\\伺服器\\分享\\…')}</code>{$t(' 這種網路路徑，加在這裡就能匯入。')}<strong>{$t('真實生效')}</strong>{$t('：匯入前的路徑檢查會讀這裡（整顆本機磁碟如 C:\\ 不能加）。')}</div>
+              <div class="fsdesc">{$t('arkiv 預設只讀這個庫的資料夾、Desktop、Documents、Movies／Videos、Pictures，以及已連上的網路磁碟（Mac 的 /Volumes、Windows 對應的網路磁碟機如 Z:）。NAS 上的資料夾如果是 ')}<code>{$t('\\\\伺服器\\分享\\…')}</code>{$t(' 這種網路路徑，加在這裡就能匯入。')}{$t('整顆本機磁碟（如 C:\\）不能加。')}</div>
             </div>
             <div class="frows">
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('額外允許的資料夾 · 一行一個')}</Mono>
                 <div class="setctl">
                   <textarea class="ak-input" rows="4" bind:value={extraRoots} spellcheck="false"
                             placeholder={'\\\\NAS\\home\\Photos\nD:\\Footage'}></textarea>
-                  {#if settingMeta('ingest.extra_roots')}<span class="srctag">{settingMeta('ingest.extra_roots').source}</span>{/if}
+                  {#if settingMeta('ingest.extra_roots')}<span class="srctag">{sourceLabel[settingMeta('ingest.extra_roots').source]}</span>{/if}
                 </div>
               </div>
               <div class="frow"><span></span>
@@ -589,14 +594,14 @@
                 <div class="setctl">
                   <textarea class="ak-input" rows="3" bind:value={watchRoots} spellcheck="false"
                             placeholder={'~/Movies/inbox\n/Volumes/SDCARD*'}></textarea>
-                  {#if settingMeta('watch.roots')}<span class="srctag">{settingMeta('watch.roots').source}</span>{/if}
+                  {#if settingMeta('watch.roots')}<span class="srctag">{sourceLabel[settingMeta('watch.roots').source]}</span>{/if}
                 </div>
               </div>
               <div class="frow"><span></span>
                 <div class="setctl">
                   <button class="ak-btn" on:click={() => saveSetting({ 'watch.roots': watchRoots.split('\n').map((x) => x.trim()).filter(Boolean).join('; ') })} disabled={settingsBusy}>{$t('儲存')}</button>
                   <button class="ak-btn" on:click={() => resetSettingKey('watch.roots')} disabled={settingsBusy}>{$t('重設')}</button>
-                  <span class="setmsg">{$t('放進這些資料夾或插入符合名稱的記憶卡就會自動匯入。最後一段可用 *。開機自動啟動：')}<code>python watch_launchd.py install --from-settings</code></span>
+                  <span class="setmsg">{$t('監看程式要另外啟動，只填這裡不會自動匯入。啟動之後，新檔案放進這些資料夾、或插入名稱符合的記憶卡，就會自動匯入；最後一段可用 *。Mac 上登入就自動啟動：')}<code>python watch_launchd.py install --from-settings</code></span>
                 </div>
               </div>
             </div>
@@ -604,55 +609,54 @@
         {:else if section === 'transcription'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">WHISPER · GUARD PRESETS</Eyebrow>
-              <div class="ak-display fstitle">Transcription</div>
-              <div class="fsdesc">{$t('轉錄品質預設（whisper-guard 0–4）與強制語言，每次匯入於 setup 對話框選。此處顯示可用選項 + 目前預設；設成全庫預設＝下一步（settings 表）。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('品質與語言')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('轉錄')}</div>
+              <div class="fsdesc">{$t('轉錄品質和語言在每次匯入時選。這裡列出能選的項目和目前的預設值。')}</div>
             </div>
             {#if engines}
               <div class="frows">
-                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Quality presets</Mono>
+                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('品質')}</Mono>
                   <div class="chips">
                     {#each engines.whisper_modes as m}
-                      <span class="chip" class:chipon={m.mode === engines.default_mode}>{m.mode} · {m.name}{m.mode === engines.default_mode ? ' ●' : ''}</span>
+                      <span class="chip" class:chipon={m.mode === engines.default_mode}>{$presetName(m)}{m.mode === engines.default_mode ? ' ●' : ''}</span>
                     {/each}
                   </div>
                 </div>
-                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Languages</Mono>
+                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('語言')}</Mono>
                   <div class="chips">
                     {#each engines.languages as l}<span class="chip">{l.label} · {l.code}</span>{/each}
-                    <span class="chip">auto-detect</span>
                   </div>
                 </div>
-                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Current default</Mono><Mono style="font-size:12px;color:var(--ink);">preset {engines.default_mode} · {$t('語言預設')} {engines.default_language || DEFAULT_LANG_LABEL}</Mono></div>
+                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('目前預設')}</Mono><Mono style="font-size:12px;color:var(--ink);">{$presetName(engines.whisper_modes.find((m) => m.mode === engines.default_mode))} · {$t('語言')} {engines.default_language || DEFAULT_LANG_LABEL}</Mono></div>
               </div>
             {:else}
-              <span class="pend">engines endpoint unreachable</span>
+              <span class="pend">{$t('讀不到轉錄選項（後端沒有回應）')}</span>
             {/if}
           </section>
         {:else if section === 'vision'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">VLM · LIBRARY DEFAULT</Eyebrow>
-              <div class="ak-display fstitle">Vision tagging</div>
-              <div class="fsdesc">{$t('視覺模型與 context window 的全庫預設。')}<strong>{$t('真實生效')}</strong>{$t('：每次 ingest 的 vision 標註與 warm-up 都讀這裡（未設＝沿用 config 預設）。Tag pool 約束仍待後端（brick 4b），不造假。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('AI 模型')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('畫面描述')}</div>
+              <div class="fsdesc">{$t('選哪個 AI 模型看畫面、寫描述和標籤。每次匯入都用這裡的設定。')}</div>
             </div>
             <div class="frows">
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Vision model</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('模型')}</Mono>
                 <div class="setctl">
                   <input class="ak-input" bind:value={visModel} placeholder="qwen2.5vl:7b" spellcheck="false" />
-                  {#if settingMeta('vision.model')}<span class="srctag">{settingMeta('vision.model').source}</span>{/if}
+                  {#if settingMeta('vision.model')}<span class="srctag">{sourceLabel[settingMeta('vision.model').source]}</span>{/if}
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Server URL (OpenAI-compatible)</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('伺服器網址（OpenAI 相容）')}</Mono>
                 <div class="setctl">
-                  <input class="ak-input" bind:value={visBaseUrl} placeholder="blank = Ollama · e.g. http://127.0.0.1:8010/v1" spellcheck="false" />
-                  {#if settingMeta('vision.base_url')}<span class="srctag">{settingMeta('vision.base_url').source}</span>{/if}
+                  <input class="ak-input" bind:value={visBaseUrl} placeholder={$t('空白＝Ollama · 例 http://127.0.0.1:8010/v1')} spellcheck="false" />
+                  {#if settingMeta('vision.base_url')}<span class="srctag">{sourceLabel[settingMeta('vision.base_url').source]}</span>{/if}
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Context window (num_ctx)</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('一次能讀的長度（num_ctx）')}</Mono>
                 <div class="setctl">
                   <input class="ak-input num" type="number" min="512" max="131072" bind:value={visNumCtx} />
-                  {#if settingMeta('vision.num_ctx')}<span class="srctag">{settingMeta('vision.num_ctx').source}</span>{/if}
+                  {#if settingMeta('vision.num_ctx')}<span class="srctag">{sourceLabel[settingMeta('vision.num_ctx').source]}</span>{/if}
                 </div>
               </div>
               <div class="frow"><span></span>
@@ -662,28 +666,28 @@
                   {#if settingsMsg}<span class="setmsg">{settingsMsg}</span>{/if}
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Tag pool · confidence</Mono><span class="pend">no config endpoint yet · brick 4b</span></div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('標籤詞庫 · 可信度')}</Mono><span class="pend">{$t('還不能設定')}</span></div>
             </div>
           </section>
         {:else if section === 'export'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">EXPORT · DEFAULT DEST</Eyebrow>
-              <div class="ak-display fstitle">Export defaults</div>
-              <div class="fsdesc">{$t('預設匯出資料夾。')}<strong>{$t('真實生效')}</strong>{$t('：server-write CSV 匯出（Tauri 存檔路徑）未指定時落這個目錄。字幕行寬')}<strong>{$t('真實生效')}</strong>{$t('：SRT/VTT（單支、批次、時間軸）與 CLI 都讀這個值。EDL fps / proxy 解析度 / drop-frame 仍每次呼叫帶入、無持久預設（待後端）。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('匯出')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('匯出預設')}</div>
+              <div class="fsdesc">{$t('字幕行寬用在所有 SRT／VTT 匯出。預設匯出資料夾只有用 API 匯出素材資料表（CSV）、又沒有指定位置時會用到；在 arkiv 裡按匯出，檔案存到一般的下載位置，不看這個設定。')}</div>
             </div>
             <div class="frows">
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Default export dir</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('預設匯出資料夾（API）')}</Mono>
                 <div class="setctl">
-                  <input class="ak-input" bind:value={expDir} placeholder={$t('~/Desktop/arkiv-exports（空＝瀏覽器下載）')} spellcheck="false" />
-                  {#if settingMeta('export.default_dir')}<span class="srctag">{settingMeta('export.default_dir').source}</span>{/if}
+                  <input class="ak-input" bind:value={expDir} placeholder="~/Desktop/arkiv-exports" spellcheck="false" />
+                  {#if settingMeta('export.default_dir')}<span class="srctag">{sourceLabel[settingMeta('export.default_dir').source]}</span>{/if}
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('字幕行寬 · CJK 單位')}</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('字幕行寬 · 中文字數')}</Mono>
                 <div class="setctl">
                   <input class="ak-input" type="number" min="8" max="40" bind:value={subMaxCjk}
                          title={$t('一行字幕最多幾個中文字（拉丁字母算 1/3）。14 = Netflix 繁中規範')} />
-                  {#if settingMeta('export.subtitle_max_cjk')}<span class="srctag">{settingMeta('export.subtitle_max_cjk').source}</span>{/if}
+                  {#if settingMeta('export.subtitle_max_cjk')}<span class="srctag">{sourceLabel[settingMeta('export.subtitle_max_cjk').source]}</span>{/if}
                 </div>
               </div>
               <div class="frow"><span></span>
@@ -693,23 +697,23 @@
                   {#if settingsMsg}<span class="setmsg">{settingsMsg}</span>{/if}
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">EDL frame rate · proxy · drop-frame</Mono><span class="pend">default pending · per-call only</span></div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('EDL 影格率 · Drop-frame')}</Mono><span class="pend">{$t('照每支素材自己的影格率和時間碼')}</span></div>
             </div>
           </section>
         {:else if section === 'storage'}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">PROXY · CACHE · BREAKDOWN</Eyebrow>
-              <div class="ak-display fstitle">Storage · proxy</div>
-              <div class="fsdesc">{$t('編輯用 proxy 狀態與生成、快取清理，以及庫的語言時長 / 格式容量分布。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('Proxy · 快取 · 用量')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('儲存空間 · Proxy')}</div>
+              <div class="fsdesc">{$t('在 arkiv 裡播放用的 proxy 做了幾支、快取佔多少，還有各語言的時長和各格式的容量。')}</div>
             </div>
             <div class="frows">
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Proxies</Mono>
-                {#if proxy}<Mono style="font-size:12px;color:var(--ink);">{proxy.proxied}/{proxy.total} built · {proxy.size_mb} MB</Mono>{:else}<Mono dim style="font-size:12px;">—</Mono>{/if}
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('播放用 proxy')}</Mono>
+                {#if proxy}<Mono style="font-size:12px;color:var(--ink);">{$t('已做 {n}/{total}', { n: proxy.proxied, total: proxy.total })} · {proxy.size_mb} MB</Mono>{:else}<Mono dim style="font-size:12px;">—</Mono>{/if}
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Build proxies</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('產生 proxy')}</Mono>
                 <div class="proxyctl">
-                  <button class="ak-btn" on:click={runProxyBuild} disabled={proxyBusy}>{proxyBusy ? $t('排入中…') : $t('生成缺漏 proxy')}</button>
+                  <button class="ak-btn" on:click={runProxyBuild} disabled={proxyBusy} title={$t('給 arkiv 播放用的小檔。不能直接播的素材，匯入時就會自動做；這裡會替每一支還沒有的素材都做一份，包含本來就能播的。')}>{proxyBusy ? $t('排入中…') : $t('替還沒有的素材都做一份')}</button>
                   {#if proxyMsg}<Mono dim style="font-size:10.5px;">{proxyMsg}</Mono>{/if}
                 </div>
               </div>
@@ -721,8 +725,8 @@
               </div>
               <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('快取')}</Mono>
                 <div class="proxyctl">
-                  <Mono style="font-size:12px;color:var(--ink);">{mb(cache?.total_mb)}</Mono>
-                  <button class="ak-btn" on:click={() => runClearCache('app')} disabled={cacheBusy}>{$t('清 app 快取')}</button>
+                  <Mono style="font-size:12px;color:var(--ink);">{mb(clearableMb)}</Mono>
+                  <button class="ak-btn" on:click={() => runClearCache('app')} disabled={cacheBusy} title={$t('波形圖下次打開素材時會重新產生')}>{$t('清波形圖')}</button>
                   <button class="ak-btn" on:click={askClearAll} disabled={cacheBusy}>{$t('清全部')}</button>
                   {#if cacheMsg}<Mono dim={!cacheErr} style="font-size:10.5px;">{cacheErr ? '⚠ ' : ''}{cacheMsg}</Mono>{/if}
                 </div>
@@ -734,14 +738,14 @@
             {#if showIngestHint}
               <div class="pstart" data-testid="projects-ingest-hint">
                 <div class="pstarttxt">
-                  <div class="pstarttitle">{$t('要開始使用 arkiv，請按右上角 ＋ INGEST')}</div>
+                  <div class="pstarttitle">{$t('要開始使用 arkiv，請按右上角的「＋ 匯入」')}</div>
                   <div class="pstartsub">{$t('選擇你的素材資料夾，arkiv 會替它建立索引——素材不會被搬動。這一頁不是開始的地方。')}</div>
                 </div>
-                <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>＋ Ingest</button>
+                <button class="ak-btn ak-btn--primary" on:click={() => push('/ingest-setup')}>{$t('＋ 匯入')}</button>
               </div>
             {/if}
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('LICENCE · 授權')}</Eyebrow>
+              <Eyebrow style="margin-bottom:4px;">{$t('授權')}</Eyebrow>
             </div>
             <div class="lic" data-testid="licence">
               <div class="lictier"><span class="liclabel">{describeTier(entitlement).label}</span><span class="licdetail">{describeTier(entitlement).detail}</span></div>
@@ -755,9 +759,9 @@
             </div>
             <div class="vdiv"></div>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('PROJECT REGISTRY · 專案註冊表')}</Eyebrow>
-              <div class="ak-display fstitle">Projects</div>
-              <div class="fsdesc">{$t('如果你在別處已經建好其他 arkiv 素材庫（例如另一顆硬碟或 NAS 上的庫），可以把它們登記在這裡，搜尋時就能一起找。')}<br /><strong>{$t('這裡不會建立新的素材庫，也不會匯入素材')}</strong>{$t('——要加入素材請用右上角 ＋ INGEST。')}</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('專案清單')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('專案')}</div>
+              <div class="fsdesc">{$t('如果你在別處已經建好其他 arkiv 素材庫（例如另一顆硬碟或 NAS 上的庫），可以把它們登記在這裡，搜尋時就能一起找。')}<br /><strong>{$t('這裡不會建立新的素材庫，也不會匯入素材')}</strong>{$t('——要加入素材請按右上角的「＋ 匯入」。')}</div>
               <details class="pdetails">
                 <summary>{$t('技術細節')}</summary>
                 <div>{$t('登記寫入 ')}<code>~/.arkiv-projects.json</code>{$t('；健康狀態來自 ')}<code>/api/projects/health</code>{$t('。註冊表讓跨庫搜尋與精選集能以名稱指認片段，不是素材庫的切換器——一個伺服器行程只服務一個素材庫；要改開別的庫，得用該路徑重新啟動後端（')}<code>ARKIV_PROJECT_ROOT</code>{$t('）。')}</div>
@@ -772,7 +776,7 @@
             <div class="pacthint">{$t('這是 arkiv 目前在用的素材庫。在下表新增或移除，不會改變這一行。')}</div>
 
             <div class="ptable">
-              <div class="phead"><span>NAME</span><span>PATH</span><span>INDEXED</span><span>HEALTH</span><span></span></div>
+              <div class="phead"><span>{$t('名稱')}</span><span>{$t('路徑')}</span><span>{$t('索引時間')}</span><span>{$t('狀態')}</span><span></span></div>
               {#each projects as p}
                 <div class="prow" class:pcurrent={!!stats?.project_registered_name && p.name === stats.project_registered_name}>
                   <span class="pname">{p.name}{#if !!stats?.project_registered_name && p.name === stats.project_registered_name}<span class="pdot" title={$t('目前開啟中')}>●</span>{/if}</span>
@@ -787,46 +791,46 @@
 
             <div class="vdiv"></div>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">{$t('ADD PROJECT · 登記既有素材庫')}</Eyebrow>
+              <Eyebrow style="margin-bottom:4px;">{$t('登記既有素材庫')}</Eyebrow>
             </div>
             <div class="paddrow">
               <input class="vin" bind:value={newName} placeholder={$t('專案名稱')} />
               <input class="vin" bind:value={newPath} placeholder={$t('素材庫資料夾路徑（內含 .arkiv/）')} />
-              <input class="vin" bind:value={newTags} placeholder={$t('tags（逗號分隔，可空）')} />
+              <input class="vin" bind:value={newTags} placeholder={$t('標籤（用逗號分隔，可以不填）')} />
             </div>
             <div class="vctl">
               <button class="ak-btn" on:click={addProj} disabled={projBusy}>+ {$t('登記素材庫')}</button>
               <button class="ak-btn" on:click={syncProj} disabled={projBusy}>{$t('同步索引時間')}</button>
               {#if projMsg}<Mono dim={!projErr} style="font-size:11px;">{projErr ? '⚠ ' : ''}{projMsg}</Mono>{/if}
             </div>
-            <div class="paddnote">{$t('登記一個已經存在的 arkiv 素材庫資料夾（裡面要有 ')}<code>.arkiv/</code>{$t('）。一般的素材資料夾請用 ＋ INGEST 匯入。')}</div>
+            <div class="paddnote">{$t('登記一個已經存在的 arkiv 素材庫資料夾（裡面要有 ')}<code>.arkiv/</code>{$t('）。一般的素材資料夾請按「＋ 匯入」。')}</div>
           </section>
         {:else}
           <section>
             <div class="fshead">
-              <Eyebrow style="margin-bottom:4px;">RUNTIME</Eyebrow>
-              <div class="ak-display fstitle">System</div>
+              <Eyebrow style="margin-bottom:4px;">{$t('執行狀態')}</Eyebrow>
+              <div class="ak-display fstitle">{$t('系統')}</div>
             </div>
             <div class="frows">
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Version</Mono><Mono style="font-size:12px;color:var(--ink);">arkiv {VERSION}</Mono></div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Backend</Mono>
-                {#if sys === 'loading'}<Mono dim style="font-size:12px;">checking…</Mono>
-                {:else if sys === 'ok'}<Mono style="font-size:12px;color:var(--ink);"><span class="livedot">●</span> online</Mono>
-                {:else}<Mono style="font-size:12px;color:var(--cyan);">unreachable</Mono>{/if}
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('版本')}</Mono><Mono style="font-size:12px;color:var(--ink);">arkiv {VERSION}</Mono></div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('後端')}</Mono>
+                {#if sys === 'loading'}<Mono dim style="font-size:12px;">{$t('檢查中…')}</Mono>
+                {:else if sys === 'ok'}<Mono style="font-size:12px;color:var(--ink);"><span class="livedot">●</span> {$t('已連線')}</Mono>
+                {:else}<Mono style="font-size:12px;color:var(--cyan);">{$t('連不上')}</Mono>{/if}
               </div>
               {#if sys === 'ok' && stats}
-                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Library</Mono><Mono style="font-size:12px;color:var(--ink);">{stats.total} media · {Math.round((stats.total_size_mb || 0) / 1024)} GB indexed</Mono></div>
-                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Disk</Mono>
+                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('素材庫')}</Mono><Mono style="font-size:12px;color:var(--ink);">{$t('{n} 支素材 · {gb} GB', { n: stats.total, gb: Math.round((stats.total_size_mb || 0) / 1024) })}</Mono></div>
+                <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('磁碟')}</Mono>
                   {#if disk}<Mono style="font-size:12px;color:var(--ink);">{gb(disk.used_gb)} / {gb(disk.total_gb)} · {disk.pct}%</Mono>{:else}<Mono dim style="font-size:12px;">—</Mono>{/if}
                 </div>
               {/if}
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Privacy</Mono><Mono dim style="font-size:11.5px;">Everything runs locally. Nothing leaves this machine.</Mono></div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Setup</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('隱私')}</Mono><Mono dim style="font-size:11.5px;">{$t('全部在這台電腦上執行，素材不會離開。例外：你把 AI 模型指到別台伺服器，或讓雲端 AI 透過 MCP 讀素材庫。')}</Mono></div>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('首次設定')}</Mono>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <button class="ak-btn" on:click={() => api.setupReset().then(() => (window.location.hash = '#/setup')).catch((e) => (diagMsg = e.message))}>{$t('重新執行設定精靈')}</button>
                 </div>
               </div>
-              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">Report a problem</Mono>
+              <div class="frow"><Mono dim style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;">{$t('回報問題')}</Mono>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <button class="ak-btn" on:click={copyDiagnostic} disabled={diagBusy}>{$t('複製診斷資訊')}</button>
                   <button class="ak-btn" on:click={downloadDiagnostic} disabled={diagBusy}>{$t('下載')}</button>
@@ -849,7 +853,7 @@
   .mhead { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--invert); padding: 0 24px; }
   .mtitle { display: flex; align-items: baseline; gap: 16px; }
   .mtitlebig { font-size: 22px; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
-  .mclose { font-family: var(--ak-mono); font-size: 11px; letter-spacing: 0.08em; background: transparent; border: none; color: var(--ink-2); cursor: pointer; padding: 0; }
+  .mclose { font-family: var(--ak-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; background: transparent; border: none; color: var(--ink-2); cursor: pointer; padding: 0; }
   .mclose:hover { color: var(--ink); }
   .mbody { display: grid; grid-template-columns: 200px 1fr; min-height: 0; overflow: hidden; }
   .mnav { border-right: 1px solid var(--rule); padding: 20px 0; display: flex; flex-direction: column; }
@@ -876,7 +880,7 @@
   .srctag.srcset { color: var(--cyan); border-color: var(--cyan); }
   .settbl { display: flex; flex-direction: column; border: 1px solid var(--rule); }
   .settbl-h, .settbl-r { display: grid; grid-template-columns: 1.6fr 1.4fr 0.7fr 32px; align-items: center; gap: 10px; padding: 7px 10px; }
-  .settbl-h { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--quiet-2); border-bottom: 1px solid var(--rule); }
+  .settbl-h { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet-2); border-bottom: 1px solid var(--rule); }
   .settbl-r { border-bottom: 1px solid var(--rule-lo, var(--rule)); }
   .settbl-r:last-child { border-bottom: none; }
   .setk { font-family: var(--ak-mono); font-size: 11px; color: var(--ink-2); }
@@ -888,7 +892,7 @@
   /* correction dictionary (Phase 9.6c) */
   .vrules { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
   .vhead, .crow { display: grid; grid-template-columns: 1fr 1fr 88px 36px 36px 28px; align-items: center; gap: 8px; }
-  .vhead { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--quiet-2); padding: 0 2px; }
+  .vhead { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet-2); padding: 0 2px; }
   .vhead span { text-align: center; }
   .vhead span:nth-child(1), .vhead span:nth-child(2) { text-align: left; }
   .vin { font-family: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 1px solid var(--rule); padding: 6px 9px; outline: none; }
@@ -921,7 +925,7 @@
   /* G5 project registry table */
   .ptable { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
   .phead, .prow { display: grid; grid-template-columns: 1.2fr 2fr 78px 64px 28px; align-items: center; gap: 10px; }
-  .phead { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; color: var(--quiet-2); padding: 0 2px; }
+  .phead { font-family: var(--ak-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet-2); padding: 0 2px; }
   .prow { padding: 5px 2px; border-bottom: 1px solid var(--rule); }
   .pname { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ppath { font-family: var(--ak-mono); font-size: 10.5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

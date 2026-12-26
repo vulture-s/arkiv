@@ -35,6 +35,9 @@ struct Spec {
     python: String,
     pythonpath: String,
     src_dir: String,
+    /// Language, theme, scale…: the backend keeps them in this one file (ui_prefs.py).
+    /// The page's own localStorage belongs to a port, and every start is a new port.
+    ui_prefs: PathBuf,
 }
 
 /// Which library the running backend serves, and on which port.
@@ -295,6 +298,7 @@ fn spawn_backend(spec: &Spec, root: &Path, port: u16) -> std::io::Result<Child> 
     .env("ARKIV_PROJECT_ROOT", root)
     .env("ARKIV_PORT", port.to_string())
     .env("ARKIV_TRUST_LOOPBACK", "1")
+    .env("ARKIV_UI_PREFS", &spec.ui_prefs)
     // Without this the bundled app cannot find ffmpeg (Homebrew is not on
     // a Finder-launched process's PATH), and faster-whisper's bare
     // `ffmpeg` call takes the whole batch down with [Errno 2].
@@ -523,8 +527,6 @@ fn main() {
                     return Err(e.into());
                 }
             };
-            let spec = Spec { python, pythonpath, src_dir };
-
             // Project root must be OUTSIDE the read-only .app bundle. app_local_data_dir
             // is per-user writable; the server's init_db creates the DB/dirs on first run.
             let data_dir = app.path().app_local_data_dir().ok();
@@ -539,6 +541,8 @@ fn main() {
                 .map(|d| d.join("active-library.txt"))
                 .unwrap_or_else(|| default_root.join("active-library.txt"));
             let proj_root = read_active_library(&state_file, &default_root);
+            let ui_prefs = state_file.with_file_name("ui-prefs.json");
+            let spec = Spec { python, pythonpath, src_dir, ui_prefs };
 
             // Ollama first: the backend probes it during startup, and starting it
             // after would leave the first minute of a session with vision off.

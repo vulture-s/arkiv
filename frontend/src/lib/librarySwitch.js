@@ -31,7 +31,7 @@ export async function switchLibrary(path) {
 // Thunks so each label is translated when the message is built, not at module load.
 const JOB_LABELS = {
   ingest: () => tr('匯入'),
-  offload: () => tr('卸載（DIT 拷卡）'),
+  offload: () => tr('收卡'),
   embed_rebuild: () => tr('重建語意索引'),
   retranscribe: () => tr('重新轉錄'),
   proxy_build: () => tr('產生 proxy'),

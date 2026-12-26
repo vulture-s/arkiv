@@ -2,7 +2,7 @@
 <script>
   import { gridDensity } from './prefs.js'
   import { t } from './i18n.js'
-  const SIZES = [['s', 'S'], ['m', 'M'], ['l', 'L']]
+  $: SIZES = [['s', $t('小')], ['m', $t('中')], ['l', $t('大')]]
 </script>
 
 <div class="vt" role="group" aria-label={$t('卡片大小')} title={$t('卡片大小')}>

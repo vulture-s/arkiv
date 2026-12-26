@@ -176,7 +176,7 @@ body { margin: 0; padding: 0; min-height: 100%; }
    Rating system — type weight + border only.
    No stars, no dots, no color.
    ============================================================ */
-.ak-rate { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em; padding: 2px 5px; line-height: 1; display: inline-flex; align-items: center; }
+.ak-rate { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; padding: 2px 5px; line-height: 1; display: inline-flex; align-items: center; }
 .ak-rate--good { background: var(--invert); color: var(--invert-ink); font-weight: 700; }
 .ak-rate--ng   { color: var(--quiet); font-weight: 400; text-decoration: line-through; text-decoration-thickness: 1px; }
 .ak-rate--rev  { border: 1px dashed var(--rule-hi); color: var(--ink-2); font-weight: 500; padding: 1px 4px; }

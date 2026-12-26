@@ -54,7 +54,7 @@ async def import_lut(file: UploadFile = File(...),
     try:
         pid = color_profiles.save_user_lut(file.filename or "", data)
     except color_profiles.InvalidLUT as e:
-        raise HTTPException(422, str(e))
+        raise ApiError(422, e.key, **e.params)
     return {"ok": True, "id": pid}
 
 

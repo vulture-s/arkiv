@@ -10,19 +10,22 @@
 //   components:  {$t('已移至回收桶 · {name}', { name })}
 //   plain .js:   tr('已移至回收桶 · {name}', { name })   (resolved at call time)
 import { writable, derived, get } from 'svelte/store'
-import en from './i18n/en/index.js'
+import { readPref, persist } from './prefStore.js'
 
 const LOCALE_KEY = 'arkiv.locale'
 export const LOCALES = ['system', 'zh-TW', 'en']
-const DICTS = { en }
+
+// Fetched when it is needed: a Chinese page never downloads the English dictionary.
+const LOADERS = { en: () => import('./i18n/en/index.js') }
+const DICTS = {}
+
+export async function loadLocale(l) {
+  if (LOADERS[l] && !DICTS[l]) DICTS[l] = (await LOADERS[l]()).default
+}
 
 function readLocale() {
-  try {
-    const v = localStorage.getItem(LOCALE_KEY)
-    return LOCALES.includes(v) ? v : 'system'
-  } catch {
-    return 'system'
-  }
+  const v = readPref(LOCALE_KEY)
+  return LOCALES.includes(v) ? v : 'system'
 }
 
 // Only a real browser/WebView decides "system". Node (node:test) also has a
@@ -44,12 +47,26 @@ export function resolveLocale(pref) {
 
 // 'system' | 'zh-TW' | 'en' — what the user picked in Settings
 export const localePref = writable(readLocale())
-localePref.subscribe((v) => {
-  try { localStorage.setItem(LOCALE_KEY, v) } catch { /* private mode / quota */ }
-})
+persist(localePref, LOCALE_KEY)
 
-// 'zh-TW' | 'en' — what is actually shown
-export const locale = derived(localePref, resolveLocale)
+// Resolves once the start-up language is settled. main.js waits for it before the first
+// paint, so an English page does not flash Chinese.
+let settled
+export const ready = new Promise((resolve) => { settled = resolve })
+
+// 'zh-TW' | 'en' — what is actually shown. Changes once the dictionary is here; if it
+// cannot be fetched the UI stays in Chinese.
+export const locale = derived(localePref, (pref, set) => {
+  const l = resolveLocale(pref)
+  if (!LOADERS[l] || DICTS[l]) {
+    set(l)
+    settled()
+    return
+  }
+  let wanted = true
+  loadLocale(l).then(() => wanted && set(l), () => {}).then(settled)
+  return () => { wanted = false }
+}, 'zh-TW')
 locale.subscribe((l) => {
   try { document.documentElement.lang = l } catch { /* no DOM (node:test) */ }
 })

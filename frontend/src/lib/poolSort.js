@@ -1,3 +1,5 @@
+import { readPref, writePref } from './prefStore.js'
+
 // Media pool sort order. Keys are the backend's db.SORT_MAP keys — the list is
 // paginated server-side, so sorting only the loaded page would be wrong.
 // (tests/test_db.py checks every key here exists in SORT_MAP.)
@@ -52,14 +54,11 @@ export function columnArrow(column, current) {
   return ASCENDING.has(current) ? '↑' : '↓'
 }
 
-export function loadPoolSort(storage = globalThis.localStorage) {
-  try {
-    const v = storage && storage.getItem(KEY)
-    return VALID.has(v) ? v : DEFAULT_POOL_SORT
-  } catch { return DEFAULT_POOL_SORT /* private mode */ }
+export function loadPoolSort() {
+  const v = readPref(KEY)
+  return VALID.has(v) ? v : DEFAULT_POOL_SORT
 }
 
-export function savePoolSort(v, storage = globalThis.localStorage) {
-  if (!VALID.has(v)) return
-  try { storage && storage.setItem(KEY, v) } catch { /* private mode / quota */ }
+export function savePoolSort(v) {
+  if (VALID.has(v)) writePref(KEY, v)
 }
