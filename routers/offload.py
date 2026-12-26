@@ -1,7 +1,7 @@
 """Offload (DIT card→drive) routes (R5-25 / round-5 #51 router split).
 
-The /api/offload group: a read-only layout preview and the streaming copy+verify
-run (never deletes source), plus the legacy /dit redirect. The per-source
+The /api/offload group: a read-only layout preview, what else is on the card, and the
+streaming copy+verify run (never deletes source), plus the legacy /dit redirect. The per-source
 single-flight primitives (_offload_lock / _offload_active / _acquire_offload_slot
 / _release_offload_slot — R5-17 #19) are offload-only and move here with the
 handlers. `BASE_DIR` (config) replaces server.ROOT for locating offload.py. Imports
@@ -77,6 +77,10 @@ class OffloadPreviewRequest(BaseModel):
     limit: int = 200  # cap the preview; a full card can be hundreds of files
 
 
+class OffloadOutsideRequest(BaseModel):
+    src: str
+
+
 class OffloadRequest(BaseModel):
     src: str
     dst: List[str]
@@ -130,6 +134,20 @@ def offload_preview(
         raise HTTPException(400, str(exc))
     except FileNotFoundError as exc:
         raise HTTPException(400, str(exc))
+
+
+@router.post("/api/offload/outside")
+def offload_outside(
+    body: OffloadOutsideRequest,
+    _tok: dict = Depends(require_scopes("videos_write")),
+):
+    """What the card holds beside the chosen source folder. Read-only, and a request of its
+    own: counting a full card must not hold up the preview or the start."""
+    import offload as _offload
+    src, src_exists = _user_src_exists(body.src)
+    if not src_exists:
+        raise HTTPException(400, "來源路徑不存在")
+    return _offload.folders_outside_source(str(src))
 
 
 @router.post("/api/offload")

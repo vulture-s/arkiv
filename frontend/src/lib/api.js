@@ -301,6 +301,12 @@ export const getEmbedStatus = (opts) => req('/api/embed/status', opts)
 export const offloadPreview = (body, opts) =>
   req('/api/offload/preview', { method: 'POST', body, ...opts })
 
+// POST /api/offload/outside {src} → {root, checked, items:[{path, loose, files, bytes, state}]}:
+// what the card holds beside the chosen folder. Apart from the preview, so that counting a
+// full card holds nothing up.
+export const offloadOutside = (body, opts) =>
+  req('/api/offload/outside', { method: 'POST', body, ...opts })
+
 // POST /api/offload {src, dst:[…], organize?, include_heic?} → ndjson stream of
 // {type:"dst_start"|"file"|"done", …}; `done` carries not_copied / left_on_card, and
 // its status is only "done" when nothing stayed on the card. req() can't stream, so return the raw

@@ -29,6 +29,8 @@
   import { pushToast } from '../lib/toast.js'
   import { t, apiErrorText } from '../lib/i18n.js'
   import OffloadRenameDialog from '../lib/OffloadRenameDialog.svelte'
+  import OffloadOutside from '../lib/OffloadOutside.svelte'
+  import { outsideLine } from '../lib/offloadOutside.js'
   import {
     conflictsFromDone, shouldOpenRenameDialog, cardStatus, statusLine, applyResolveResult,
     notCopiedRows, drivesComplete, runFailed,
@@ -79,6 +81,33 @@
   $: leftOnCard = doneEvent?.left_on_card || 0
   $: renamePending = renameRows.filter((r) => r.state === 'pending' || r.state === 'error').length
 
+  // What the card holds beside the chosen folder, by source path: the notice belongs to the
+  // source in the field, the line in the result to the source that was copied. Asked for on
+  // its own, so counting a full card never holds up the preview or the start.
+  let outsideBySrc = {}
+  let runOutside // stays as it was at the run: the card may be ejected or swapped by the next check
+  $: outside = outsideBySrc[src.trim()]
+  $: notIncluded = phase === 'done' ? outsideLine(runOutside) : ''
+  async function checkOutside(path) {
+    if (!path || outsideBySrc[path]?.checking) return
+    const keep = (answer) => {
+      // The run was waiting for this very answer.
+      if (runOutside?.checking && runOutside === outsideBySrc[path]) runOutside = answer
+      outsideBySrc = { ...outsideBySrc, [path]: answer }
+    }
+    keep({ root: null, checked: true, items: [], checking: true })
+    try {
+      keep(await api.offloadOutside({ src: path }))
+    } catch (e) {
+      // 400: there is no such folder, which the preview says. Anything else must not pass in silence.
+      keep(e?.status === 400 ? null : { root: null, checked: false, items: [] })
+    }
+  }
+  function useWholeCard() {
+    src = outside.root
+    doPreview()
+  }
+
   $: liveDsts = dsts.map((d) => d.trim()).filter(Boolean)
   // Run is armed after a Preview; also re-armed after a Stop so the user can
   // Resume directly — the backend keeps a per-source state file and picks up from
@@ -117,7 +146,7 @@
   }
   async function browseSrc() {
     const p = await browse(src)
-    if (p) src = p
+    if (p) { src = p; checkOutside(p) }
   }
   async function browseDst(i) {
     const p = await browse(dsts[i])
@@ -147,6 +176,7 @@
     const missing = blockers({ needDst: false, needPreview: false })
     if (missing.length) { pushToast($t('無法預覽，尚缺：{list}', { list: missing.join($t('、')) }), 'error'); return }
     err = ''; phase = 'previewing'; preview = null
+    checkOutside(src.trim())
     try {
       preview = await api.offloadPreview({
         src: src.trim(), organize: organize.trim() || null, include_heic: includeHeic,
@@ -167,6 +197,8 @@
     stage = ''; stageFiles = 0
     card = ''; renameRows = []; renameOpen = false; renameBusy = ''; doneEvent = null
     runSrc = src.trim(); runHeic = includeHeic
+    if (!outsideBySrc[runSrc]) checkOutside(runSrc)
+    runOutside = outsideBySrc[runSrc]
     abortCtl = new AbortController()
     try {
       const res = await api.offloadRun({
@@ -350,12 +382,17 @@
         <div class="field">
           <Eyebrow>{$t('來源 · 記憶卡或資料夾')}</Eyebrow>
           <div class="srcrow">
-            <input class="ak-input" placeholder={$t('/Volumes/CARD  或  ~/footage')} bind:value={src} spellcheck="false" on:keydown={(e) => e.key === 'Enter' && doPreview()} />
+            <input class="ak-input" placeholder={$t('/Volumes/CARD  或  ~/footage')} bind:value={src} spellcheck="false" on:keydown={(e) => e.key === 'Enter' && doPreview()} on:change={() => checkOutside(src.trim())} />
             {#if canBrowse}
               <button class="seg" on:click={browseSrc} disabled={phase === 'running'} title={$t('選擇資料夾')} aria-label={$t('選擇資料夾')}>⋯</button>
             {/if}
             <button class="ak-btn" on:click={doPreview} disabled={phase === 'previewing' || phase === 'running'}>{phase === 'previewing' ? $t('讀取中…') : $t('預覽')}</button>
           </div>
+          {#if outside && (outside.items.length || !outside.checked)}
+            <OffloadOutside {outside} busy={phase === 'previewing' || phase === 'running'} on:whole={useWholeCard} />
+          {:else if outside?.checking && phase !== 'idle' && phase !== 'previewing'}
+            <Mono dim style="font-size:10px;">{$t('正在檢查卡上的其他檔案…')}</Mono>
+          {/if}
         </div>
 
         <div class="field">
@@ -411,6 +448,7 @@
         {:else}
           <!-- running / done -->
           <Eyebrow>{phase === 'running' ? $t('複製中 · 驗證與 MHL') : (stopped ? $t('過卡已停止') : (card === 'incomplete' ? $t('過卡不完整') : anyFailed ? $t('過卡失敗') : $t('過卡完成')))}</Eyebrow>
+          {#if notIncluded}<div class="notincluded" role="status">{notIncluded}</div>{/if}
           {#if curDst}<Mono dim style="font-size:10px;">→ {curDst}</Mono>{/if}
           <div class="bar"><div class="barfill" class:fail={anyFailed} style="width:{phase === 'done' && summary ? 100 : pct}%;"></div></div>
           <Mono dim style="font-size:10.5px;">{$t('{n} 個檔案', { n: pTotal ? `${pDone}/${pTotal}` : pDone })}{pFailed ? ' · ' + $t('{n} 個失敗', { n: pFailed }) : ''}{pConflicts ? ' · ' + $t('{n} 個同名衝突', { n: pConflicts }) : ''}</Mono>
@@ -530,7 +568,8 @@
   .spin { width: 8px; height: 8px; border-radius: 50%; background: currentColor;
           opacity: .35; animation: pulse 1.2s ease-in-out infinite; flex: none; }
   @keyframes pulse { 0%, 100% { opacity: .2 } 50% { opacity: .8 } }
-  .rowsbox { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--rule); margin-top: 2px; }
+  /* never less than two rows: on the smallest window the column scrolls, a failed file stays in sight */
+  .rowsbox { flex: 1 0 52px; overflow: auto; border-top: 1px solid var(--rule); margin-top: 2px; }
   .prow { display: grid; grid-template-columns: 1fr auto 1.1fr auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--surface-2); }
   .prow.file { display: flex; align-items: baseline; gap: 8px; }
   .arr { color: var(--quiet); font-family: var(--ak-mono); font-size: 10px; }
@@ -540,13 +579,14 @@
   .st.failed { color: var(--danger); border-color: var(--danger); font-weight: 700; }
   .prow.fail :global(*) { color: var(--danger); }
 
-  .bar { height: 6px; background: var(--surface-2); position: relative; margin-top: 4px; }
+  .bar { flex: none; height: 6px; background: var(--surface-2); position: relative; margin-top: 4px; }
   .barfill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cyan); transition: width 0.2s; }
   .barfill.fail { background: var(--danger); }
 
   .summary { border-top: 1px solid var(--rule); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .srow { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .srow.fail :global(*) { color: var(--danger); }
+  .notincluded { border: 1px solid var(--ink); padding: 8px 10px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   .noticebox { margin-top: auto; border: 1px dashed var(--rule-hi); padding: 10px 12px; line-height: 1.5; }
 
   .footer { display: flex; align-items: center; gap: 12px; padding: 16px 28px; border-top: 1px solid var(--rule); }
