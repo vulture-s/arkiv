@@ -77,8 +77,13 @@ def test_first_import_into_a_new_library_from_the_command_line(tmp_path):
     footage = tmp_path / "footage"
     footage.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ARKIV_")}
-    env.update(ARKIV_PROJECT_ROOT=str(tmp_path / "library"), PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
-    run = subprocess.run([sys.executable, str(ROOT / "ingest.py"), "--dir", str(footage)],
+    env.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    # conftest puts stand-ins in place of the packages the CI machines do not have
+    start = ("import os, runpy, sys; sys.path[:0] = sys.argv[1:3]; import conftest; "
+             "os.environ['ARKIV_PROJECT_ROOT'] = sys.argv[3]; sys.argv = sys.argv[4:]; "
+             "runpy.run_path(sys.argv[0], run_name='__main__')")
+    run = subprocess.run([sys.executable, "-c", start, str(ROOT), str(ROOT / "tests"), str(tmp_path / "library"),
+                          str(ROOT / "ingest.py"), "--dir", str(footage)],
                          cwd=str(tmp_path), env=env, capture_output=True, timeout=120)
     said = (run.stdout + run.stderr).decode("utf-8", "replace")
     assert "Traceback" not in said, said[-1500:]
