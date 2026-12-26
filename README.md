@@ -4,7 +4,7 @@
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://python.org)
 [![Tauri](https://img.shields.io/badge/Tauri-Desktop_App-FFC131.svg)](https://tauri.app)
 
-**Source-available AI metadata layer for DIT workflows — Resolve-native, CJK-first.**
+**Offload the card, and it goes through every clip for you. When you're ready to cut, one sentence finds the shot.**
 
 > 🌐 **English** | [繁體中文](README.zh-TW.md)
 >

@@ -124,6 +124,21 @@
           "oklch(95% 0.006 286.2)"
         ]
       },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "oklch(54.3% 0.008 286.1)",
+        "tonalRamp": [
+          "oklch(15% 0.008 286.1)",
+          "oklch(26% 0.008 286.1)",
+          "oklch(38% 0.008 286.1)",
+          "oklch(50% 0.008 286.1)",
+          "oklch(62% 0.008 286.1)",
+          "oklch(74% 0.008 286.1)",
+          "oklch(85% 0.008 286.1)",
+          "oklch(95% 0.008 286.1)"
+        ]
+      },
       "cyan": {
         "role": "primary",
         "displayName": "Notebook Cyan",
@@ -187,8 +202,8 @@
     },
     "typographyMeta": {
       "display": {
-        "displayName": "Wordmark",
-        "purpose": "Homepage arkiv. wordmark only."
+        "displayName": "Display",
+        "purpose": "Homepage headline: four lines in Chinese, the only h1."
       },
       "ledger-title": {
         "displayName": "Ledger Title",
@@ -196,7 +211,7 @@
       },
       "lede": {
         "displayName": "Lede",
-        "purpose": "One-sentence answer under the homepage wordmark."
+        "purpose": "Paragraph under the homepage headline, one sentence per line."
       },
       "ledger-lede": {
         "displayName": "Ledger Lede",
@@ -224,7 +239,7 @@
       },
       "label-mono": {
         "displayName": "Label Mono",
-        "purpose": "Table heads, badges, button sub-lines."
+        "purpose": "Table heads, button sub-lines, doc index small print."
       }
     },
     "shadows": [
@@ -257,8 +272,16 @@
         "value": "600px"
       },
       {
+        "name": "nav-menu",
+        "value": "700px"
+      },
+      {
         "name": "ledger-stack",
         "value": "760px"
+      },
+      {
+        "name": "hero-columns",
+        "value": "1100px"
       }
     ]
   },
@@ -268,7 +291,7 @@
       "kind": "button",
       "refersTo": "button-primary",
       "description": "Inverted solid download button with optional mono sub-line.",
-      "html": "<a class=\"ds-btn\" href=\"#\">下載 macOS<small>Apple Silicon · .dmg</small></a>",
+      "html": "<a class=\"ds-btn\" href=\"#\">下載 Mac 版<small>Apple 晶片 · 312 MB</small></a>",
       "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-btn{display:inline-flex;flex-direction:column;gap:2px;background:var(--invert);color:var(--invert-ink);text-decoration:none;border-radius:10px;padding:13px 22px;font-family:var(--ak-sans);font-weight:600;font-size:15px;transition:transform .12s ease,opacity .12s ease}.ds-btn:hover{transform:translateY(-1px);opacity:.9}.ds-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}.ds-btn small{font-weight:400;font-size:11.5px;opacity:.62;font-family:var(--ak-mono)}"
     },
     {
@@ -276,16 +299,16 @@
       "kind": "button",
       "refersTo": "button-ghost",
       "description": "Secondary action: transparent with strong hairline.",
-      "html": "<a class=\"ds-btn-ghost\" href=\"#\">GitHub<small>原始碼</small></a>",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">Pro 版 NT$3,000<small>不限專案數 · 一次買斷</small></a>",
       "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-btn-ghost{display:inline-flex;flex-direction:column;gap:2px;background:transparent;color:var(--ink);border:1px solid var(--rule-hi);text-decoration:none;border-radius:10px;padding:13px 22px;font-family:var(--ak-sans);font-weight:600;font-size:15px;transition:transform .12s ease,opacity .12s ease}.ds-btn-ghost:hover{transform:translateY(-1px);opacity:.9}.ds-btn-ghost:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}.ds-btn-ghost small{font-weight:400;font-size:11.5px;opacity:.62;font-family:var(--ak-mono)}"
     },
     {
-      "name": "Badge",
-      "kind": "chip",
-      "refersTo": "badge",
-      "description": "Mono pill on the homepage hero; key word in cyan.",
-      "html": "<span class=\"ds-badge\"><b>免費</b>　任何用途</span>",
-      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-badge{font-family:var(--ak-mono);font-size:12px;color:var(--ink-2);border:1px solid var(--rule-hi);border-radius:999px;padding:5px 13px;background:var(--bg)}.ds-badge b{color:var(--cyan);font-weight:500}"
+      "name": "Pause Button",
+      "kind": "button",
+      "refersTo": "button-pause",
+      "description": "Sits beside anything that moves by itself; says what it will do.",
+      "html": "<button class=\"ds-pause\" type=\"button\">暫停</button>",
+      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--edge:#6f6f74;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-pause{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:7px 16px;font-family:var(--ak-sans);font-size:14px;cursor:pointer}.ds-pause:hover{background:var(--surface-2)}.ds-pause:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}"
     },
     {
       "name": "Email Input",
@@ -293,15 +316,15 @@
       "refersTo": "input",
       "description": "Signup field with cyan focus outline.",
       "html": "<input class=\"ds-input\" type=\"email\" placeholder=\"you@example.com\">",
-      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-input{background:var(--surface-2);border:1px solid var(--rule-hi);color:var(--ink);border-radius:10px;padding:13px 16px;font-size:15px;font-family:var(--ak-sans)}.ds-input:focus{outline:2px solid var(--cyan);outline-offset:1px}"
+      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--edge:#6f6f74;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-input{background:var(--surface-2);border:1px solid var(--edge);color:var(--ink);border-radius:10px;padding:13px 16px;font-size:15px;font-family:var(--ak-sans)}.ds-input:focus{outline:2px solid var(--cyan);outline-offset:1px}"
     },
     {
       "name": "Top Navigation",
       "kind": "nav",
       "refersTo": "nav-link",
-      "description": "Wordmark with cyan dot, quiet links, cyan inset underline on the current page.",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-mark\" href=\"#\">arkiv<span>.</span></a><ul><li><a href=\"#\">首頁</a></li><li><a href=\"#\" aria-current=\"page\">運作方式</a></li><li><a href=\"#\">誠實清單</a></li></ul></nav>",
-      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--rule);font-family:var(--ak-sans)}.ds-nav-mark{font-family:var(--ak-display);font-size:20px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}.ds-nav-mark span{color:var(--cyan)}.ds-nav ul{list-style:none;display:flex;gap:4px 18px;margin:0;padding:0}.ds-nav ul a{color:var(--ink-2);text-decoration:none;font-size:14px}.ds-nav ul a:hover,.ds-nav ul a[aria-current=page]{color:var(--ink)}.ds-nav ul a[aria-current=page]{box-shadow:inset 0 -2px 0 var(--cyan)}.ds-nav a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}"
+      "description": "One line: wordmark with cyan dot, quiet links, cyan inset underline on the current page, 下載 in a square outline.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-mark\" href=\"#\">arkiv<span>.</span></a><ul><li><a href=\"#\" aria-current=\"page\">運作方式</a></li><li><a href=\"#\">支援設備</a></li><li class=\"ds-nav-get\"><a href=\"#\">下載</a></li></ul></nav>",
+      "css": ":host{--ak-display:'Archivo Black','Inter',sans-serif;--ak-sans:'Inter','Noto Sans TC',system-ui,sans-serif;--ak-mono:'JetBrains Mono',ui-monospace,monospace;--bg:#0a0a0c;--surface:#111114;--surface-2:#17171a;--rule:#26262a;--rule-hi:#3a3a3f;--ink:#f3f2ee;--ink-2:#b6b5b0;--quiet:#8a8a8e;--invert:#f3f2ee;--invert-ink:#0a0a0c;--cyan:#18b6dc} .ds-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--rule);font-family:var(--ak-sans)}.ds-nav-mark{font-family:var(--ak-display);font-size:20px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}.ds-nav-mark span{color:var(--cyan)}.ds-nav ul{list-style:none;display:flex;gap:4px 18px;margin:0;padding:0}.ds-nav ul a{color:var(--ink-2);text-decoration:none;font-size:14px}.ds-nav ul a:hover,.ds-nav ul a[aria-current=page]{color:var(--ink)}.ds-nav ul a[aria-current=page]{box-shadow:inset 0 -2px 0 var(--cyan)}.ds-nav .ds-nav-get a{display:block;padding:3px 14px;color:var(--ink);border:1px solid var(--rule-hi)}.ds-nav a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}"
     },
     {
       "name": "Ledger Row",
@@ -330,7 +353,7 @@
   ],
   "narrative": {
     "northStar": "The Script Supervisor's Notebook",
-    "overview": "arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底、暖白的墨、一支青色筆。首頁用一個巨大的 Archivo Black 字標加一句回答開場；內頁（運作方式、實際畫面、案例、誠實清單、隱私）全部是同一種形狀 —— 左欄是讀者會問的問題，右欄是答案與一行等寬字證據，一列一列用 1px 細線隔開。\n\n密度偏讀物而非行銷頁：段落 62–68ch、行高 1.7–1.75、區塊之間大量留黑。強調只靠一個青色（`cyan`）與墨色層級完成，沒有漸層、沒有插圖、沒有色塊卡片堆疊。證據（版本、檔名、實測數字）一律等寬字，讓「查過的事實」在視覺上與散文分開。\n\n本系統由已上線的程式碼記錄而來（`site/src/styles/home.css`、`site.css`、`ledger.css`）；PRODUCT.md 仍是草稿，這裡只採用它與實作一致的品牌承諾（小寫字標接青色句點、單一青色、中文段落原始碼不折行）。",
+    "overview": "arkiv 的官網是一本攤開在剪輯台旁的深色場記本：近黑的底、暖白的墨、一支青色筆。首頁第一屏左邊是四行標題、三句說明和下載鈕，右邊是一次真的搜尋；內頁（運作方式、實際畫面、案例、誠實清單、隱私）全部是同一種形狀 —— 左欄是讀者會問的問題，右欄是答案與一行等寬字證據，一列一列用 1px 細線隔開。\n\n密度偏讀物而非行銷頁：段落 62–68ch、行高 1.7–1.75、區塊之間大量留黑。強調只靠一個青色（`cyan`）與墨色層級完成，沒有漸層、沒有插圖、沒有色塊卡片堆疊。證據（版本、檔名、實測數字）一律等寬字，讓「查過的事實」在視覺上與散文分開。\n\n本系統由已上線的程式碼記錄而來（`site/src/styles/home.css`、`site.css`、`ledger.css`）；PRODUCT.md 仍是草稿，這裡只採用它與實作一致的品牌承諾（小寫字標接青色句點、單一青色、中文段落原始碼不折行）。",
     "keyCharacteristics": [
       "深色單一地面，三階表面只差 3–6% 明度。",
       "一個強調色；紅色只表示「做不到」。",
@@ -351,7 +374,7 @@
       },
       {
         "name": "The Stamp Rule",
-        "body": "Archivo Black 只用於字標與頁標題。它沒有中文字形，所以中文標題的字體堆疊必須是 `'Archivo Black','Noto Sans TC',sans-serif` 且字重 900，否則會掉到系統字 400。",
+        "body": "Archivo Black 只用於字標（導覽列、分享圖）與內頁標題。它沒有中文字形，所以中文標題的字體堆疊必須是 `'Archivo Black','Noto Sans TC',sans-serif` 且字重 900，否則會掉到系統字 400。",
         "section": "typography"
       },
       {
@@ -381,14 +404,15 @@
       "**Do** 小字用 `quiet`；證據行用 JetBrains Mono 12.5px。",
       "**Do** 中文標題用 `'Archivo Black','Noto Sans TC',sans-serif` 900，並在詞組邊界標 `<wbr>`。",
       "**Do** 讓青色保持唯一強調；紅色只表示否定或錯誤。",
-      "**Do** 動態只用在狀態回饋（按鈕、圖釘、被分享列），並尊重 `prefers-reduced-motion`。"
+      "**Do** 動態只用在狀態回饋（按鈕、圖釘、被分享列）與示範介面怎麼動（導覽影片、收工之後），後者要給暫停鈕；都尊重 `prefers-reduced-motion`。"
     ],
     "donts": [
       "**Don't** 在內頁用卡片、色塊框或「標題＋三張卡片＋CTA」。",
       "**Don't** 用比 `quiet` 更暗的灰（例如舊值 #6a6a6d，3.7:1）排可讀文字。",
       "**Don't** 用 ✓✕ 等字元當狀態圖示；用繪製 SVG。",
       "**Don't** 在原始碼裡折行中文段落。",
-      "**Don't** 加入陰影來表現層次；圖釘是唯一例外。"
+      "**Don't** 加入陰影來表現層次；圖釘是唯一例外。",
+      "**Don't** 在第一屏放畫出來的介面。右邊那張一定是 `site/scripts/make-hero-shots.py` 從大家下載得到的版本拍的，介面改了就重拍。"
     ]
   }
 }

@@ -64,6 +64,8 @@ def test_model_download_total_matches_the_wizard():
     ollama = round(sum(_ollama_models().values()))
     total = round(sum(_ollama_models().values()) + _whisper_gb())
     for rel, pattern in (
+        ("site/src/components/Hero.astro", r"約 (\d+) GB 的模型"),
+        ("site/src/components/Hero.astro", r"about (\d+) GB of models"),
         ("site/src/pages/index.astro", r"約 (\d+) GB 的 AI 模型"),
         ("site/src/pages/en.astro", r"AI models \(~(\d+) GB, once\)"),
         ("docs/quickstart-mac.md", r"AI models are ~(\d+) GB in\s+(?:> )?total"),

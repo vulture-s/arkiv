@@ -1,17 +1,34 @@
 /* Shared chrome added for the multi-page site. Tokens come from home.css. */
+.skip{position:absolute;left:24px;top:-60px;z-index:20;padding:8px 16px;background:var(--invert);color:var(--invert-ink);font-size:14px;font-weight:600;text-decoration:none}
+.skip:focus{top:8px}
 .topnav{border-bottom:1px solid var(--rule);background:var(--bg);position:sticky;top:0;z-index:10}
-.topnav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;flex-wrap:wrap}
-.topnav-mark{font-family:var(--ak-display);font-size:20px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}
+.topnav-in{display:flex;align-items:center;gap:18px;min-height:56px}
+.topnav-mark{margin-right:auto;font-family:var(--ak-display);font-size:20px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}
 .topnav-mark .dot{color:var(--cyan)}
-.topnav ul{list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px}
-.topnav ul a{color:var(--ink-2);text-decoration:none;font-size:14px}
-.topnav ul a:hover,.topnav ul a[aria-current="page"]{color:var(--ink)}
-.topnav ul a[aria-current="page"]{box-shadow:inset 0 -2px 0 var(--cyan)}
+.topnav ul{list-style:none;display:flex;align-items:center;gap:18px;white-space:nowrap}
+.topnav ul a,.topnav summary{color:var(--ink-2);text-decoration:none;font-size:14px}
+.topnav ul a:hover,.topnav summary:hover,.topnav ul a[aria-current]{color:var(--ink)}
+.topnav ul a[aria-current]{box-shadow:inset 0 -2px 0 var(--cyan)}
+.topnav .get a{display:block;padding:3px 14px;color:var(--ink);border:1px solid var(--rule-hi)}
+.topnav .get a:hover{border-color:var(--ink-2)}
+.topnav-more{display:none}
+/* Phone: two links and 選單, which opens the whole list under the bar. Works without JavaScript. */
+@media (max-width:700px){
+  .topnav-in > ul li:not(.phone){display:none}
+  .topnav-more{display:block}
+  .topnav summary{list-style:none;padding:12px 0;cursor:pointer}
+  .topnav summary::-webkit-details-marker{display:none}
+  .topnav-more[open] summary{color:var(--ink)}
+  .topnav-more ul{position:absolute;left:0;right:0;top:100%;display:block;padding:8px 24px 16px;background:var(--surface);border-bottom:1px solid var(--rule-hi)}
+  .topnav-more li + li{border-top:1px solid var(--rule)}
+  .topnav-more ul a{display:block;padding:11px 0;font-size:15px}
+}
 
 /* Read pages: docs, changelog. */
 .doc{padding:56px 0 72px}
 .doc .wrap{max-width:760px}
 .prose{color:var(--ink-2);font-size:16px;overflow-wrap:anywhere}
+.prose [id]{scroll-margin-top:72px} /* sticky nav */
 .prose h1{font-size:clamp(26px,4vw,34px);color:var(--ink);letter-spacing:-.02em;line-height:1.25;margin-bottom:24px}
 .prose h2{font-size:22px;color:var(--ink);margin:48px 0 16px}
 .prose h3{font-size:17px;color:var(--ink);margin:32px 0 10px}
@@ -32,9 +49,3 @@
 .doc-index a{display:block;padding:16px 18px;border:1px solid var(--rule);border-radius:10px;text-decoration:none;color:var(--ink)}
 .doc-index a:hover{border-color:var(--rule-hi)}
 .doc-index small{display:block;color:var(--quiet);font-family:var(--ak-mono);font-size:12px;margin-top:2px}
-
-/* On a phone the eight links wrap to two or three lines; pinned, that strip
-   would cover an eighth of the screen on every scroll. */
-@media (max-width:760px){
-  .topnav{position:static}
-}

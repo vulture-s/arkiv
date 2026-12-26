@@ -20,7 +20,7 @@ const prev = PAGES[i - 1];
 const next = PAGES[i + 1];
 ---
 <Base title={`${title} · arkiv`} description={description} current={id}>
-  <main class="lg">
+  <div class="lg">
     <div class="wrap">
       <header class="lg-head">
         <h1 class="lg-title">{title}<span class="dot">.</span></h1>
@@ -39,5 +39,5 @@ const next = PAGES[i + 1];
           : <a class="next" href={`${base}/quickstart.html`}><small>看完了</small>安裝說明</a>}
       </nav>
     </div>
-  </main>
+  </div>
 </Base>
