@@ -1532,6 +1532,199 @@ def _all_mounts(_partitions=None):
     return {os.path.normpath(p) for p in parts if p}
 
 
+# ── What else is on the card ─────────────────────────────────────────────────
+# An offload covers the folder it is given and "done" speaks for that folder only. With
+# DCIM/100MSDCF as the source, DCIM/101MSDCF was not copied, not counted and not mentioned:
+# the run ended green and the card got formatted. This lists what the source leaves out,
+# for the page and the terminal. It has no part in the copy, the state file or the MHL.
+_OUTSIDE_MAX_FILES = 50000
+_OUTSIDE_MAX_SECONDS = 6.0
+# Where cards and external disks appear on macOS / Linux: db._REMOVABLE_PREFIXES, repeated
+# because importing db would load the whole library configuration into this command.
+_REMOVABLE_PREFIXES = ("/Volumes/", "/mnt/", "/media/", "/run/media/")
+
+
+def _fold(name):
+    """macOS and Windows find a folder typed in other letter case or Unicode form."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _mount_of(path):
+    """The top level of the volume that holds `path`."""
+    mount = Path(path)
+    while not os.path.ismount(str(mount)) and mount.parent != mount:
+        mount = mount.parent
+    return mount
+
+
+def _is_built_in_disk(mountpoint):
+    """macOS mounts a second volume of the built-in disk under /Volumes, like a card. The
+    built-in card slot is "internal" too, so ask for removable-or-external. No answer means
+    no: a list nobody needed is better than files nobody mentioned."""
+    import plistlib
+    try:
+        out = subprocess.run(["/usr/sbin/diskutil", "info", "-plist", mountpoint], timeout=15,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        return plistlib.loads(out).get("RemovableMediaOrExternalDevice") is False
+    except Exception:
+        return False
+
+
+def _windows_drive_type(root):
+    import ctypes
+    return int(ctypes.windll.kernel32.GetDriveTypeW(root))
+
+
+def _volume_kind(mount):
+    """"card" = a card or an external disk; "other" = the built-in disk or a network share
+    (which must never be walked); "unknown" = the system does not say."""
+    mount = str(mount)
+    if sys.platform.startswith("win"):
+        try:
+            kind = _windows_drive_type(mount.rstrip("\\") + "\\")
+        except Exception:
+            return "unknown"
+        if kind == 3:  # "fixed": built-in disks, but fast card readers and external SSDs as well
+            system = os.environ.get("SystemDrive", "C:").lower()
+            return "card" if mount[:2].lower() != system and _looks_like_card(mount) else "other"
+        return {2: "card", 4: "other", 5: "card"}.get(kind, "unknown")
+    if not _fold(mount).startswith(tuple(_fold(prefix) for prefix in _REMOVABLE_PREFIXES)):
+        return "other"
+    try:
+        import psutil
+        # all=True: without it a network share is missing from the list, not marked as one.
+        # The last entry is the one in use when something is mounted over an automount.
+        entry = [p for p in psutil.disk_partitions(all=True) if _fold(p.mountpoint) == _fold(mount)][-1]
+    except Exception:
+        return "unknown"
+    if sys.platform == "darwin":
+        if "local" not in entry.opts.split(","):
+            return "other"
+        return "other" if _is_built_in_disk(entry.mountpoint) else "card"
+    return "card" if entry.device.startswith("/dev/") else "other"
+
+
+def _count_below(folder, max_files, deadline):
+    """(files, bytes, state) of everything below `folder`."""
+    files = size = 0
+    state, folders = "counted", [folder]
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    if files >= max_files or time.monotonic() > deadline:
+                        return files, size, "cut"
+                    if _hidden_on_card(entry.name):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        folders.append(entry.path)
+                    elif entry.is_file():
+                        files += 1
+                        size += entry.stat().st_size
+        except OSError:
+            state = "unreadable"
+    return files, size, state
+
+
+def _hidden_on_card(name):
+    return name.startswith(".") or name.lower() in _OS_METADATA_DIRS or name.lower() in _OS_METADATA_FILES
+
+
+def folders_outside_source(src, max_files=_OUTSIDE_MAX_FILES, max_seconds=_OUTSIDE_MAX_SECONDS):
+    """What the card holds beside `src` → {"root", "checked", "items"}.
+
+    items: {"path", "loose", "files", "bytes", "state"} — `path` is the topmost folder on the
+    card that does not contain the source; `loose` = the files lying directly in `path` ("" =
+    the card's top level). `state`: "counted", "cut" (too much to count in the time allowed)
+    or "unreadable"; only a counted item carries numbers, a part of them would look like all.
+    checked=False: there may be more than `items` says. Nothing to say (the source is the top
+    level, nothing else is there, not a card) is checked=True without items."""
+    try:
+        source = Path(src).expanduser().resolve(strict=False)
+        there = source.exists()
+    except (OSError, RuntimeError):
+        there = False
+    if not there:  # the card is out of the reader
+        return {"root": None, "checked": False, "items": []}
+    root = _mount_of(source)
+    kind = "other" if source == root else _volume_kind(root)
+    answer = {"root": str(root), "checked": kind != "unknown", "items": []}
+    if kind != "card":
+        return answer
+
+    deadline = time.monotonic() + max_seconds
+    found, folder, on_card = [], root, []  # found: (path on the card, loose, folder or (files, bytes, state))
+    for step in source.relative_to(root).parts:
+        folders, files = [], {}
+        try:
+            with os.scandir(str(folder)) as entries:
+                for entry in entries:
+                    if time.monotonic() > deadline:
+                        answer["checked"] = False
+                        break
+                    if _hidden_on_card(entry.name):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        folders.append(entry.name)
+                    elif entry.is_file():
+                        files[entry.name] = entry.stat().st_size
+        except OSError:
+            answer["checked"] = False
+        # The step towards the source, spelled the way the card spells it.
+        names = folders + list(files)
+        inside = step if step in names else next((n for n in names if _fold(n) == _fold(step)), step)
+        files.pop(inside, None)
+        if files:
+            found.append(("/".join(on_card), True, (len(files), sum(files.values()), "counted")))
+        found += [("/".join(on_card + [name]), False, folder / name) for name in sorted(folders) if name != inside]
+        folder, on_card = folder / inside, on_card + [inside]
+
+    for path, loose, what in reversed(found):  # nearest to the source first: that is where footage is
+        files, size, state = what if loose else _count_below(str(what), max_files, deadline)
+        max_files -= files
+        if files or state != "counted":
+            whole = state == "counted"
+            answer["items"].append({
+                # A name that is not valid Unicode must not stop the answer being sent.
+                "path": unicodedata.normalize("NFC", path).encode("utf-8", "replace").decode("utf-8"),
+                "loose": loose, "files": files if whole else None, "bytes": size if whole else None,
+                "state": state})
+    # What cannot be counted first, then by size: a long list is cut off at the small end.
+    answer["items"].sort(key=lambda item: (item["bytes"] is not None, -(item["bytes"] or 0), item["path"]))
+    return answer
+
+
+def _in_units(size):
+    for unit in ("B", "KB", "MB"):
+        if size < 1024:
+            break
+        size /= 1024
+    else:
+        unit = "GB"
+    return "{0:.{1}f} {2}".format(size, 0 if unit == "B" else 1, unit)
+
+
+def describe_outside(outside, most=20):
+    """The same for people reading the terminal; "" = nothing to say."""
+    def line(item):
+        where = item["path"] or "top level"
+        if item["loose"]:
+            where += " (files directly in it)"
+        if item["state"] != "counted":
+            return "  {0}: {1}".format(where, "not fully counted" if item["state"] == "cut" else "could not be read in full")
+        return "  {0}: {1} file{2}, {3}".format(
+            where, item["files"], "" if item["files"] == 1 else "s", _in_units(item["bytes"]))
+    lines = []
+    if outside["items"]:
+        lines = ["NOT part of this offload — also on {0}:".format(outside["root"])]
+        lines += [line(item) for item in outside["items"][:most]]
+        if len(outside["items"]) > most:
+            lines.append("  … and {0} more".format(len(outside["items"]) - most))
+    if not outside["checked"]:
+        lines.append("Could not check what else is on the card. Look at it before you format it.")
+    return "\n".join(lines)
+
+
 def run_card_watch(dsts, organize=None, interval=3.0, hash_algo=DEFAULT_HASH,
                    include_heic=True, retry_limit=DEFAULT_RETRY_LIMIT, verify=True,
                    emit_mhl=True, once=False, _loops=None, _list_fn=None, _mounts_fn=None,
@@ -1703,6 +1896,9 @@ def main(argv=None):
             # stderr: callers parse stdout as one JSON document
             print("NOT fully backed up — still only on the card:\n" + describe_not_copied(_blocking(not_copied)),
                   file=sys.stderr)
+        outside = describe_outside(folders_outside_source(args.src))
+        if outside:
+            print(outside, file=sys.stderr)
     return code
 
 

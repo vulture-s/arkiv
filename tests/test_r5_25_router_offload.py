@@ -29,6 +29,7 @@ def test_router_owns_offload_routes_and_slot():
     }
     assert pairs == {
         ("/api/offload/preview", "POST"),
+        ("/api/offload/outside", "POST"),  # what the card holds beside the chosen folder
         ("/api/offload", "POST"),
         ("/api/offload/resolve", "POST"),  # same-name conflict → rename / skip (Hevin 10-09)
         ("/dit", "GET"),
@@ -61,6 +62,7 @@ def test_server_no_longer_defines_offload_handlers():
 def test_offload_routes_mounted_and_auth_guarded(server_module):
     with TestClient(server_module.app) as c:
         assert c.post("/api/offload/preview", json={"src": "/x"}).status_code == 401
+        assert c.post("/api/offload/outside", json={"src": "/x"}).status_code == 401
         assert c.post("/api/offload", json={"src": "/x", "dst": ["/y"]}).status_code == 401
         # /dit is an unauth legacy redirect
         assert c.get("/dit", follow_redirects=False).status_code == 308
