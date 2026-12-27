@@ -162,7 +162,7 @@ def run_main(tmp_db, tmp_path, monkeypatch, ing, capsys):
     monkeypatch.setattr(ing, "build_proxies", lambda: (0, 0))
     monkeypatch.setattr(ing, "_file_hash", lambda p: None)
     monkeypatch.setattr(ing, "detect_gpu", lambda: "test")
-    monkeypatch.setattr(config, "BASE_DIR", tmp_path)  # bench_ingest.json lands here
+    monkeypatch.setattr(config, "IMPORT_TIMINGS_PATH", tmp_path / "bench_ingest.json")
 
     def go(behaviour, extra=()):
         media = tmp_path / "CLIP"

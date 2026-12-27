@@ -27,10 +27,14 @@ Not built in: DJI D-Log M and Apple Log 2 (no published math) — import a .cube
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import math
 import os
+import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -39,7 +43,7 @@ import config
 GENERATOR_VERSION = "2"
 CUBE_SIZE = 33
 USER_LUT_DIR = Path(os.getenv("ARKIV_LUT_DIR", str(Path.home() / ".arkiv-luts"))).expanduser()
-_CACHE_DIR = config.BASE_DIR / ".arkiv" / "luts"
+_spare_dir: Optional[Path] = None  # made only when the library cannot be written to
 
 
 # ── transfer functions: code value / 1023 → scene-linear reflectance ─────────
@@ -235,16 +239,37 @@ def generate_cube(profile_id: str, size: int = CUBE_SIZE) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _store_cube(path: Path, profile_id: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp.{0}".format(os.getpid()))
+    tmp.write_text(generate_cube(profile_id), encoding="utf-8")
+    os.replace(str(tmp), str(path))
+
+
 def _builtin_cube_path(profile_id: str) -> Path:
-    """Generated lazily into a version-keyed cache so a generator change rebuilds."""
+    """Generated lazily into a version-keyed cache so a generator change rebuilds.
+
+    The cache belongs to the library. A library on a drive that cannot be written to is
+    still browsed, and its log clips still need the table, so those go to a folder of this
+    process instead.
+    """
+    global _spare_dir
     key = hashlib.sha1("{0}:{1}:{2}".format(profile_id, GENERATOR_VERSION, CUBE_SIZE).encode()).hexdigest()[:8]
-    path = _CACHE_DIR / "{0}-{1}.cube".format(profile_id, key)
-    if not path.exists():
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp.{0}".format(os.getpid()))
-        tmp.write_text(generate_cube(profile_id), encoding="utf-8")
-        os.replace(str(tmp), str(path))
-    return path
+    name = "{0}-{1}.cube".format(profile_id, key)
+    path = config.LUTS_DIR / name
+    if path.exists():
+        return path
+    try:
+        _store_cube(path, profile_id)
+        return path
+    except OSError:
+        if _spare_dir is None:
+            _spare_dir = Path(tempfile.mkdtemp(prefix="arkiv-luts-"))
+            atexit.register(shutil.rmtree, str(_spare_dir), ignore_errors=True)
+        path = _spare_dir / name
+        if not path.exists():
+            _store_cube(path, profile_id)
+        return path
 
 
 def _user_luts() -> Dict[str, Path]:
@@ -318,10 +343,15 @@ def detect_profile(path: str) -> Optional[str]:
 
 # ── ffmpeg ───────────────────────────────────────────────────────────────────
 def _filter_quote(value: str) -> str:
-    """Quote a value for an ffmpeg filtergraph option (spaces, ':' and CJK safe).
-    Inside '…' everything is literal except the quote itself, which is closed,
-    escaped and reopened."""
-    return "'" + value.replace("'", "'\\''") + "'"
+    """Quote a file name for an option of an ffmpeg filter.
+
+    ffmpeg unescapes it twice: when it splits the graph into filters, and again when it
+    splits a filter into its options. The first version covered only the outer one. On
+    Windows, where every path begins with ``C:\\``, ffmpeg then never found the table,
+    and each log clip was imported without a picture or a description.
+    """
+    option = re.sub(r"([\\':])", r"\\\1", value)
+    return "'" + option.replace("'", "'\\''") + "'"
 
 
 def ffmpeg_lut_filter(lut_path: str, matrix: str = "bt709") -> str:
