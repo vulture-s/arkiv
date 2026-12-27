@@ -67,14 +67,17 @@ def test_offload_preview_limit_clamped(fastapi_client, tmp_path):
     card = tmp_path / "card"; card.mkdir()
     for i in range(3):
         (card / f"C{i}.MP4").write_bytes(b"x")
-    assert fastapi_client.post("/api/offload/preview",
-                               json={"src": str(card), "limit": 2}).json()["count"] == 2
+    cut = fastapi_client.post("/api/offload/preview", json={"src": str(card), "limit": 2}).json()
+    assert len(cut["files"]) == 2
+    # The number of files is the card's, not the list's: the page's title says
+    # "Offload · N files", and it read 200 for every larger card.
+    assert cut["count"] == 3
     # limit=0 must NOT mean "no slicing / 0 files" — it falls back to the 200 cap
-    assert fastapi_client.post("/api/offload/preview",
-                               json={"src": str(card), "limit": 0}).json()["count"] == 3
+    assert len(fastapi_client.post("/api/offload/preview",
+                                   json={"src": str(card), "limit": 0}).json()["files"]) == 3
     # an absurd value is capped, not honored verbatim (still returns the 3 real files)
-    assert fastapi_client.post("/api/offload/preview",
-                               json={"src": str(card), "limit": 99999}).json()["count"] == 3
+    assert len(fastapi_client.post("/api/offload/preview",
+                                   json={"src": str(card), "limit": 99999}).json()["files"]) == 3
 
 
 def test_offload_run_streams_progress(fastapi_client, tmp_path):

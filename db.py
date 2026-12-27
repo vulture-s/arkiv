@@ -418,6 +418,12 @@ def init_db():
             # " 2025-10-03" and "2025-10-03+08:00"), which made the sidebar advertise
             # counts its own filters could not deliver. One parser, run once, at write.
             ("shot_date", "TEXT"),
+            # 1 = an import was asked to describe this clip's pictures and has not
+            # finished; 0 = nothing owed; NULL = unknown (imported before this column,
+            # or with the picture analysis off). An empty description alone cannot tell
+            # "interrupted" from "left out on purpose". Read by missing_descriptions(),
+            # written by set_vision_pending().
+            ("vision_pending", "INTEGER"),
         ]:
             _add_column_if_missing(conn, "media", col, typ)  # audit L10
         _backfill_shot_date(conn)
@@ -441,6 +447,9 @@ def init_db():
             # "scene-detect" (hard cut) / "dissolve" — frames.extract_frames. NULL = written
             # before this column existed, i.e. unknown, not "fixed".
             ("boundary_source", "TEXT"),
+            # The clip's first frame with nearly this picture, by number in time order;
+            # NULL = not compared yet or not readable (filmstrip.py).
+            ("looks_like", "INTEGER"),
         ]:
             _add_column_if_missing(conn, "frames", col, typ)  # audit L10
         conn.execute("""
@@ -982,6 +991,66 @@ def is_processed(path: str) -> bool:
             variants,
         ).fetchone()
         return row is not None
+
+
+def set_vision_pending(media_ids, pending: int, _conn=None) -> None:
+    """Record whether an import still owes these clips their picture descriptions."""
+    params = [(int(pending), mid) for mid in media_ids]
+    sql = "UPDATE media SET vision_pending=? WHERE id=?"
+    if _conn is not None:
+        _conn.executemany(sql, params)
+        return
+    with get_conn() as conn:
+        conn.executemany(sql, params)
+
+
+def vision_pending_count() -> int:
+    """How many clips an import still owes their picture descriptions."""
+    with get_conn() as conn:
+        return conn.execute("SELECT COUNT(*) FROM media WHERE vision_pending=1").fetchone()[0]
+
+
+def missing_descriptions(files=(), redo: bool = False) -> List[Dict]:
+    """The clips an import describes before it takes in new files, each with its frames
+    that have no description: [{id, filename, frames: [{frame_index, thumbnail_path}]}].
+
+    Those are the clips an earlier import still owes (vision_pending = 1), wherever they
+    are in the library, and the ones among `files` (the folder being imported) nothing is
+    known about. A clip that had its chance (0) is not tried again on every import.
+
+    redo: the import describes `files` again itself, so they are left out here.
+    A clip whose pictures are gone from the disk (cleared cache) is left out too: there is
+    nothing to look at.
+    """
+    with get_conn() as conn:
+        id_of = {r["path"]: r["id"] for r in conn.execute("SELECT id, path FROM media")}
+        rows = conn.execute(
+            """
+            SELECT m.id, m.filename, m.vision_pending, f.frame_index, f.thumbnail_path
+            FROM media m JOIN frames f ON f.media_id = m.id
+            WHERE (f.description IS NULL OR f.description = '')
+              AND f.thumbnail_path IS NOT NULL
+            ORDER BY m.id, f.frame_index
+            """
+        ).fetchall()
+    here = {id_of[v] for p in files for v in dedup_path_variants(str(p)) if v in id_of}
+    clips: Dict[int, Dict] = {}
+    for r in rows:
+        wanted = (r["vision_pending"] == 1 and not (redo and r["id"] in here)) or (
+            r["vision_pending"] is None and not redo and r["id"] in here)
+        if wanted:
+            clip = clips.setdefault(r["id"], {"id": r["id"], "filename": r["filename"], "frames": []})
+            clip["frames"].append({"frame_index": r["frame_index"], "thumbnail_path": r["thumbnail_path"]})
+
+    def on_disk(clip):
+        # One look per clip, not per frame: the cache is cleared as a whole, and this
+        # also answers a page over a network drive.
+        try:
+            return os.path.isfile(resolve_path(clip["frames"][0]["thumbnail_path"]))
+        except ValueError:  # a path outside the library: not ours to read
+            return False
+
+    return [c for c in clips.values() if on_disk(c)]
 
 
 def find_moved_row(file_hash: str) -> Optional[Dict]:
@@ -1669,6 +1738,7 @@ def upsert_frame(
     edit_position: Optional[str] = None,
     edit_reason: Optional[str] = None,
     boundary_source: Optional[str] = None,
+    looks_like: Optional[int] = None,
     _conn=None,
 ):
     def _do(c):
@@ -1676,9 +1746,9 @@ def upsert_frame(
             INSERT INTO frames (
                 media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
                 content_type, focus_score, exposure, stability, audio_quality,
-                atmosphere, energy, edit_position, edit_reason, boundary_source
+                atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(media_id, frame_index) DO UPDATE SET
                 timestamp_s=excluded.timestamp_s, thumbnail_path=excluded.thumbnail_path,
                 description=excluded.description, tags=excluded.tags,
@@ -1687,11 +1757,12 @@ def upsert_frame(
                 audio_quality=excluded.audio_quality, atmosphere=excluded.atmosphere,
                 energy=excluded.energy, edit_position=excluded.edit_position,
                 edit_reason=excluded.edit_reason,
-                boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source)
+                boundary_source=COALESCE(excluded.boundary_source, frames.boundary_source),
+                looks_like=excluded.looks_like
         """, (
             media_id, frame_index, timestamp_s, thumbnail_path, description, tags,
             content_type, focus_score, exposure, stability, audio_quality,
-            atmosphere, energy, edit_position, edit_reason, boundary_source,
+            atmosphere, energy, edit_position, edit_reason, boundary_source, looks_like,
         ))
     if _conn is not None:
         _do(_conn)
@@ -2232,6 +2303,13 @@ SORT_MAP = {
 }
 
 
+def in_order(ids, sort: str = "date") -> list:
+    """The given media ids in one of the media list's orders."""
+    with get_conn() as conn:
+        rows = conn.execute(f"SELECT id FROM media ORDER BY {SORT_MAP.get(sort, 'id')}")
+        return [r[0] for r in rows if r[0] in ids]
+
+
 def get_media_filtered(
     offset: int = 0,
     limit: int = 50,
@@ -2250,6 +2328,20 @@ def get_media_filtered(
             params + [limit, offset],
         ).fetchall()
         return [dict(r) for r in rows], total
+
+
+def get_shoot_day_totals(**filters) -> List[Dict]:
+    """What the page writes above each shoot day: how many clips, how long together,
+    how many with a transcript, how many rated good. Of all the clips the filters
+    let through, not of the page that is loaded."""
+    where, params = _build_filter_clause(**filters)
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT shot_date, COUNT(*) AS clips, COALESCE(SUM(duration_s), 0) AS seconds, "
+            "COUNT(CASE WHEN transcript <> '' THEN 1 END) AS spoken, "
+            "COUNT(CASE WHEN rating = 'good' THEN 1 END) AS good "
+            f"FROM media WHERE {where} GROUP BY shot_date", params).fetchall()
+        return [dict(r) for r in rows]
 
 
 def get_rating_stats() -> dict:

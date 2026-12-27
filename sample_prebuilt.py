@@ -9,7 +9,7 @@ transcripts + thumbnails + Chroma vectors) is baked, so first run is instantly
 browsable / tag- / lexical-searchable with ZERO pipeline; semantic search needs only
 Ollama to embed the query (the corpus side is already vectorised).
 
-Direction A1 (Hevin 2026-07-17): arkiv has one active browsable project (= boot
+Direction A1: arkiv has one active browsable project (= boot
 PROJECT_ROOT) + read-only federated search — there is no browsable "separate demo
 project". So the sample is seeded INTO the project, but only when it is FRESH
 (0 media): that is the first-run case, and it means no id-remap, no clobber, and no

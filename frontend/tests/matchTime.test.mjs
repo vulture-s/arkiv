@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { parseStartParam, resultHref, fmtMatchTime, pendingSeek } from '../src/lib/matchTime.js'
+import { parseStartParam, resultHref, fmtMatchTime, pendingSeek, untouched } from '../src/lib/matchTime.js'
 
 test('t param: only finite, non-negative seconds are accepted', () => {
   assert.equal(parseStartParam('9.5'), 9.5)
@@ -34,4 +34,11 @@ test('seek applies once, and only to the deep-linked clip', () => {
   assert.equal(pendingSeek(s, 8, null), null)           // user moved to another clip
   assert.equal(pendingSeek(null, 7, null), null)
   assert.deepEqual(pendingSeek({ id: 7, t: 50 }, 7, first.key), { t: 50, key: '7@50' })  // new link
+})
+
+test('a match in the grid moves only a player nobody has used', () => {
+  assert.ok(untouched({ paused: true, currentTime: 0 }, 0))
+  assert.ok(untouched({ paused: true, currentTime: 4.02 }, 4))      // still where the last match put it
+  assert.ok(!untouched({ paused: false, currentTime: 0 }, 0))       // playing
+  assert.ok(!untouched({ paused: true, currentTime: 12.5 }, 4))     // scrubbed somewhere else
 })

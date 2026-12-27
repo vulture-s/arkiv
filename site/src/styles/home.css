@@ -151,7 +151,7 @@ td:first-child{color:var(--ink-2)}
 td b{color:var(--ink)}
 .soon{display:inline-block;font-family:var(--ak-mono);font-size:11px;color:var(--invert-ink);background:var(--ink-2);border-radius:4px;padding:2px 7px;margin-left:8px;vertical-align:middle}
 /* Pro column + purchase box. The table only compares; buying lives in its own
-   box under it, in the same .proof form as 實際運作規模 (Hevin 2026-10-05). */
+   box under it, in the same .proof form as 實際運作規模. */
 .tiers th.pro{background:var(--invert);color:var(--invert-ink);font-weight:600;border-radius:8px 8px 0 0}
 .tiers td.pro{background:var(--surface)}
 .tiers tr.price td{border-bottom:0}

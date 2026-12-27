@@ -3,14 +3,15 @@
      per the brutalist design discipline). Mounted once in App.svelte. -->
 <script>
   import { toasts, dismissToast } from './toast.js'
+  import { t } from './i18n.js'
 </script>
 
 <div class="ak-toast-host" aria-live="polite">
-  {#each $toasts as t (t.id)}
-    <div class="ak-toast" class:err={t.kind === 'error'} role="status">
-      <span class="ak-toast-label">{t.kind === 'error' ? 'ERROR' : 'OK'}</span>
-      <span class="ak-toast-msg">{t.msg}</span>
-      <button class="ak-toast-x" on:click={() => dismissToast(t.id)} aria-label="dismiss">✕</button>
+  {#each $toasts as toast (toast.id)}
+    <div class="ak-toast" class:err={toast.kind === 'error'} role="status">
+      <span class="ak-toast-label">{toast.kind === 'error' ? $t('錯誤') : 'OK'}</span>
+      <span class="ak-toast-msg">{toast.msg}</span>
+      <button class="ak-toast-x" on:click={() => dismissToast(toast.id)} aria-label={$t('關閉')}>✕</button>
     </div>
   {/each}
 </div>

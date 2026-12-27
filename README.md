@@ -121,7 +121,7 @@ Designed for solo DITs and small crews who own their data: local-first, self-hos
 - **Offload organize policy** — `offload.py --organize "{date}/{camera}/{reel}"` files footage into a date/camera/reel tree (tokens: `{date}/{camera}/{reel}/{stem}/{ext}`, fs-safe, path-traversal guarded) — or leave it empty to mirror the source structure
 - **Card-watcher** — `offload.py --watch` auto-offloads on card insert (detects DCIM / media volumes), with re-insert / mount-flicker guard so a wobbling card never re-copies
 - **360 reprojection** — dual-fisheye `.insv` clips are reprojected to **equirectangular** before vision tagging (FFmpeg `v360`), so on-frame text and events the raw fisheye hides become searchable
-- **Vision failure tolerance** — `ingest.py --max-failures N` / `--skip-failed` tolerate flaky per-frame vision on long unattended runs; failed frames are left empty for a later `--vision-only` resume (a whole-Ollama outage still halts fast)
+- **Vision failure tolerance** — `ingest.py --max-failures N` / `--skip-failed` tolerate flaky per-frame vision on long unattended runs; failed frames are left empty, and the next import describes them before it takes in new files (a whole-Ollama outage still halts fast)
 
 </details>
 
@@ -145,6 +145,8 @@ and a read-only MCP server — the Web UI is just one client. Script it, wire it
 automation, or let Claude/OpenClaw query your library.
 
 → **[API auth, token scopes, and the library Chat (RAG) endpoint: docs/api.md](docs/api.md)**
+
+→ **[Connect an AI assistant on this computer (MCP over stdio): docs/api.md#mcp-on-this-computer](docs/api.md#mcp-on-this-computer)**
 
 → **[MCP over the LAN (HTTP/SSE, `ARKIV_MCP_ALLOWED_HOSTS`): docs/api.md#mcp-over-the-lan](docs/api.md#mcp-over-the-lan)**
 
@@ -321,7 +323,8 @@ python ingest.py --regenerate-proxies            # rebuild proxies + build any m
 python ingest.py --dir ./media --refresh         # re-process already-indexed files (re-extracts frames)
 python ingest.py --dir ./media --skip-failed     # tolerate flaky per-frame vision (overnight runs)
 python ingest.py --dir ./media --max-failures 20 # halt vision only after 20 cumulative frame failures
-python ingest.py --vision-only --dir ./media     # resume: only re-run vision on frames left empty
+python ingest.py --dir ./media --no-catch-up     # do not start with frames an earlier run left without a description
+python ingest.py --vision-only --dir ./media     # only describe frames left empty, import nothing
 
 # Index options
 python embed.py --rebuild                    # drop and rebuild from scratch

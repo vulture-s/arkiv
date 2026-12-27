@@ -46,12 +46,12 @@ def test_timeout_detail_names_which_limit_fired():
         ["x"], 600, "stall", elapsed=900, idle=700))
     budget = _timeout_detail(proctree.TreeTimeout(
         ["x"], 3600, "budget", elapsed=3700, idle=3))
-    assert "停滯" in stall and "卡住" in stall
-    assert "超過預估" in budget
+    assert "沒有進度" in stall and "自動停止" in stall
+    assert "超過時間上限" in budget
     assert stall != budget
     # 兩者都必須說「已完成的不會丟」，否則使用者會以為要整批重來
     for msg in (stall, budget):
-        assert "接續" in msg
+        assert "已寫入素材庫的素材會保留" in msg
 
 
 def test_limits_fall_back_to_floors_on_an_unreadable_folder(tmp_path):

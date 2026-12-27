@@ -63,6 +63,12 @@ def estimate_seconds(durations: Iterable[Optional[float]], n_files: Optional[int
             + total_frames * config.INGEST_PER_FRAME_SECONDS)
 
 
+def catch_up_seconds(clips) -> float:
+    """補齊先前匯入缺少的畫面描述要多久（秒）。`clips` 是 db.missing_descriptions() 的結果：
+    影格已經擷取好了，只剩畫面分析的成本。"""
+    return sum(len(c["frames"]) for c in clips) * config.INGEST_PER_FRAME_SECONDS
+
+
 def budget_seconds(estimate_s: float, max_duration_s: Optional[float] = None) -> float:
     """總預算 —— 估值乘安全係數，並有兩道下限。
 

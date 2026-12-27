@@ -1,3 +1,5 @@
+import { readPref, writePref } from './prefStore.js'
+
 // Media pool sort order. Keys are the backend's db.SORT_MAP keys — the list is
 // paginated server-side, so sorting only the loaded page would be wrong.
 // (tests/test_db.py checks every key here exists in SORT_MAP.)
@@ -11,13 +13,14 @@ export const POOL_SORTS = [
   ['shot_old', t('拍攝 舊→新')],
   ['name', t('檔名 A→Z')],
   ['name_desc', t('檔名 Z→A')],
-  ['duration', t('時長 長→短')],
-  ['duration_asc', t('時長 短→長')],
-  ['size', t('容量 大→小')],
-  ['size_asc', t('容量 小→大')],
+  ['duration', t('長度 長→短')],
+  ['duration_asc', t('長度 短→長')],
+  ['size', t('檔案大小 大→小')],
+  ['size_asc', t('檔案大小 小→大')],
   ['rating', t('評分')],
 ]
-export const DEFAULT_POOL_SORT = 'date'
+// The page is divided by shoot day in the two shoot-date orders, so it opens in one.
+export const DEFAULT_POOL_SORT = 'shot_new'
 const KEY = 'arkiv.poolsort'
 const VALID = new Set(POOL_SORTS.map(([k]) => k))
 
@@ -52,14 +55,11 @@ export function columnArrow(column, current) {
   return ASCENDING.has(current) ? '↑' : '↓'
 }
 
-export function loadPoolSort(storage = globalThis.localStorage) {
-  try {
-    const v = storage && storage.getItem(KEY)
-    return VALID.has(v) ? v : DEFAULT_POOL_SORT
-  } catch { return DEFAULT_POOL_SORT /* private mode */ }
+export function loadPoolSort() {
+  const v = readPref(KEY)
+  return VALID.has(v) ? v : DEFAULT_POOL_SORT
 }
 
-export function savePoolSort(v, storage = globalThis.localStorage) {
-  if (!VALID.has(v)) return
-  try { storage && storage.setItem(KEY, v) } catch { /* private mode / quota */ }
+export function savePoolSort(v) {
+  if (VALID.has(v)) writePref(KEY, v)
 }

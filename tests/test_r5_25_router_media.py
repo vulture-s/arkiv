@@ -22,6 +22,8 @@ _EXPECTED_ROUTES = {
     # Sidebar time entry point. Another literal segment that must be declared
     # before the dynamic /api/media/{media_id}, same trap as `pool`.
     ("/api/media/facets/shoot-date", "GET"),
+    # The sentence of a search result that was found by meaning; a literal too.
+    ("/api/media/match-lines", "GET"),
     ("/api/media", "GET"),
     ("/api/media/{media_id}", "GET"),
     ("/api/media/{media_id}", "DELETE"),

@@ -11,13 +11,13 @@ dictionary. The backend reuses that instead of growing a second dictionary:
     the formatted Chinese text exactly as before (old clients, tests and MCP
     callers see no change) and ADDS the template and its params next to it:
 
-      raise ApiError(404, "找不到媒體檔案：{path}", path=p)
+      raise ApiError(404, "找不到素材檔案：{path}", path=p)
         → {"detail": "找不到媒體檔案：/x.mov",
-           "detail_key": "找不到媒體檔案：{path}", "detail_params": {"path": "/x.mov"}}
+           "detail_key": "找不到素材檔案：{path}", "detail_params": {"path": "/x.mov"}}
 
-      return {"ok": True, **api_msg("開始生成 {n} 個 proxy（背景執行）", n=3)}
+      return {"ok": True, **api_msg("已開始建立 {n} 個 proxy（在背景執行）", n=3)}
         → {"message": "開始生成 3 個 proxy（背景執行）",
-           "message_key": "開始生成 {n} 個 proxy（背景執行）", "message_params": {"n": 3}}
+           "message_key": "已開始建立 {n} 個 proxy（在背景執行）", "message_params": {"n": 3}}
 
 Placeholders are `{name}` — the same syntax translate() fills on the frontend.
 Param VALUES are shown verbatim (they are user data: names, paths, OS reasons),
@@ -34,12 +34,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
-
-def _clean(params: Dict[str, Any]) -> Dict[str, Any]:
-    # JSON-safe and stable: numbers stay numbers (the UI may format them), the
-    # rest becomes the same text str.format would have printed.
-    return {k: (v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v))
-            for k, v in params.items()}
+from msgtext import Text, clean_params as _clean
 
 
 class ApiError(HTTPException):
@@ -51,6 +46,21 @@ class ApiError(HTTPException):
         self.params = _clean(params)
         self.tr_params = _tr_names(tr_params, params)
         super().__init__(status_code=status_code, detail=key.format(**params), headers=headers)
+
+
+def error_from(status_code: int, exc: Exception) -> HTTPException:
+    """The HTTP error for an exception raised with a `Text` (or any other) reason."""
+    reason = exc.args[0] if exc.args else ""
+    if isinstance(reason, Text):
+        return ApiError(status_code, reason.key, tr_params=reason.tr_params, **reason.params)
+    return HTTPException(status_code=status_code, detail=str(exc))
+
+
+def text_fields(field: str, reason: Optional[str]) -> Dict[str, Any]:
+    """`reason` for a JSON body, with its template and params when it has them."""
+    if isinstance(reason, Text):
+        return api_msg(reason.key, field, reason.tr_params, **reason.params)
+    return {field: reason}
 
 
 def _tr_names(tr_params: Iterable[str], params: Dict[str, Any]) -> List[str]:

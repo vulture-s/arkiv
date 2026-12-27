@@ -19,6 +19,7 @@ no caller branches on a specific non-zero value (watch.py, /api/ingest, ws, bins
 seed scripts all test `!= 0`). Precedence 2 > 7 > 1.
 """
 import importlib
+import json
 import sys
 import types
 from pathlib import Path
@@ -162,7 +163,7 @@ def run_main(tmp_db, tmp_path, monkeypatch, ing, capsys):
     monkeypatch.setattr(ing, "build_proxies", lambda: (0, 0))
     monkeypatch.setattr(ing, "_file_hash", lambda p: None)
     monkeypatch.setattr(ing, "detect_gpu", lambda: "test")
-    monkeypatch.setattr(config, "BASE_DIR", tmp_path)  # bench_ingest.json lands here
+    monkeypatch.setattr(config, "IMPORT_TIMINGS_PATH", tmp_path / "bench_ingest.json")
 
     def go(behaviour, extra=()):
         media = tmp_path / "CLIP"
@@ -227,6 +228,89 @@ def test_main_counts_a_rerun_as_already_indexed(run_main):
 
     assert "already-indexed=1" in out
     assert "✓ every file accounted for" in out
+
+
+# ── the import page counts what the importer says ───────────────────────────
+def _page_after(monkeypatch, tmp_path, printed, returncode=0):
+    """Run the server's side of an import against a child that prints `printed`."""
+    import asyncio
+    import routers.ingest as ri
+
+    sent = []
+
+    async def fake_broadcast(msg):
+        sent.append(msg)
+
+    script = tmp_path / "printed.py"
+    script.write_text("import sys\nsys.stdout.buffer.write({0!r})\nsys.exit({1})\n".format(
+        printed.encode("utf-8"), returncode), encoding="utf-8")
+    real_exec = asyncio.create_subprocess_exec
+
+    async def fake_exec(*cmd, **kw):
+        return await real_exec(sys.executable, str(script), **kw)
+
+    monkeypatch.setattr(ri.ingest_ws, "broadcast", fake_broadcast)
+    monkeypatch.setattr(ri, "_ingest_limits", lambda *a, **k: (300, 300))
+    monkeypatch.setattr(ri.asyncio, "create_subprocess_exec", fake_exec)
+    asyncio.run(ri._run_ingest_with_ws(tmp_path, 0))
+    return sent
+
+
+def test_the_page_tells_known_moved_and_failed_files_apart(run_main, ing, monkeypatch, tmp_path):
+    """Known files were counted as failed: the page looked for "SKIP name >", which the
+    importer never prints, and called failed whatever it had not seen finish."""
+    db = importlib.import_module("db")
+    run_main({"a.mp4": "ok", "b.mp4": "ok"})
+    monkeypatch.setattr(ing, "_STAGE_EVENTS", True)
+    monkeypatch.setattr(ing, "_file_hash", lambda p: "h" if p.name == "moved.mp4" else None)
+    monkeypatch.setattr(db, "find_moved_row", lambda h: {"id": 1})
+    monkeypatch.setattr(db, "repoint_media_path", lambda *a: None)
+    monkeypatch.setattr(ing.vis, "describe_frames", lambda paths, model=None: [
+        {"description": "d", "tags": ["t"]} for _ in paths])
+    monkeypatch.setattr(ing, "_unload_ollama_model", lambda *a, **k: None)
+    monkeypatch.setattr(ing, "_ensure_vision_ready", lambda *a, **k: None)
+    monkeypatch.setattr(ing, "_preflight_vision_model", lambda *a, **k: None)
+    _, out = run_main({"a.mp4": "ok", "b.mp4": "ok", "bad.mp4": "fail", "moved.mp4": "ok",
+                       "new.mp4": "vis", "raise.mp4": "raise", "z.mp4": "ok"})
+
+    sent = _page_after(monkeypatch, tmp_path, out, returncode=1)
+
+    done = sent[-1]
+    assert done["type"] == "complete"
+    assert {k: done[k] for k in ("ok", "skipped", "moved", "failed", "not_reached")} == {
+        "ok": 2, "skipped": 2, "moved": 1, "failed": 2, "not_reached": 0}
+    last = {m["filename"]: m["status"] for m in sent if m["type"] == "file"}
+    assert last == {"a.mp4": "skipped", "b.mp4": "skipped", "bad.mp4": "failed", "moved.mp4": "moved",
+                    "new.mp4": "done", "raise.mp4": "failed", "z.mp4": "done"}
+    vision = [(m["index"], m["filename"]) for m in sent if m["type"] == "stage" and m["stage"] == "vision"]
+    assert vision == [(5, "new.mp4")], "the picture pass belongs to its own file, not to the last one"
+
+
+def test_the_scan_takes_the_files_the_importer_takes(run_main, ing, monkeypatch, tmp_path):
+    from routers import ingest as ri
+    folder = tmp_path / "CLIP"
+    (folder / "sub").mkdir(parents=True)
+    for name in ("._a.mp4", "sub/a.mp4", "sub/._a.mp4"):
+        (folder / name).write_bytes(b"x")
+    monkeypatch.setattr(ing, "_STAGE_EVENTS", True)
+
+    for extra in ((), ("--recursive",)):
+        _, out = run_main({"a.mp4": "fail", "b.mp4": "fail"}, extra)
+        events = [json.loads(ln.split(" ", 1)[1]) for ln in out.splitlines() if ln.startswith("__ARKIV__ ")]
+        opened = [e["file"] for e in events if e.get("status") == "start"]
+        listed = ri._folder_files(folder, recursive=bool(extra))
+        assert opened == [f.name for f in listed if f.suffix.lower() in ri.MEDIA_EXTS], extra
+
+
+def test_files_a_stopped_import_never_reached_are_not_failures(monkeypatch, tmp_path):
+    printed = ("Found 5 media files. Processing 5\n"
+               '__ARKIV__ {"t": "file", "index": 1, "total": 5, "file": "a.mp4", "status": "start"}\n'
+               '__ARKIV__ {"t": "file", "index": 1, "total": 5, "file": "a.mp4", "status": "phase1_done"}\n'
+               '__ARKIV__ {"t": "file", "index": 2, "total": 5, "file": "b.mp4", "status": "start"}\n')
+
+    done = _page_after(monkeypatch, tmp_path, printed, returncode=1)[-1]
+
+    assert (done["ok"], done["failed"], done["not_reached"]) == (1, 0, 4)
 
 
 # ── --vision-only --skip-failed: every skipped name, not the first 20 ───────

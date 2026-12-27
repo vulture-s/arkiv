@@ -91,8 +91,9 @@ def locate(transcript: str, segments_json: Any, char_pos: int) -> Optional[float
     return None
 
 
-def locate_text(transcript: str, segments_json: Any, needle: str) -> Optional[float]:
-    """Time of the first occurrence of ``needle`` in the transcript.
+def find_text(transcript: str, needle: Optional[str], start: int = 0) -> Optional[int]:
+    """Where ``needle`` first appears in the transcript at or after ``start``, as an
+    index into it; None when it does not.
 
     Compared on normalized text (punctuation, spacing and case ignored), because a
     search excerpt is a re-joined chunk — CJK sentences are concatenated with no
@@ -103,9 +104,26 @@ def locate_text(transcript: str, segments_json: Any, needle: str) -> Optional[fl
     n_norm, _ = _normalize(needle)
     if not n_norm:
         return None
-    t_norm, t_index = _normalize(transcript)
+    t_norm, t_index = _normalize(transcript[start:])
     at = t_norm.find(n_norm[:24])
-    return locate(transcript, segments_json, t_index[at]) if at >= 0 else None
+    return start + t_index[at] if at >= 0 else None
+
+
+def passage(transcript: str, at: int, before: int = 16, length: int = 160) -> str:
+    """The words around ``transcript[at]``, for one line in a list of results. Starts
+    where the sentence does if that is near, else after a comma or a space, so that
+    what was found is still in view when the line gets cut off."""
+    low = max(0, at - before)
+    start, lead = low, "…" if low else ""
+    for mark in range(at - 1, low - 1, -1):
+        if transcript[mark] in "。！？!?\n":
+            start, lead = mark + 1, ""
+            break
+    else:
+        cuts = [i for i in range(low, at) if transcript[i] in "，、；：,;: "]
+        if low and cuts:
+            start = cuts[0] + 1
+    return lead + transcript[start:start + length].strip()
 
 
 # ---------------------------------------------------------------------------

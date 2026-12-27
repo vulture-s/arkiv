@@ -181,7 +181,7 @@ These modes don't require `--dir`:
 | `--migrate-storage` | First run after v0.3.1 upgrade (see Upgrade section below) |
 | `--migrate-relative` | First run after v0.2.x upgrade (abs paths → relative). Copies the library first (`<db>.pre-migrate-relative-<time>.bak`). A clip stored under both path forms becomes one row; values the two rows disagree on are printed and written to `<db>.migrate-relative-<time>.json` |
 | `--regenerate-proxies` | After changing codec settings — rebuilds all existing H.264 proxies, then builds any still missing (also for a library ingested with `--skip-proxies`) |
-| `--vision-only` | Resume Phase 2 after a halt; finds frames with empty `description` and processes only those |
+| `--vision-only` | Describe every frame in the library whose `description` is empty, and nothing else. Not needed after a halt: the next import does that first (see `--no-catch-up`) |
 
 ---
 

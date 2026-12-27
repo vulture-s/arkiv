@@ -26,7 +26,7 @@ export function fmtBytes(n) {
 export function pullLine(item) {
   if (!item) return ''
   if (item.status === 'done') return tr('完成')
-  if (item.status === 'error') return tr('失敗：{msg}', { msg: apiText(item) || tr('未知錯誤') })
+  if (item.status === 'error') return tr('失敗：{msg}', { msg: apiText(item) || tr('不明錯誤') })
   if (item.status === 'queued') return tr('排隊中')
   if (item.total) {
     const pct = Math.min(100, Math.round((100 * (item.completed || 0)) / item.total))
@@ -48,9 +48,9 @@ export function modelRows(setup) {
   if (!setup) return []
   const rows = []
   const w = setup.whisper
-  if (w) rows.push({ key: w.name, label: tr('語音轉文字（Whisper）'), name: w.name, present: !!w.present, size: w.size_hint || '' })
+  if (w) rows.push({ key: w.name, label: tr('語音轉文字（Whisper）'), name: w.name, present: !!w.present, size: apiText(w, 'size_hint') || '' })
   for (const m of setup.ollama?.models || []) {
-    rows.push({ key: m.name, label: tr('{label}（Ollama）', { label: m.label }), name: m.name, present: !!m.present, size: m.size_hint || '' })
+    rows.push({ key: m.name, label: tr('{label}（Ollama）', { label: apiText(m, 'label') }), name: m.name, present: !!m.present, size: apiText(m, 'size_hint') || '' })
   }
   return rows
 }
@@ -59,7 +59,7 @@ export function modelRows(setup) {
 export function blockers(setup) {
   if (!setup) return []
   const out = []
-  if (!setup.ffmpeg) out.push(tr('沒有 ffmpeg——匯入需要它。安裝：{cmd}', { cmd: ffmpegHint(setup.hardware?.os) }))
-  if (setup.transcribe && setup.transcribe.ok === 'false') out.push(setup.transcribe.note)
+  if (!setup.ffmpeg) out.push(tr('未安裝 ffmpeg，匯入功能需要此工具。安裝指令：{cmd}', { cmd: ffmpegHint(setup.hardware?.os) }))
+  if (setup.transcribe && setup.transcribe.ok === 'false') out.push(apiText(setup.transcribe, 'note'))
   return out
 }

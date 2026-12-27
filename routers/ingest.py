@@ -64,6 +64,8 @@ class IngestRequest(BaseModel):
     max_failures: int = 0
     skip_failed: bool = False
     no_embed: bool = False
+    # Clips an earlier import left without picture descriptions are described first.
+    catch_up: bool = True
     # brick 4: transcription engine knobs. whisper_guard = quality preset 0-4
     # (None = default); language = forced whisper code (zh/en/ja/ko, None = auto).
     whisper_guard: Optional[int] = None
@@ -90,6 +92,10 @@ def _user_dir_or_400(raw: str, not_dir_msg: str) -> Path:
 
 class ScanRequest(BaseModel):
     path: str
+    # Same meaning and default as in IngestRequest: the scan answers for the import
+    # that would be started with the same options.
+    recursive: bool = False
+    refresh: bool = False
 
 MEDIA_EXTS = mediatypes.MEDIA_EXT
 VIDEO_EXTS = mediatypes.VIDEO_EXT
@@ -128,7 +134,7 @@ def ingest_engines(
     """brick 4 — real options for the setup dialog's transcription pickers, so the
     UI is driven by backend truth (config.WHISPER_GUARD_LAYERS) instead of a
     hardcoded list that would drift. whisper_modes = quality presets 0-4;
-    languages = the curated forced-language set (None/omit = auto-detect)."""
+    languages = the curated forced-language set (None/omit = the preset hint, else zh)."""
     modes = [
         {"mode": k, "name": config.WHISPER_GUARD_LAYERS[k].get("name", str(k))}
         for k in sorted(config.WHISPER_GUARD_LAYERS)
@@ -245,14 +251,16 @@ def scan_media(
     _tok: dict = Depends(require_scopes("ingest_write")),
 ):
     """Quick scan — return file list without processing."""
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄")
+    target = _user_dir_or_400(body.path, "此路徑不是有效的資料夾")
     _assert_ingest_path_safe(target)
     files = []
+    in_subfolders = 0  # media an import without `recursive` leaves out
     unsupp: dict = {}  # ext -> count, for the MANIFEST "skipped" line
-    for f in sorted(target.rglob("*")):
-        if not f.is_file():
-            continue
+    for f in _folder_files(target, recursive=True):
         ext = f.suffix.lower()
+        if not body.recursive and f.parent != target:
+            in_subfolders += ext in MEDIA_EXTS
+            continue
         if ext in MEDIA_EXTS:
             already = db.is_processed(str(f)) if hasattr(db, 'is_processed') else False
             files.append({"name": f.name, "size_mb": round(f.stat().st_size / 1048576, 1), "path": str(f), "already": already})
@@ -262,15 +270,18 @@ def scan_media(
     # starts, and so the run's budget is derived from the actual material instead
     # of a fixed number. ffprobe over a NAS measured 0.13s/file serially; a small
     # pool brings 200 files to ~8s, which is worth it for an honest ETA.
-    pending = [f for f in files if not f["already"]]
+    pending = files if body.refresh else [f for f in files if not f["already"]]
     durations = _probe_durations([f["path"] for f in pending])
     for f, d in zip(pending, durations):
         f["duration_s"] = d
     est = ingest_budget.estimate_seconds(durations, n_files=len(pending))
     known = [d for d in durations if d]
+    owed = db.missing_descriptions([f["path"] for f in files], redo=body.refresh)
+    owed_s = ingest_budget.catch_up_seconds(owed)
     return {
         "total": len(files),
-        "new": len(pending),
+        "new": sum(not f["already"] for f in files),
+        "in_subfolders": in_subfolders,
         "manifest": _build_scan_manifest(files, unsupp),
         "files": files,
         # Advisory only — the UI shows it, nothing is killed on it. What actually
@@ -284,6 +295,14 @@ def scan_media(
             "stall_s": round(ingest_budget.stall_seconds(max(known) if known else 0)),
             "probed": len(known),
             "of": len(pending),
+        },
+        # What the import describes first, unless it is started with catch_up=False or
+        # skip_vision. `budget_s` is the limit of the whole run with this in it.
+        "catch_up": {
+            "clips": len(owed),
+            "seconds": round(owed_s),
+            "budget_s": round(ingest_budget.budget_seconds(
+                est + owed_s, max_duration_s=(max(known) if known else 0))),
         },
     }
 
@@ -316,7 +335,15 @@ def _unprocessed_first(paths):
     return [p for p in paths if p not in done] + [p for p in paths if p in done]
 
 
-def _ingest_limits(target: Path, limit: int = 0):
+def _folder_files(target: Path, recursive: bool):
+    """The files ingest.py looks at for `--dir target`, in its order. Hidden ones are
+    out: a Mac leaves a `._clip.MP4` next to every clip on an exFAT card."""
+    walk = target.rglob("*") if recursive else target.iterdir()
+    return sorted(f for f in walk if f.is_file() and not f.name.startswith("."))
+
+
+def _ingest_limits(target: Path, limit: int = 0, recursive: bool = False, refresh: bool = False,
+                   catch_up: bool = False):
     """(stall_seconds, budget_seconds) for this folder, from its own material.
 
     Probing is best-effort: a folder we cannot read yields the floors, which are
@@ -324,18 +351,17 @@ def _ingest_limits(target: Path, limit: int = 0):
     to fail the import it is only advising on.
     """
     try:
-        paths = []
-        for f in sorted(target.rglob("*")):
-            if f.is_file() and f.suffix.lower() in MEDIA_EXTS:
-                paths.append(str(f))
-        # ingest.py SKIPs anything already indexed, in both modes. Budgeting the
-        # full listing therefore prices work that will never happen — and it made
+        paths = [str(f) for f in _folder_files(target, recursive) if f.suffix.lower() in MEDIA_EXTS]
+        # ingest.py SKIPs anything already indexed, unless `--refresh` asks for it
+        # again. Budgeting the full listing prices work that will never happen; and
+        # leaving the known files out of a refresh run gave it the 30-minute floor,
+        # which stopped re-processing a library halfway. The first of the two made
         # /api/ingest/scan's comment ("同一個 max_duration 要餵進去，否則 UI 顯示
         # 的『上限 X 分』跟實際執行時算出來的不是同一個數字") false for the
         # limit=0 path the UI actually uses: scan estimates over `pending`, this
         # estimated over everything. Re-importing into a 5000-clip library showed
         # an ETA from the 3 new files and ran on a budget from all 5000.
-        pending = _unprocessed(paths)
+        pending = paths if refresh else _unprocessed(paths)
         if limit and limit > 0:
             # ingest.py --limit N processes the first N *unprocessed* files, so
             # slicing the full listing budgets for the wrong set: a folder whose
@@ -343,9 +369,12 @@ def _ingest_limits(target: Path, limit: int = 0):
             # 100 are 30-minute interviews gets a budget derived from the takes,
             # then spends it on the interviews and is killed mid-run.
             pending = pending[:limit]
+        owed = [] if not catch_up else db.missing_descriptions(
+            pending if refresh else () if limit else paths, redo=refresh)
         paths = pending
         durations = _probe_durations(paths)
-        est = ingest_budget.estimate_seconds(durations, n_files=len(paths))
+        est = (ingest_budget.estimate_seconds(durations, n_files=len(paths))
+               + ingest_budget.catch_up_seconds(owed))
         known = [d for d in durations if d]
         mx = max(known) if known else 0
         return (ingest_budget.stall_seconds(mx),
@@ -361,12 +390,12 @@ def _timeout_detail(e) -> str:
 def _timeout_error(e) -> "ApiError":
     mins = lambda s: int((s or 0) // 60)
     if getattr(e, "kind", None) == "stall":
-        return ApiError(504, "匯入停滯：已 {idle} 分鐘沒有任何進度輸出（門檻 {limit} 分鐘），"
-                        "研判卡住，已停止整個處理程序。已完成的素材都已寫進素材庫，"
-                        "重跑會從中斷處接續。", idle=mins(e.idle), limit=mins(e.timeout))
-    return ApiError(504, "匯入超過預估時間的上限（{limit} 分鐘）並被停止 —— 它當時仍在輸出進度，"
-                    "所以多半只是估值偏低而非卡住。已完成的素材都已寫進素材庫，"
-                    "重跑會從中斷處接續。", limit=mins(e.timeout))
+        return ApiError(504, "匯入已自動停止：連續 {idle} 分鐘沒有進度（上限 {limit} 分鐘）。"
+                             "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                             "尚未完成的畫面描述，會在下次匯入時先補齊。", idle=mins(e.idle), limit=mins(e.timeout))
+    return ApiError(504, "匯入已停止：超過時間上限（{limit} 分鐘）。停止時仍有進度，可能是預估時間偏低。"
+                         "已寫入素材庫的素材會保留，重新匯入同一資料夾時會略過。"
+                         "尚未完成的畫面描述，會在下次匯入時先補齊。", limit=mins(e.timeout))
 
 
 @router.post("/api/ingest")
@@ -388,14 +417,14 @@ def ingest_media(
     scripted ones.
     """
     import subprocess, sys
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄")
+    target = _user_dir_or_400(body.path, "此路徑不是有效的資料夾")
     _assert_ingest_path_safe(target)
     cmd = [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", str(target)]
     if body.limit > 0:
         cmd += ["--limit", str(body.limit)]
     cmd += _ingest_cmd_opts(body)
     if not _acquire_ingest_slot():  # audit H3
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # run_tree_watched, not a single wall-clock cap: the old fixed 1800s could
         # not finish a 200-clip import (measured 94 minutes) yet was still too long
@@ -403,7 +432,8 @@ def ingest_media(
         # `stall` catches "hung", `budget` catches "estimate was wrong". Both kill
         # the whole ingest.py→ffmpeg/whisper tree (fable-audit round-5 #2 / #12).
         import proctree
-        stall_s, budget_s = _ingest_limits(target, body.limit)
+        stall_s, budget_s = _ingest_limits(target, body.limit, body.recursive, body.refresh,
+                                           catch_up=body.catch_up and not body.skip_vision)
         result = proctree.run_tree_watched(
             cmd, stall_timeout=stall_s, total_timeout=budget_s, cwd=str(BASE_DIR))
         payload = {
@@ -440,7 +470,7 @@ def reingest_media(
     if not Path(media_path).exists():
         # fable-audit 2026-07-12: don't leak the resolved absolute path in the
         # error body — surface the PROJECT_ROOT-relative/basename form (Phase 16.2).
-        raise ApiError(400, "找不到媒體檔案：{path}", path=_display_path(rec.get('path') or ''))
+        raise ApiError(400, "找不到素材檔案：{path}", path=_display_path(rec.get('path') or ''))
     # G2/G7: a fresh ingest re-runs Whisper and overwrites media.transcript — which
     # would silently destroy a hand-corrected transcript (e.g. via the 9.6b
     # correction dictionary). Snapshot the current transcript into the per-language
@@ -454,7 +484,7 @@ def reingest_media(
         )
     import subprocess, sys, proctree
     if not _acquire_ingest_slot():  # audit H3 — don't run concurrently with another ingest
-        raise HTTPException(409, "已有匯入任務進行中，請稍候")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     try:
         # Single-file mode (ingest.py handles a file path as --dir). The old
         # `--dir <parent> --limit 1` re-processed the alphabetically-first file of
@@ -462,7 +492,8 @@ def reingest_media(
         # run_tree kills the whole tree on timeout (round-5 #2 / #12), so an orphaned
         # ffmpeg can't keep writing after the 600s cap with the slot released.
         result = proctree.run_tree(
-            [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", media_path, "--refresh"],
+            [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", media_path, "--refresh",
+             "--no-catch-up"],  # ten minutes for one clip: no room for others
             timeout=600, cwd=str(BASE_DIR),
         )
         payload = {
@@ -476,7 +507,7 @@ def reingest_media(
             return JSONResponse(status_code=500, content=payload)
         return payload
     except subprocess.TimeoutExpired:
-        raise HTTPException(504, "重新處理逾時（>10 分鐘）")  # audit L11
+        raise HTTPException(504, "重新處理逾時（超過 10 分鐘）")  # audit L11
     except HTTPException:
         raise
     except Exception as e:
@@ -548,7 +579,7 @@ async def ingest_upload(
         await asyncio.wait_for(_upload_sem.acquire(), timeout=_UPLOAD_SEM_TIMEOUT)
         acquired = True
     except asyncio.TimeoutError:
-        raise HTTPException(429, "上傳並發已達上限，請稍後再試")
+        raise HTTPException(429, "同時上傳的數量已達上限，請稍後再試")
     try:
         upload_dir = await asyncio.to_thread(_safe_upload_dir)
         saved = []
@@ -557,10 +588,10 @@ async def ingest_upload(
             raw = uf.filename or ""
             name = PurePosixPath(raw).name
             if not name or name in (".", "..") or "/" in name or "\\" in name:
-                raise ApiError(400, "非法檔名：{name}", name=raw)
+                raise ApiError(400, "檔名無效：{name}", name=raw)
             ext = Path(name).suffix.lower()
             if ext not in MEDIA_EXTS:
-                raise ApiError(400, "不支援的檔案類型：{ext}（僅允許媒體格式）", ext=ext)
+                raise ApiError(400, "不支援的檔案類型：{ext}（僅接受媒體檔案）", ext=ext)
             # Collision-safe name: never overwrite an existing file on disk, nor a
             # media row already indexed at this path. A same-name re-upload is
             # renamed (<stem>__<YYYYMMDD-HHMMSS><ext>) so both clips survive instead
@@ -580,13 +611,13 @@ async def ingest_upload(
             dest = upload_dir / cand
             # basename guarantees containment, but assert defensively
             if dest.resolve() != (upload_dir.resolve() / cand):
-                raise ApiError(400, "非法路徑：{path}", path=raw)
+                raise ApiError(400, "路徑無效：{path}", path=raw)
             await asyncio.to_thread(_save_upload_file, uf, dest, _UPLOAD_MAX_BYTES)
             saved.append(cand)
             if cand != name:
                 renamed.append({"from": name, "to": cand})
         if not saved:
-            raise HTTPException(400, "沒有收到任何檔案")
+            raise HTTPException(400, "未收到任何檔案")
         if background_tasks is not None:
             background_tasks.add_task(_bg_ingest, str(upload_dir))
         return JSONResponse(
@@ -620,7 +651,7 @@ def _bg_ingest(dir_path: str) -> None:
                 # later import with a 409.
                 stall_s, budget_s = _ingest_limits(Path(dir_path))
                 proctree.run_tree_watched(
-                    [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", dir_path],
+                    [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", dir_path, "--no-catch-up"],
                     stall_timeout=stall_s,
                     total_timeout=budget_s,
                     cwd=str(BASE_DIR),
@@ -735,6 +766,22 @@ def _kill_ingest_tree(proc) -> None:
         pass
 
 
+# What ingest.py says about a file → what the import page calls it. "start" is the
+# only one that is not the end of the file.
+_FILE_EVENTS = {"start": "transcribing", "phase1_done": "done", "skipped": "skipped",
+                "moved": "moved", "failed": "failed"}
+
+
+def _clips_without_description():
+    """How many clips an import still owes their picture descriptions. None = the library
+    cannot say; that must never keep `complete` from being sent, the page would wait on."""
+    try:
+        return db.vision_pending_count()
+    except Exception as exc:
+        print(f"[ingest-ws] cannot count clips without a description: {exc}", flush=True)
+        return None
+
+
 async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = None):
     """Run ingest as a single subprocess, parse stdout for progress."""
     import re, sys
@@ -770,7 +817,9 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
     # Two limits derived from the material (see ingest_budget). This path had NO
     # timeout at all: a wedged child produced no EOF, so the read loop waited
     # forever, the UI sat on its last event, and the single-flight slot stayed held.
-    stall_s, budget_s = await asyncio.to_thread(_ingest_limits, target, limit)
+    stall_s, budget_s = await asyncio.to_thread(
+        _ingest_limits, target, limit, "--recursive" in cmd, "--refresh" in cmd,
+        "--no-catch-up" not in cmd and "--skip-vision" not in cmd)
     beat = {"at": time.monotonic()}
     halted = {"reason": None}
 
@@ -809,16 +858,13 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
     _active_ws_run = {"proc": proc, "halted": halted}
     watchdog = asyncio.create_task(_watchdog())
 
-    ok, skipped, failed = 0, 0, 0
+    counts = {"done": 0, "skipped": 0, "moved": 0, "failed": 0}
+    caught_up = None  # how the pass over earlier clips without descriptions ended
     last_total = limit or 0
     # brick 3 structured-protocol state: the in-flight file (so a stage event can
     # be attributed) + running per-stage tallies (PROBED/TRANSCRIBED/… aggregate).
     cur_idx, cur_total, cur_file = 0, 0, ""
     stage_counts: dict = {}
-    # Filenames can contain spaces — match non-greedily up to the trailing " >"
-    # / " ...[OK]" marker instead of \S+ (which truncated at the first space).
-    file_re = re.compile(r"\[(\d+)/(\d+)\]\s+(SKIP\s+)?(.+?)\s+>")
-    done_re = re.compile(r"\[(\d+)/(\d+)\]\s+(.+?)\s+.+\[OK\]")
 
     # audit M3: if the read loop dies (oversized line, task cancel, broadcast
     # error) nobody drains stdout — the child wedges forever on a full pipe
@@ -834,11 +880,11 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
                 continue
             print(f"[ingest-ws] {text}", flush=True)
 
-            # Structured per-stage protocol (brick 3): ingest.py emits one JSON
-            # event per line behind the __ARKIV__ sentinel. This fully replaces the
-            # human-line regexes for normal files; SKIP lines still flow through
-            # file_re below. cur_* tracks the in-flight file so a bare stage event
-            # can be attributed to it.
+            # Structured protocol (brick 3): ingest.py emits one JSON event per line
+            # behind the __ARKIV__ sentinel, one of them for the end of every file.
+            # The lines meant for a terminal are not parsed: a pattern for them once
+            # missed "SKIP", and every known file was reported as a failure. cur_*
+            # tracks the in-flight file so a bare stage event can be attributed to it.
             if text.startswith("__ARKIV__ "):
                 try:
                     ev = json.loads(text[len("__ARKIV__ "):])
@@ -846,59 +892,39 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
                     ev = None
                 if not isinstance(ev, dict):
                     continue
-                t, status = ev.get("t"), ev.get("status")
-                if t == "file" and status == "start":
-                    cur_idx, cur_total, cur_file = int(ev.get("index", 0)), int(ev.get("total", 0)), ev.get("file", "")
-                    last_total = max(last_total, cur_total)
+                t, status = ev.get("t"), _FILE_EVENTS.get(ev.get("status"))
+                if t == "file" and status:
+                    idx, total = int(ev.get("index", cur_idx)), int(ev.get("total", cur_total))
+                    if status in counts:
+                        counts[status] += 1
+                    else:
+                        cur_idx, cur_total, cur_file = idx, total, ev.get("file", "")
+                    last_total = max(last_total, total)
                     await ingest_ws.broadcast({
-                        "type": "file", "index": cur_idx, "total": cur_total,
-                        "filename": cur_file, "status": "transcribing",
+                        "type": "file", "index": idx, "total": total,
+                        "filename": ev.get("file", cur_file), "status": status,
                     })
                 elif t == "stage":
-                    st = ev.get("stage", "")
-                    stage_counts[st] = stage_counts.get(st, 0) + 1
+                    st, missing = ev.get("stage", ""), ev.get("status") == "missing"
+                    stage_counts[st] = stage_counts.get(st, 0) + (-1 if missing else 1)
                     await ingest_ws.broadcast({
                         "type": "stage", "stage": st,
-                        "index": cur_idx, "total": cur_total,
+                        # The picture pass starts after the last file was read, so it
+                        # names the file it is on.
+                        "index": int(ev.get("index", cur_idx)), "total": cur_total,
                         "filename": ev.get("file") or cur_file,
                         "counts": dict(stage_counts),
+                        **({"missing": True} if missing else {}),
                     })
-                elif t == "file" and status == "phase1_done":
-                    ok += 1
-                    last_total = max(last_total, int(ev.get("total", cur_total)))
+                elif t == "catch_up":
+                    # Clips of earlier imports, before the first file of this one: their
+                    # numbers have nothing to do with `counts` and `total`.
+                    msg = {k: ev.get(k) for k in ("index", "total", "done", "frame", "frames", "reason") if k in ev}
+                    if ev.get("status") == "end":
+                        caught_up = msg
                     await ingest_ws.broadcast({
-                        "type": "file", "index": int(ev.get("index", cur_idx)),
-                        "total": int(ev.get("total", cur_total)),
-                        "filename": ev.get("file", cur_file), "status": "done",
-                    })
-                continue  # structured line fully handled — skip the human regexes
-
-            # Parse progress lines like "[1/3] FX30.5365.MP4 >probe >whisper..."
-            m = file_re.match(text)
-            if m:
-                idx, total, skip, fname = m.group(1), m.group(2), m.group(3), m.group(4)
-                last_total = max(last_total, int(total))
-                if skip:
-                    skipped += 1
-                    await ingest_ws.broadcast({
-                        "type": "file", "index": int(idx), "total": int(total),
-                        "filename": fname.strip(), "status": "skipped"
-                    })
-                else:
-                    await ingest_ws.broadcast({
-                        "type": "file", "index": int(idx), "total": int(total),
-                        "filename": fname.strip(), "status": "transcribing"
-                    })
-
-            # Parse completion "[OK]"
-            d = done_re.match(text)
-            if d:
-                ok += 1
-                last_total = max(last_total, int(d.group(2)))
-                await ingest_ws.broadcast({
-                    "type": "file", "index": int(d.group(1)), "total": int(d.group(2)),
-                    "filename": d.group(3).strip(), "status": "done"
-                })
+                        "type": "catch_up", "status": ev.get("status"), "filename": ev.get("file", ""), **msg})
+                continue
 
             # Parse "Found N media files"
             if text.startswith("Found "):
@@ -914,16 +940,21 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
         if proc.returncode is None:  # audit M3: loop exited abnormally — reap child
             _kill_ingest_tree(proc)
             await proc.wait()
-    # Derive failed from the observed total (not `limit`, which is 0 for "all"
-    # and overstates when it exceeds the real file count) and surface the exit
-    # code so a nonzero ingest result (e.g. vision halt) is visible to the UI.
-    failed = max(0, last_total - ok - skipped)
+    # `last_total` is the observed total (not `limit`, which is 0 for "all" and
+    # overstates when it exceeds the real file count). Files a stopped run never got
+    # to are not failures: nothing was tried. The exit code goes along so a nonzero
+    # result (e.g. vision halt) is visible to the UI.
+    not_reached = max(0, last_total - sum(counts.values()))
     rc = proc.returncode or 0
-    print(f"[ingest-ws] COMPLETE ok={ok} skipped={skipped} failed={failed} rc={rc}", flush=True)
+    print(f"[ingest-ws] COMPLETE {counts} not_reached={not_reached} rc={rc}", flush=True)
 
     await ingest_ws.broadcast({
-        "type": "complete", "ok": ok, "skipped": skipped, "failed": failed,
-        "returncode": rc,
+        "type": "complete", "ok": counts["done"], "skipped": counts["skipped"],
+        "moved": counts["moved"], "failed": counts["failed"],
+        "not_reached": not_reached, "returncode": rc, "catch_up": caught_up,
+        # Clips saved without their picture descriptions (the analysis stopped early or
+        # some frames failed): "ok" counts them, so the page has to say it separately.
+        "undescribed": await asyncio.to_thread(_clips_without_description),
         # Carried on `complete` as well as the earlier `halted`: a client that
         # connected late, or missed the event, must still learn this run was cut
         # short rather than read a partial result as a finished one.
@@ -962,11 +993,11 @@ async def ingest_media_ws(
     could drive the ingest pipeline over an arbitrary directory (Codex-class
     finding from the overnight audit).
     """
-    target = _user_dir_or_400(body.path, "路徑不是有效的目錄：{path}")
+    target = _user_dir_or_400(body.path, "路徑不是有效的資料夾：{path}")
     _assert_ingest_path_safe(target)
     if not _acquire_ingest_slot():  # audit H3 — shared single-flight with REST ingest/reingest
-        raise HTTPException(409, "已有匯入進行中，請等待完成後再試")
+        raise HTTPException(409, "匯入正在進行中，請在完成後再試")
     task = asyncio.create_task(_run_ingest_with_ws(target, body.limit, _ingest_cmd_opts(body)))
     _ingest_ws_tasks.add(task)
     task.add_done_callback(_on_ingest_ws_done)
-    return {"ok": True, **api_msg("已開始匯入 — 連線 /ws/ingest 取得進度")}
+    return {"ok": True, **api_msg("已開始匯入，可連線 /ws/ingest 取得進度")}

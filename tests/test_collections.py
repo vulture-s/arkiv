@@ -1,6 +1,6 @@
 """Unit tests for smart collections engine (smart_collections.py).
 
-Tier-1 collections are now DOMAIN-AGNOSTIC structural buckets (待審查 / 最近匯入 /
+Tier-1 collections are now DOMAIN-AGNOSTIC structural buckets (未評分 / 最近匯入 /
 廢鏡) so any project classifies correctly — the old hardcoded food vocab
 (食材特寫/店內空景) mis-filed non-food projects (cable-making's 切割 tag). The
 qwen3-vl tag fixtures (C37xx) still exercise the tag engine + media_signal.
@@ -53,7 +53,7 @@ def _keys(media):
 
 
 # ── structural collection membership (domain-agnostic Tier-1) ────────────────
-# The Tier-1 collections are now project-agnostic structural buckets (待審查 /
+# The Tier-1 collections are now project-agnostic structural buckets (未評分 /
 # 最近匯入 / 廢鏡), NOT the old hardcoded food vocab — so a non-food project
 # (e.g. cable-making) is never mis-filed into 食材特寫.
 def _now_iso():

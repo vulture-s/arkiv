@@ -5,13 +5,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 
-import { translate, resolveLocale } from '../src/lib/i18n.js'
+import { translate, resolveLocale, loadLocale } from '../src/lib/i18n.js'
 import en, { FRAGMENTS } from '../src/lib/i18n/en/index.js'
 import { liveFiles, scan, scanText } from './i18nScan.mjs'
 
 const BASELINE_URL = new URL('./i18n-baseline.json', import.meta.url)
 const baseline = JSON.parse(readFileSync(BASELINE_URL, 'utf8'))
 const CJK = /[㐀-鿿]/
+await loadLocale('en')
 const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
 test('translate: zh-TW is the source, en looks up, missing falls back, params fill', () => {

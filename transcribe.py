@@ -151,6 +151,13 @@ def _apply_whisper_guard_mode(mode):
     LLM_POLISH = WHISPER_GUARD_ACTIVE_LAYER["llm_polish"]
     return WHISPER_GUARD_ACTIVE_LAYER
 
+def use_saved_quality():
+    """Transcribe with the quality chosen in Settings. Call it before a run that was not
+    given one: this module picks its level when it is loaded, and a server stays loaded
+    while the setting changes. ARKIV_WHISPER_GUARD_LAYERS still wins."""
+    import settings
+    _apply_whisper_guard_mode(_resolve_whisper_guard_mode(settings.transcription_default_mode()))
+
 def _current_whisper_guard_backend():
     return "mlx_whisper" if _USE_MLX else "whisperx"
 

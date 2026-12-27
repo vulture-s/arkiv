@@ -1,6 +1,6 @@
 """Same-name conflict at the destination → needs_rename → the user picks a name.
 
-Hevin 2026-10-09 23:14: a second card whose C0001.MP4 differs from the one
+A second card whose C0001.MP4 differs from the one
 already backed up must NOT overwrite it (#497) and must NOT be silently left
 behind either. The run reports `needs_rename` (never done), each conflict
 carries enough to decide (both sides' size / mtime / hash prefix) plus a

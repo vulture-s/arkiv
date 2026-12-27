@@ -101,7 +101,7 @@ def test_second_card_same_name_never_overwrites_backup(scratch, monkeypatch):
     assert (dst / "PRIVATE/M4ROOT/CLIP/C0001.MP4").read_bytes() == b"DAY1 interview take"
     assert (dst / "PRIVATE/M4ROOT/CLIP/C0002.MP4").read_bytes() == b"DAY2 second clip"
     s = summary[str(dst.resolve())]
-    # Hevin 2026-10-09 23:14: a name conflict is not a copy failure — it waits
+    # A name conflict is not a copy failure — it waits
     # for a new name (needs_rename, see test_offload_needs_rename.py).
     assert s["failed_files"] == 0 and s["verified_files"] == 1
     assert s["status"] == "needs_rename" and len(s["needs_rename"]) == 1

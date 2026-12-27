@@ -38,8 +38,8 @@ test('suggestions: substring, case-insensitive, prefix first, then usage', () =>
 })
 
 test('range labels', () => {
-  assert.equal(formatIdentityRange({ start_s: null, end_s: null }), '整支片')
-  assert.equal(formatIdentityRange({}), '整支片')
+  assert.equal(formatIdentityRange({ start_s: null, end_s: null }), '整支素材')
+  assert.equal(formatIdentityRange({}), '整支素材')
   assert.equal(formatIdentityRange({ start_s: 12.7, end_s: 75 }), '00:12–01:15')
   assert.equal(formatIdentityRange({ start_s: 3600, end_s: 3661 }), '1:00:00–1:01:01')
 })

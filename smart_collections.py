@@ -65,7 +65,7 @@ class Collection:
     # Optional STRUCTURAL membership: a predicate on the raw media row (rating,
     # processed_at, has_audio…) instead of tag overlap. When set, membership is
     # purely predicate(row) and tags are ignored — this is how domain-agnostic
-    # collections (待審查 / 最近匯入) work for ANY project, not a hardcoded vocab.
+    # collections (未評分 / 最近匯入) work for ANY project, not a hardcoded vocab.
     predicate: Optional[Callable[[Dict[str, Any]], bool]] = None
 
 
@@ -272,7 +272,7 @@ def classify(media: Dict[str, Any], collections: Sequence[Collection]) -> List[D
     return out
 
 
-# ── Tier-1 definitions — Hevin's real shooting archetypes ────────────────────
+# ── Tier-1 definitions — archetypes from real shoots ────────────────────
 # Tags are arkiv's qwen3-vl Chinese vocabulary (verified against ingested data).
 _RECENT_DAYS = 14
 
@@ -311,14 +311,14 @@ DEFAULT_COLLECTIONS: List[Collection] = [
     ),
     Collection(
         key="needs_review",
-        title="待審查",
+        title="未評分",
         category="status",
         tags=(),
         predicate=_is_unrated,
     ),
     Collection(
         key="unusable",
-        title="廢鏡 · 待汰",
+        title="可能無法使用",
         category="quality",
         tags=["模糊", "模糊畫面", "低解析度", "低解析", "不明物體", "屏幕", "電視"],
     ),
@@ -328,13 +328,13 @@ DEFAULT_COLLECTIONS: List[Collection] = [
     # Requires list_collections to feed the `tags` table into the classifier.
     Collection(
         key="a_roll",
-        title="A-roll · 主軸",
+        title="A-roll · 主要畫面",
         category="edit",
         tags=["a-roll"],
     ),
     Collection(
         key="b_roll",
-        title="B-roll · 輔助",
+        title="B-roll · 輔助畫面",
         category="edit",
         tags=["b-roll"],
     ),

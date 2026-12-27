@@ -55,6 +55,8 @@ Conversation history (last 10 messages) is threaded into each follow-up, so `ref
 
 **Model requirement:** chat uses `ARKIV_CHAT_MODEL` (default `qwen2.5:14b`) for *both* intent classification and answers — a single `ollama pull qwen2.5:14b` covers it. Only set `ARKIV_INTENT_MODEL` to a smaller model (e.g. `qwen2.5:7b-instruct`) if that model is actually installed on the Ollama host. If the model is missing, `/api/chat` returns a clear "run ollama pull …" message instead of a 500.
 
+**Language of the answers:** send `"lang": "en"` for English or `"lang": "zh-TW"` for Traditional Chinese (the default when the field is missing). The app sends the language it is shown in.
+
 **Prerequisite — ingest + index first:** chat queries your *indexed* library, not a standalone chatbot. Ingest media (Step 1) and build the index with `python embed.py` (Step 2) before chatting. `compilation` / `refinement` / `similarity` need the vector index; `analytics` needs ingested media only; `general` is the only intent that works on an empty library. On an empty/unindexed library chat does not error — it just returns "0 results".
 
 ```bash
@@ -78,6 +80,53 @@ curl -X POST http://localhost:8501/api/chat -H "Authorization: Bearer $ARKIV_TOK
 ```
 
 Read history with `GET /api/chat/history/{conversation_id}` and list conversations with `GET /api/chat/conversations` (both need `chat_read`).
+
+## MCP on this computer
+
+`mcp_server.py` lets an AI assistant search and read your library: clip details, scenes,
+transcripts, tags, totals and the exposure report. It is read-only. It speaks **stdio**: the
+AI client starts it itself, so there is no port and no token, and nothing runs until you add
+it to that client's configuration (`claude_desktop_config.json`, `.mcp.json`). This section
+is about versions newer than v1.11.0. With the desktop app on a Mac:
+
+```json
+{
+  "mcpServers": {
+    "arkiv": {
+      "command": "/Applications/arkiv.app/Contents/Resources/backend/python/bin/python3",
+      "args": ["-B", "/Applications/arkiv.app/Contents/Resources/backend/src/mcp_server.py"],
+      "env": {"ARKIV_PROJECT_ROOT": "/Users/you/your-library"}
+    }
+  }
+}
+```
+
+`ARKIV_PROJECT_ROOT` is the folder of the library it answers for, written out in full. The
+desktop app's own library is `/Users/you/Library/Application Support/com.hevin.arkiv/arkiv`
+on a Mac and `C:\\Users\\you\\AppData\\Local\\com.hevin.arkiv\\arkiv` on Windows (backslashes
+are doubled in JSON). `-B` keeps Python from writing cache files into the app. For the other
+ways to install arkiv, only the two paths to the program differ:
+
+| | `command` | folder of `mcp_server.py` |
+|---|---|---|
+| Windows app (setup `.exe`) | `C:\\Users\\you\\AppData\\Local\\arkiv\\backend\\python\\python.exe` | `C:\\Users\\you\\AppData\\Local\\arkiv\\backend\\src` |
+| from source | the `python` in your virtual environment | your arkiv folder |
+
+What a search result says about the match:
+
+| Field | |
+|---|---|
+| `excerpt` | the sentence that matched |
+| `excerpt_source` | `transcript` (speech-to-text) or `vision` (what the vision model wrote about one frame) |
+| `match_start_s` | when that is, in seconds from the start of the clip |
+| `match_words` | the words of the query that are in it. Left out when there are none: the clip was found by meaning, which is no proof that it shows or says what was asked |
+
+**Full paths are off by default.** `path` is relative to the library, which is enough to
+search and to read. An assistant that is to hand a clip to an editor such as DaVinci Resolve
+needs to know where the file is: turn on Settings → Advanced → AI assistants (MCP) →
+"Include full paths in results", and search results, clip details and lists also carry
+`full_path`. The folder names then go to the AI service you use. The setting belongs to one
+library, and the LAN server below never sends full paths.
 
 ## MCP over the LAN
 

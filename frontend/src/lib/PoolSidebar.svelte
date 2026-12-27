@@ -17,18 +17,19 @@
   export let onAddLibrary = null // desktop only: ＋ 新增素材庫; null → button hidden
   export let onRemoveLibrary = null // (row) => void; ✕ on registered, non-open rows; null → hidden
   export let switching = false
-  export let livePools = null // [[label, count], ...]
+  export let livePools = null // [[label, count, id], ...]; the id is what a click reports
   export let liveTags = null // [{name, count}]
   export let onTag = null // (name) => void; live tag-click → exact tag filter (toggle)
   export let activeTag = null // tag the grid is currently filtered to (chip highlight)
   export let liveCollections = null // [{key,title,count,items}]; null → section hidden
+  export let allLoaded = false // the grid holds the whole library (it fits one page)
   export let onCollection = null // (collection) => void; click → filter to members
   export let activeCollection = null // currently-filtered collection key (row highlight)
   export let liveBins = null // [{id,name,item_count}] cross-library 精選集; null → section hidden
   export let onBin = null // (bin) => void; click → open the bin
   export let liveStorage = null // {pct, used_gb, total_gb} from /api/stats.disk; null → mock placeholder
-  export let onPool = null // (label) => void; click a Smart Pool → rating filter
-  export let activePool = null // currently-active pool label (for row highlight)
+  export let onPool = null // (id) => void; click a pool row → rating filter
+  export let activePool = null // currently-active pool id (for row highlight)
   export let liveShotYears = null // [{year, count, label, days:[{date,count,label}]}]; null → section hidden
   export let onShotYear = null // (year) => void; click → filter the library to that shoot year
   export let activeShotYear = null // currently-filtered shoot year (also the expanded one)
@@ -52,7 +53,7 @@
   $: tierLine = !entitlement
     ? null
     : entitlement.grandfathered
-      ? $t('此安裝永久解除專案上限')
+      ? $t('此電腦上的 arkiv 已永久解除專案數量上限')
       : entitlement.pro
         ? $t('Pro · 無限專案')
         : $t('{used} / {limit} 個免費專案', { used: entitlement.projects_used, limit: entitlement.free_project_limit })
@@ -69,9 +70,11 @@
   // Collections arrive count-desc from the API, so the head is the useful slice.
   const COLLECTION_CAP = 12
   let showAllCollections = false
-  $: visibleCollections = showAllCollections
-    ? (liveCollections || [])
-    : (liveCollections || []).slice(0, COLLECTION_CAP)
+  // The built-in "unrated" collection is the 未評分 row of the pools above, twice.
+  // It only adds something when the library is larger than one page: that row
+  // filters what is loaded, the collection lists every unrated clip.
+  $: collections = (liveCollections || []).filter((c) => !(allLoaded && c.key === 'needs_review'))
+  $: visibleCollections = showAllCollections ? collections : collections.slice(0, COLLECTION_CAP)
   // Day list expansion, capped like the tag cloud above. Only one year is open at a
   // time, so a single flag suffices — but it has to reset when the open year changes,
   // or a year with three days inherits "expanded" from the one with two hundred.
@@ -80,22 +83,21 @@
   // Storage footer: real disk usage when wired (live), else the design placeholder.
   const gb = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} TB` : `${Math.round(n)} GB`)
   $: storage = liveStorage
-    ? { pct: liveStorage.pct, label: `${gb(liveStorage.used_gb)} · ${gb(liveStorage.total_gb)} · disk` }
+    ? { pct: liveStorage.pct, label: $t('磁碟已用 {used} / {total}', { used: gb(liveStorage.used_gb), total: gb(liveStorage.total_gb) }) }
     : live ? null : { pct: 40, label: '4.8 TB · 12 TB · NAS' }
 </script>
 
 <aside class="pool">
   <section>
-    <Eyebrow style="margin-bottom:{tierLine ? '3px' : '10px'};">Projects · {projects.length}</Eyebrow>
+    <Eyebrow style="margin-bottom:{tierLine ? '3px' : '10px'};">{$t('專案 · {n}', { n: projects.length })}</Eyebrow>
     {#if tierLine}
       <Mono dim style="font-size:9.5px;letter-spacing:0.06em;display:block;margin-bottom:9px;">{tierLine}</Mono>
     {/if}
     <div class="col">
       {#each projects as p (p.id)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div class="proj" class:active={p.active} class:switchable={onProject && !p.active && p.path && !switching}
-          title={onProject && !p.active && p.path ? $t('切換到「{name}」', { name: p.name }) : ''}
-          style="opacity:{p.health ? 0.6 : 1};"
+        <div class="proj" class:active={p.active} class:switchable={onProject && !p.active && p.path && !switching} class:away={!!p.health}
+          title={onProject && !p.active && p.path ? $t('切換至「{name}」', { name: p.name }) : ''}
           on:click={() => onProject && !p.active && p.path && onProject(p)}>
           <div class="projrow">
             <span class="projname" class:activename={p.active}>{p.name}</span>
@@ -123,12 +125,12 @@
   </section>
 
   <section>
-    <Eyebrow style="margin-bottom:10px;">Smart Pools</Eyebrow>
+    <Eyebrow style="margin-bottom:10px;">{$t('素材')}</Eyebrow>
     <div class="col">
-      {#each pools as [label, count]}
+      {#each pools as [label, count, id]}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-        <div class="poolrow" class:clickpool={onPool} class:activepool={onPool && activePool === label}
-          on:click={() => onPool && onPool(label)}>
+        <div class="poolrow" class:clickpool={onPool} class:activepool={onPool && activePool === (id ?? label)}
+          on:click={() => onPool && onPool(id ?? label)}>
           <span class="ellip">{label}</span>
           <Mono dim style="font-size:10px;flex:0 0 auto;">{count}</Mono>
         </div>
@@ -136,9 +138,25 @@
     </div>
   </section>
 
+  {#if live}
+    <!-- The pages that work on the library but had no way in from it: the query page
+         could only be opened from the search page, the bins page only once a bin
+         existed. Links, so they can be reached by keyboard and opened in a tab. -->
+    <section>
+      <Eyebrow style="margin-bottom:10px;">{$t('工具')}</Eyebrow>
+      <div class="col">
+        <a class="poolrow linkrow" href="#/bins">
+          <span class="ellip">{$t('精選集')}</span>
+          {#if liveBins && liveBins.length}<Mono dim style="font-size:10px;flex:0 0 auto;">{liveBins.length}</Mono>{/if}
+        </a>
+        <a class="poolrow linkrow" href="#/query-live"><span class="ellip">{$t('條件查詢')}</span></a>
+      </div>
+    </section>
+  {/if}
+
   {#if liveShotYears && liveShotYears.length}
     <section>
-      <Eyebrow style="margin-bottom:10px;">{$t('Shoot date · 拍攝日')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('拍攝日')}</Eyebrow>
       <div class="col">
         {#each liveShotYears as y (y.year)}
           <!-- Picking a year both filters to it and opens its days: one affordance,
@@ -164,7 +182,7 @@
             {#if y.days.length > DAY_CAP}
               <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
               <span class="moretag daymore" on:click={() => (showAllDays = !showAllDays)}>
-                {showAllDays ? $t('收合') : $t('+{n} 更多', { n: y.days.length - DAY_CAP })}
+                {showAllDays ? $t('收合') : $t('其他 {n} 項', { n: y.days.length - DAY_CAP })}
               </span>
             {/if}
           {/if}
@@ -175,7 +193,7 @@
 
   {#if liveCameras && liveCameras.length}
     <section>
-      <Eyebrow style="margin-bottom:10px;">{$t('Cameras · 機型')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('機型')}</Eyebrow>
       <div class="col">
         {#each liveCameras as c (c.model)}
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -189,23 +207,23 @@
     </section>
   {/if}
 
-  {#if liveCollections && liveCollections.length}
+  {#if collections.length}
     <section>
-      <Eyebrow style="margin-bottom:10px;">Smart Collections · auto</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('自動分類')}</Eyebrow>
       <div class="col">
         {#each visibleCollections as c (c.key)}
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
           <div class="poolrow collrow" class:activecoll={activeCollection === c.key}
             on:click={() => onCollection && onCollection(c)}>
-            <span class="ellip">{c.title}</span>
+            <span class="ellip">{$t(c.title)}</span>
             <Mono dim style="font-size:10px;flex:0 0 auto;">{c.count}</Mono>
           </div>
         {/each}
       </div>
-      {#if liveCollections.length > COLLECTION_CAP}
+      {#if collections.length > COLLECTION_CAP}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
         <span class="moretag" on:click={() => (showAllCollections = !showAllCollections)}>
-          {showAllCollections ? $t('收合') : $t('+{n} 更多', { n: liveCollections.length - COLLECTION_CAP })}
+          {showAllCollections ? $t('收合') : $t('其他 {n} 項', { n: collections.length - COLLECTION_CAP })}
         </span>
       {/if}
     </section>
@@ -213,7 +231,7 @@
 
   {#if liveBins && liveBins.length}
     <section>
-      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨庫')}</Eyebrow>
+      <Eyebrow style="margin-bottom:10px;">{$t('精選集 · 跨素材庫')}</Eyebrow>
       <div class="col">
         {#each liveBins as bn (bn.id)}
           <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -227,7 +245,7 @@
   {/if}
 
   <section class="tagsec">
-    <Eyebrow style="margin-bottom:10px;">Tags · auto · {tags.length}</Eyebrow>
+    <Eyebrow style="margin-bottom:10px;">{$t('自動標籤 · {n}', { n: tags.length })}</Eyebrow>
     <div class="tags">
       {#each visibleTags as tag (tag.name)}
         <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
@@ -239,7 +257,7 @@
     {#if tags.length > TAG_CAP}
       <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
       <span class="moretag" on:click={() => (showAllTags = !showAllTags)}>
-        {showAllTags ? $t('收合') : $t('+{n} 更多', { n: tags.length - TAG_CAP })}
+        {showAllTags ? $t('收合') : $t('其他 {n} 項', { n: tags.length - TAG_CAP })}
       </span>
     {/if}
   </section>
@@ -249,7 +267,7 @@
   {#if storage}
   <section class="storage">
     <div class="strow">
-      <Eyebrow>Storage</Eyebrow>
+      <Eyebrow>{$t('儲存空間')}</Eyebrow>
       <Mono dim style="font-size:10px;">{storage.pct}%</Mono>
     </div>
     <div class="bar"><div class="barfill" style="width:{storage.pct}%;"></div></div>
@@ -278,6 +296,7 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
   }
   .projname.activename { font-weight: 600; color: var(--ink); }
+  .proj.away .projname { color: var(--quiet); }
   .poolrow {
     display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
     padding: 4px 10px; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
@@ -286,6 +305,8 @@
   .clickpool { border-left: 2px solid transparent; }
   .clickpool:hover { color: var(--ink); }
   .poolrow.activepool { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
+  .linkrow { border-left: 2px solid transparent; text-decoration: none; }
+  .linkrow:hover { color: var(--ink); }
   .collrow { border-left: 2px solid transparent; }
   .collrow:hover { color: var(--ink); }
   .collrow.activecoll { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
@@ -296,11 +317,11 @@
   .caret { display: inline-block; width: 11px; color: var(--quiet); font-size: 9px; }
   .dayrow {
     border-left: 2px solid transparent; padding-left: 26px;
-    font-family: var(--ak-mono); font-size: 11px;
+    font-family: var(--ak-mono); font-size: 11px; line-height: 16px;
   }
   .dayrow:hover { color: var(--ink); }
   .dayrow.activeday { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
-  .daymore { margin-top: 2px; margin-bottom: 4px; padding-left: 26px; }
+  .daymore { margin-top: 0; padding-left: 28px; }
   .camrow { border-left: 2px solid transparent; }
   .camrow:hover { color: var(--ink); }
   .camrow.activecam { border-left-color: var(--invert); color: var(--ink); font-weight: 600; }
@@ -312,7 +333,7 @@
   .tagsec { flex-shrink: 0; }
   .tags { display: flex; flex-wrap: wrap; gap: 4px; }
   .tag {
-    font-family: var(--ak-mono); font-size: 10.5px; padding: 3px 6px;
+    font-family: var(--ak-mono); font-size: 10.5px; line-height: 16px; padding: 3px 6px;
     border: 1px solid var(--rule); color: var(--ink-2); cursor: pointer; white-space: nowrap;
   }
   .tagcount { color: var(--quiet); }
@@ -323,8 +344,8 @@
   .tag.activetag { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
   .tag.activetag :global(.tagcount) { color: inherit; opacity: 0.7; }
   .moretag {
-    display: inline-block; margin-top: 8px; font-family: var(--ak-mono);
-    font-size: 10.5px; color: var(--quiet); cursor: pointer;
+    display: inline-block; margin-top: 4px; padding: 4px 8px 4px 0; font-family: var(--ak-mono);
+    font-size: 10.5px; line-height: 16px; color: var(--quiet); cursor: pointer;
   }
   .moretag:hover { color: var(--ink); }
   .spacer { flex: 1; }
@@ -335,13 +356,15 @@
   .switchable { cursor: pointer; }
   .switchable:hover .projname { text-decoration: underline; }
   .addlib {
-    margin-top: 6px; padding: 3px 0; background: none; border: 0; text-align: left;
-    font: inherit; font-size: 11px; color: inherit; opacity: 0.7; cursor: pointer;
+    margin-top: 4px; padding: 0; min-height: 24px; background: none; border: 0; text-align: left;
+    font: inherit; font-size: 11px; color: var(--quiet); cursor: pointer;
   }
-  .addlib:hover:not(:disabled) { opacity: 1; }
+  .addlib:hover:not(:disabled) { color: var(--ink); }
   .addlib:disabled { cursor: default; opacity: 0.4; }
   .projx { flex: 0 0 auto; margin-left: auto; background: none; border: none; padding: 0 2px; cursor: pointer;
-    color: var(--ink-2); font-size: 10px; line-height: 1; opacity: 0; }
+    color: var(--ink-2); font-size: 10px; line-height: 1; opacity: 0; position: relative; }
+  /* 24px to click, without making the row higher for a mark that shows on hover */
+  .projx::before { content: ''; position: absolute; inset: -7px; }
   .proj:hover .projx, .projx:focus-visible { opacity: 0.7; }
   .projx:hover { opacity: 1; color: var(--danger); }
   .projx:disabled { cursor: default; opacity: 0; }

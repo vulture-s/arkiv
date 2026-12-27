@@ -1145,7 +1145,7 @@ def test_ingest_scan_rejects_path_outside_allowed_roots(fastapi_client, monkeypa
     out_of_bounds.mkdir()
     resp = fastapi_client.post("/api/ingest/scan", json={"path": str(out_of_bounds)})
     assert resp.status_code == 403
-    assert "不在 arkiv 允許匯入的位置" in resp.json()["detail"]
+    assert "不在 arkiv 允許匯入的範圍內" in resp.json()["detail"]
 
 
 def test_ingest_scan_accepts_path_under_allowed_root(fastapi_client, monkeypatch, tmp_path):

@@ -120,7 +120,7 @@ arkiv 介於素材硬碟與 DaVinci Resolve 之間：自動 ingest footage、附
 - **轉存歸檔規則** — `offload.py --organize "{date}/{camera}/{reel}"` 把素材歸進 日期/攝影機/Reel 樹狀（token：`{date}/{camera}/{reel}/{stem}/{ext}`，檔名安全、防路徑逃逸）；留空則鏡射原結構
 - **記憶卡監看** — `offload.py --watch` 插卡自動轉存（偵測 DCIM / 媒體卷宗），含重插 / 掛載抖動防護，晃動的卡不會重複複製
 - **360 重投影** — 雙魚眼 `.insv` 在 vision tagging 前重投影成**等距柱狀（equirectangular）**（FFmpeg `v360`），讓原始魚眼藏住的畫面文字與事件變得可搜尋
-- **Vision 失敗容錯** — `ingest.py --max-failures N` / `--skip-failed` 容忍長時間無人值守時的零星幀 vision 失敗；失敗幀留空，之後可用 `--vision-only` 續跑（整個 Ollama 掛掉仍會快速停止）
+- **Vision 失敗容錯** — `ingest.py --max-failures N` / `--skip-failed` 容忍長時間無人值守時的零星幀 vision 失敗；失敗幀留空，下次匯入會先補齊，再處理新檔案（整個 Ollama 掛掉仍會快速停止）
 
 </details>
 
@@ -143,6 +143,8 @@ arkiv 的功能全部有 REST API（`/api/*`，scope-based Bearer token）與 re
 Web UI 只是其中一個使用者 —— 你可以用腳本、自動化流程、或接 Claude／OpenClaw 來查素材庫。
 
 → **[API 驗證、token scopes、素材庫 Chat（RAG）問答完整說明：docs/api.zh-TW.md](docs/api.zh-TW.md)**
+
+→ **[接上這台電腦的 AI 助理（MCP，stdio）：docs/api.zh-TW.md](docs/api.zh-TW.md#mcp-on-this-computer本機)**
 
 → **[MCP 區網連線（HTTP/SSE、`ARKIV_MCP_ALLOWED_HOSTS`）：docs/api.zh-TW.md](docs/api.zh-TW.md#mcp-over-the-lan區網連線)**
 
@@ -315,7 +317,8 @@ python ingest.py --regenerate-proxies            # 重建 proxy 並補建缺的�
 python ingest.py --dir ./media --refresh         # 重新處理已索引的檔案（會重抽幀）
 python ingest.py --dir ./media --skip-failed     # 容忍零星幀 vision 失敗（無人值守過夜跑）
 python ingest.py --dir ./media --max-failures 20 # 累計 20 個幀失敗才停 vision
-python ingest.py --vision-only --dir ./media     # 續跑：只對留空的幀重跑 vision
+python ingest.py --dir ./media --no-catch-up     # 不先補齊先前匯入缺少描述的幀
+python ingest.py --vision-only --dir ./media     # 只補齊留空的幀，不匯入檔案
 
 # 索引選項
 python embed.py --rebuild                    # 刪除並重建索引

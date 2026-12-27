@@ -8,7 +8,7 @@
 // sidebar stays the read-only list it always was.
 
 /** True only inside the desktop shell. */
-import { tr } from './i18n.js'
+import { tr, apiText } from './i18n.js'
 
 export function canSwitchLibrary() {
   return typeof window !== 'undefined' && !!window.__TAURI__?.core?.invoke
@@ -22,30 +22,42 @@ export async function libraryState() {
 
 /** Restart the backend on `path`. On success the shell reloads the window onto
  *  the new backend, so the promise may never resolve; on refusal it rejects with
- *  a human-readable reason (busy, missing folder, new backend did not start). */
+ *  the reason (busy, missing folder, new backend did not start) — show it through
+ *  shellErrorText(). */
 export async function switchLibrary(path) {
-  if (!canSwitchLibrary()) throw new Error(tr('只有桌面 App 能切換素材庫'))
+  if (!canSwitchLibrary()) throw new Error(tr('只有桌面版可以切換素材庫'))
   return window.__TAURI__.core.invoke('switch_library', { path })
+}
+
+/** What the shell refused with → the sentence in the UI language. The shell sends
+ *  what the API sends (main.rs `Msg`: message, message_key, message_params); a value
+ *  can itself be such a message. Anything else (an Error, a plain string) as it is. */
+export function shellErrorText(e) {
+  if (!e?.message_key) return String(e?.message ?? e ?? '')
+  const params = Object.entries(e.message_params || {}).map(([k, v]) => [k, v && typeof v === 'object' ? shellErrorText(v) : v])
+  return apiText({ ...e, message_params: Object.fromEntries(params) })
 }
 
 // Thunks so each label is translated when the message is built, not at module load.
 const JOB_LABELS = {
   ingest: () => tr('匯入'),
-  offload: () => tr('卸載（DIT 拷卡）'),
-  embed_rebuild: () => tr('重建語意索引'),
+  offload: () => tr('過卡'),
+  embed_rebuild: () => tr('重建語意搜尋索引'),
   retranscribe: () => tr('重新轉錄'),
-  proxy_build: () => tr('產生 proxy'),
-  editor_proxy_build: () => tr('產生剪輯 proxy'),
-  sample_seed: () => tr('載入範例片'),
+  proxy_build: () => tr('批次建立 proxy'),
+  editor_proxy_build: () => tr('建立剪輯用 proxy'),
+  sample_seed: () => tr('載入範例素材'),
   model_pull: () => tr('下載 AI 模型'),
+  vision: () => tr('畫面描述'),
+  bin_copy: () => tr('將精選集加入專案'),
 }
 
 /** /api/library/busy → the sentence shown instead of switching. null = not busy. */
 export function busyMessage(busy) {
   if (!busy || !busy.busy) return null
   const names = (busy.jobs || []).map((j) => (Object.prototype.hasOwnProperty.call(JOB_LABELS, j) ? JOB_LABELS[j]() : j))
-  return tr('{jobs}還在進行，等它完成再切換素材庫（切換會重啟後端，進行中的工作會被中斷）。', {
-    jobs: names.join(tr('、')) || tr('有工作'),
+  return tr('下列工作正在進行中：{jobs}。請在完成後再切換素材庫（切換時 arkiv 服務會重新啟動，進行中的工作會中斷）。', {
+    jobs: names.join(tr('、')) || tr('背景工作'),
   })
 }
 

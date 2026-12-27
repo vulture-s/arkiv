@@ -23,6 +23,15 @@ class ChatRequest(BaseModel):
     prompt: str
     conversation_id: Optional[str] = None
     project_scope: Optional[List[str]] = None
+    # the language to answer in ("zh-TW" or "en"); the page sends the one it is shown in
+    lang: Optional[str] = None
+
+    @field_validator("lang")
+    @classmethod
+    def _check_lang(cls, v):
+        if v is not None and v not in chat.SAY:
+            raise ValueError("lang must be one of {0}".format(", ".join(chat.SAY)))
+        return v
 
     @field_validator("prompt")
     @classmethod
@@ -95,7 +104,8 @@ def chat_endpoint(
     # (chat._trim_prompt), so storing the raw multi-MB original would bloat the
     # conversation DB unboundedly for no benefit.
     chat.persist_message(conv_id, role="user", content=req.prompt[:8000])
-    result = chat.dispatch(req.prompt, conv_id, project_scope=req.project_scope)
+    result = chat.dispatch(req.prompt, conv_id, project_scope=req.project_scope,
+                           lang=req.lang or chat.DEFAULT_LANG)
     chat.persist_message(
         conv_id,
         role="assistant",

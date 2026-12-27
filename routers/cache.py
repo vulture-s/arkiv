@@ -6,7 +6,7 @@ state (the embed single-flight guard) + webguard (same-site guard) — no server
 import, no cycle.
 
 `_CODE_ROOT` reproduces server.py's `ROOT = Path(__file__).parent` (the arkiv code
-directory, where waveforms/ and __pycache__ live). server.py keeps its own ROOT
+directory, where __pycache__ lives). server.py keeps its own ROOT
 (shared by ingest/offload/etc.), so it can't move; this router derives the same
 directory from its own location (routers/cache.py → routers/ → code root).
 """
@@ -24,6 +24,11 @@ from webguard import _assert_same_site
 router = APIRouter()
 
 _CODE_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _waveform_dirs():
+    """This library's, and the old folder beside the code that every library shared."""
+    return [d for d in (config.WAVEFORMS_DIR, config.OLD_WAVEFORMS_DIR) if d.exists()]
 
 
 def _dir_size_mb(p: Path) -> int:
@@ -72,10 +77,10 @@ def cache_info(
         count = sum(1 for _ in config.PROXIES_DIR.glob("*.mp4"))
         caches["proxies"] = {"count": count, "size_mb": _dir_size_mb(config.PROXIES_DIR)}
     # Waveform peak cache
-    waveforms_dir = _CODE_ROOT / "waveforms"
-    if waveforms_dir.exists():
-        count = sum(1 for _ in waveforms_dir.glob("*.json"))
-        caches["waveforms"] = {"count": count, "size_mb": _dir_size_mb(waveforms_dir)}
+    waveforms = _waveform_dirs()
+    if waveforms:
+        caches["waveforms"] = {"count": sum(1 for d in waveforms for _ in d.glob("*.json")),
+                               "size_mb": sum(_dir_size_mb(d) for d in waveforms)}
     # Python __pycache__
     pycache = _CODE_ROOT / "__pycache__"
     if pycache.exists():
@@ -105,7 +110,7 @@ def clear_cache(
     _assert_same_site(request)
     # #15: never rmtree the index out from under an active rebuild.
     if target in ("chromadb", "all") and _embed_guard.active:
-        raise HTTPException(409, "語意索引重建進行中，請待完成後再清除")
+        raise HTTPException(409, "語意搜尋索引正在重建，請在完成後再清除")
     cleared = []
     if target in ("thumbnails", "all"):
         thumbs = config.THUMBNAILS_DIR
@@ -115,9 +120,9 @@ def clear_cache(
                 f.unlink(missing_ok=True)
             cleared.append(f"thumbnails ({len(files)} removed)")
     if target in ("app", "waveforms", "all"):
-        waveforms_dir = _CODE_ROOT / "waveforms"
-        if waveforms_dir.exists():
-            files = list(waveforms_dir.glob("*.json"))
+        waveforms = _waveform_dirs()
+        if waveforms:
+            files = [f for d in waveforms for f in d.glob("*.json")]
             for f in files:
                 f.unlink(missing_ok=True)
             cleared.append(f"waveforms ({len(files)} removed)")
@@ -133,7 +138,7 @@ def clear_cache(
                 # silently reported as done.
                 shutil.rmtree(config.CHROMA_PATH)
             except OSError as exc:
-                raise ApiError(500, "清除 chromadb 失敗：{error}", error=exc)
+                raise ApiError(500, "清除語意搜尋索引失敗：{error}", error=exc)
             cleared.append("chromadb")
         # #15: invalidate chromadb's in-process System cache so a subsequent rebuild
         # is actually served, instead of the cached (now-deleted) index all session.

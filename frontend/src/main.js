@@ -16,11 +16,10 @@ import '@fontsource/noto-sans-tc/700.css'
 
 import { mount } from 'svelte'
 import App from './App.svelte'
+import { ready } from './lib/i18n.js'
 
 // Svelte 5 removed the class-based client component API: `new App({ target })`
 // throws rather than mounting. `mount()` is the replacement and returns the
 // component instance for `unmount()`, which nothing here needs — the SPA owns
 // the page for its whole lifetime.
-const app = mount(App, { target: document.getElementById('app') })
-
-export default app
+ready.then(() => mount(App, { target: document.getElementById('app') }))

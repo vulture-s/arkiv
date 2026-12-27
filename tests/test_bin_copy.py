@@ -318,3 +318,34 @@ def test_copy_unknown_dest_project_400(fastapi_client, tmp_path, monkeypatch):
         json={"dest": "沒有這個專案", "create_new": False, "mode": "reference"},
     )
     assert r.status_code == 400
+
+
+def test_a_copy_into_a_project_blocks_switching_while_it_copies(fastapi_client, tmp_path, monkeypatch):
+    """Only the index stage holds the ingest slot; the copy before it, which can be the
+    long part, held nothing, so switching library restarted the server under it."""
+    import routers.bins as rb
+    import routers.projects as rp
+
+    bins = _setup(tmp_path, monkeypatch)
+    _stub_ingest(monkeypatch)
+    src = tmp_path / "clip.mp4"
+    src.write_bytes(b"bytes")
+    _stub_resolve(monkeypatch, {
+        ("libA", "1"): {"status": "ok", "absolute_path": str(src), "filename": "clip.mp4"},
+    })
+    b = bins.create_bin("busybin")
+    bins.add_items(b.id, [{"project_name": "libA", "media_id": "1", "filename": "clip.mp4"}])
+    seen = []
+    real = rb._copy_clip_verified
+    monkeypatch.setattr(rb, "_copy_clip_verified",
+                        lambda *a, **k: seen.append(rp._busy_jobs()) or real(*a, **k))
+
+    r = fastapi_client.post(
+        "/api/bins/{0}/copy".format(b.id),
+        json={"dest": str(tmp_path / "p"), "create_new": True, "mode": "copy",
+              "skip_vision": True, "no_embed": True},
+    )
+
+    assert r.status_code == 200, r.text
+    assert seen == [["bin_copy"]]
+    assert rp._busy_jobs() == []

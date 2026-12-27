@@ -17,6 +17,8 @@
   import { pushToast } from '../lib/toast.js'
   import { resolvedTheme } from '../lib/prefs.js'
   import { resultHref, fmtMatchTime } from '../lib/matchTime.js'
+  import { markWords } from '../lib/excerpt.js'
+  import { createLineAsker, withMatch } from '../lib/matchLines.js'
   import { t } from '../lib/i18n.js'
 
   $: theme = $resolvedTheme
@@ -77,13 +79,13 @@
         await loadBins()
         targetBinId = binId
       }
-      if (!binId) { pushToast($t('先選一個精選集或輸入新名稱'), 'error'); return }
+      if (!binId) { pushToast($t('請選擇精選集，或輸入新名稱'), 'error'); return }
       const r = await api.addBinItems(binId, picks)
       const name = (binList.find((b) => b.id === binId) || {}).name || $t('精選集')
       pushToast($t('已加入「{name}」（共 {n} 支）', { name, n: r.item_count }))
       clearPicks()
       loadBins()
-    } catch (e) { pushToast($t('加入精選集失敗: {error}', { error: e.message }), 'error') }
+    } catch (e) { pushToast($t('加入精選集失敗：{error}', { error: e.message }), 'error') }
   }
 
   // Media-type facet — wired to /api/media?media_type= (real backend filter; audit
@@ -92,10 +94,10 @@
   // ignored) in federation mode — evidence discipline over a fake toggle.
   let mediaType = 'all' // all | video | audio
   let counts = { all: null, video: null, audio: null } // library totals for labels
-  const FACETS = [
-    { key: 'all', label: 'All' },
-    { key: 'video', label: 'Video' },
-    { key: 'audio', label: 'Audio' },
+  $: FACETS = [
+    { key: 'all', label: $t('全部') },
+    { key: 'video', label: $t('影片') },
+    { key: 'audio', label: $t('聲音') },
   ]
   const PAGE = 200 // rows per search page; "Show more" loads the next page via offset
 
@@ -104,13 +106,6 @@
     const m = Math.floor(s / 60), ss = s % 60
     const p = (n) => String(n).padStart(2, '0')
     return `${p(m)}:${p(ss)}`
-  }
-  // highlight first occurrence of the query inside an excerpt
-  const hl = (text, q) => {
-    if (!text) return { b: '', m: '', a: '' }
-    if (!q) return { b: text, m: '', a: '' }
-    const i = text.indexOf(q)
-    return i === -1 ? { b: text, m: '', a: '' } : { b: text.slice(0, i), m: q, a: text.slice(i + q.length) }
   }
 
   // Update the hash so a query+facet+mode is shareable/reloadable (?q= seed plus
@@ -146,25 +141,31 @@
   // rows. Each run captures its seq and bails on assignment if superseded.
   let _searchSeq = 0
 
+  // Rows found by meaning get their sentence and second when they come near the view.
+  const asker = createLineAsker(api.matchLines, (found) => {
+    const byId = new Map(found.map((it) => [it.id, it]))
+    groups = groups.map((g) => (g.openable
+      ? { ...g, items: g.items.map((r) => (byId.has(r.id) ? withMatch(r, byId.get(r.id)) : r)) }
+      : g))
+  }, '.results')
+
   async function runCurrent(q, mySeq, append = false) {
     const params = { q, limit: PAGE, offset: append ? offset : 0 }
     if (mediaType !== 'all') params.media_type = mediaType
     const r = await api.getMedia(params)
     if (mySeq !== _searchSeq) return  // superseded by a newer search
     const page = r.items || []
-    const items = page.map((it) => ({
+    const items = page.map((it) => withMatch({
       id: it.id,
       name: it.filename || `#${it.id}`,
       dur: fmtDur(it.duration_s),
       score: typeof it.score === 'number' ? it.score : null,
       matchType: it.match_type || null, // 'semantic' | 'text' — Direction 2 visibility
-      // where in the clip the hit is (transcript hits only); null → open at 0 as before
-      matchStart: typeof it.match_start_s === 'number' ? it.match_start_s : null,
-      excerpt: it.excerpt || it.transcript || '',
       lang: it.lang || '',
       thumb: api.thumbUrlFromPath(it.thumbnail_path),
       tags: (it.tags || []).map((t) => t.name).slice(0, 4),
-    }))
+    }, it))
+    if (!append) asker.reset(q) // the old rows stay on screen, with the old query, until here
     total = r.total ?? (offset + items.length)
     if (append) offset += items.length
     else offset = items.length
@@ -194,18 +195,18 @@
     // The "no matching projects" preflight error means an empty registry — surface
     // it as guidance, not as a per-project failure row.
     fedErrors = (r.errors || []).filter((e) => e.stage !== 'preflight' || e.project_name)
-    const incoming = (r.items || []).map((it) => ({
+    // Another project's database does not say which words matched: mark the query itself.
+    const incoming = (r.items || []).map((it) => withMatch({
       id: it.media_id,
       name: it.filename || `#${it.media_id}`,
       dur: fmtDur(it.duration_s),
       score: typeof it.score === 'number' ? it.score : null,
       matchType: it.match_type || null,
       project_name: it.project_name || $t('（未命名專案）'),
-      excerpt: it.excerpt || '',
       lang: it.lang || '',
       thumb: null, // cross-project: this server can't serve another project's thumbs
       tags: [],
-    }))
+    }, { ...it, match_words: [q] }))
     let byProject
     if (append && groups.length) {
       byProject = new Map(groups.map((g) => [g.name, g]))
@@ -283,7 +284,7 @@
     try {
       const r = await api.getProjects()
       projectCount = r?.total ?? (r?.projects?.length ?? 0)
-      const name = r?.projects?.[0]?.name
+      const name = r?.projects?.find((p) => p.is_current)?.name
       if (name) projectName = name
     } catch (e) { /* no registry → keep neutral label, projectCount 0 */ }
     loadCounts()
@@ -311,13 +312,13 @@
   <div class="main">
     <div class="hero">
       <Eyebrow style="margin-bottom:10px;">
-        Search · {$t('語意 + 關鍵字（{scope}）', { scope: crossProject ? $t('跨專案聯邦') : 'current project' })}
+        {$t('搜尋')} · {$t('畫面、對白、標籤')}
       </Eyebrow>
       <div class="queryrow">
         <Mono dim style="font-size:26px;font-weight:400;">⌕</Mono>
         <input
           class="ak-input query"
-          placeholder={$t('用一句話描述你要的鏡頭… 試 生肉特寫 / 吧檯空景 / 切割')}
+          placeholder={$t('以一句話描述所需的鏡頭，例如：夜晚街景、人物特寫')}
           bind:value={query}
           on:keydown={(e) => e.key === 'Enter' && runSearch()}
         />
@@ -328,35 +329,35 @@
           <button
             class="facet" class:active={!crossProject && mediaType === f.key}
             disabled={crossProject}
-            title={crossProject ? $t('跨專案搜尋不支援媒體類型過濾') : ''}
+            title={crossProject ? $t('跨專案搜尋不支援依媒體類型篩選') : ''}
             on:click={() => setType(f.key)}
           >
-            {f.label}{#if counts[f.key] != null} · {counts[f.key]}{/if}
+            {f.label}{#if counts[f.key] != null}{' '}{counts[f.key]}{/if}
           </button>
         {/each}
         <div class="fvrule"></div>
         <button
           class="facet" class:active={!crossProject}
-          title={$t('只搜尋目前開啟的專案')}
+          title={$t('僅搜尋目前開啟的專案')}
           on:click={() => setCrossProject(false)}
-        >Current only</button>
+        >{$t('目前專案')}</button>
         <button
           class="facet" class:active={crossProject}
-          title={$t('跨專案聯邦搜尋 · 讀取 ~/.arkiv-projects.json 登記的所有專案（在設定新增）')}
+          title={$t('同時搜尋專案清單中的所有專案（在「設定 → 專案」新增；免費版不適用）')}
           on:click={() => setCrossProject(true)}
-        >All projects{#if projectCount} · {projectCount}{/if}</button>
+        >{$t('所有專案')}{#if projectCount}{' '}{projectCount}{/if}</button>
         <div class="fvrule"></div>
         {#if state === 'ok'}
           <Mono dim style="font-size:10.5px;">
-            {total} matches · {elapsedMs}ms
-            {#if crossProject}{$t('· {ok}/{n} 專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{:else}· semantic + lexical{/if}
+            {$t('{n} 筆符合', { n: total })} · {$t('{n} 秒', { n: Math.max(0.1, elapsedMs / 1000).toFixed(1) })}
+            {#if crossProject}{$t('· {ok}/{n} 個專案', { ok: projectsQueried - projectsFailed, n: projectsQueried })}{/if}
           </Mono>
         {:else if state === 'loading'}
-          <Mono dim style="font-size:10.5px;">searching…</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('搜尋中…')}</Mono>
         {:else if state === 'error'}
-          <Mono style="font-size:10.5px;color:var(--cyan);">ERROR: {err}</Mono>
+          <Mono style="font-size:10.5px;color:var(--ink);">⚠ {$t('錯誤：{error}', { error: err })}</Mono>
         {:else}
-          <Mono dim style="font-size:10.5px;">{$t('輸入查詢後按 Enter')}</Mono>
+          <Mono dim style="font-size:10.5px;">{$t('輸入搜尋內容後按 Enter')}</Mono>
         {/if}
       </div>
     </div>
@@ -364,13 +365,13 @@
     <div class="results">
       {#if crossProject && state === 'ok' && projectsQueried === 0}
         <div class="emptyresult">
-          {$t('尚未登記任何專案 — 到')} <a href="#/settings">{$t('設定 → 跨庫專案')}</a> {$t('新增要一起搜尋的素材庫')}
+          {$t('專案清單是空的。請至')} <a href="#/settings">{$t('設定 → 專案')}</a> {$t('新增要一併搜尋的素材庫。')}
         </div>
       {/if}
 
       {#if crossProject && fedErrors.length}
         <div class="fedbanner">
-          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--cyan);">⚠ {$t('{n} 專案查詢失敗', { n: fedErrors.length })}</Mono>
+          <Mono style="font-size:10px;letter-spacing:0.08em;color:var(--ink);">⚠ {$t('{n} 個專案查詢失敗', { n: fedErrors.length })}</Mono>
           {#each fedErrors as e}
             <Mono dim style="font-size:10px;">· {e.project_name || e.project_path || '?'}: {e.error}</Mono>
           {/each}
@@ -379,9 +380,9 @@
 
       {#if crossProject && picks.length}
         <div class="pickbar">
-          <Mono style="font-size:11px;font-weight:500;">{$t('已選 {n} 支 →', { n: picks.length })}</Mono>
+          <Mono style="font-size:11px;font-weight:500;">{$t('已選取 {n} 支 →', { n: picks.length })}</Mono>
           <select class="ak-input binsel" bind:value={targetBinId}>
-            <option value="">{$t('選精選集…')}</option>
+            <option value="">{$t('選擇精選集…')}</option>
             {#each binList as b}<option value={b.id}>{b.name}（{b.item_count}）</option>{/each}
           </select>
           <Mono dim style="font-size:10px;">{$t('或')}</Mono>
@@ -398,24 +399,22 @@
         {#each groups as g (g.name)}
           <section class="rgroup">
             <div class="ghead">
-              <Mono dim style="font-size:10px;letter-spacing:0.1em;">PROJECT</Mono>
+              <Mono dim style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase;">{$t('所屬專案')}</Mono>
               <div class="ak-display gproj">{g.name}</div>
-              <Mono dim style="font-size:10.5px;">{g.items.length}{#if g.live} of {g.count}{/if}</Mono>
+              <Mono dim style="font-size:10.5px;">{$t('{n} 支', { n: g.count })}</Mono>
               <div class="grow"></div>
-              {#if g.live}
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;">● LIVE</Mono>
-              {:else}
-                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('結果在其他專案的資料庫 · 唯讀，無法在此開啟/播放')}>{$t('唯讀 · 跨庫')}</Mono>
+              {#if !g.live}
+                <Mono dim style="font-size:9.5px;letter-spacing:0.08em;" title={$t('素材位於各自的素材庫，此處僅供檢視，無法開啟或播放')}>{$t('唯讀 · 跨素材庫')}</Mono>
               {/if}
             </div>
 
             <div class="rows">
               {#each g.items as r, i (g.name + ':' + r.id)}
-                {@const p = hl(r.excerpt, query.trim())}
                 <svelte:element
                   this={g.openable ? 'a' : 'div'}
                   class="rrow" class:first={i === 0} class:readonly={!g.openable}
-                  href={g.openable ? resultHref(r.id, r.matchStart) : undefined}
+                  href={g.openable ? resultHref(r.id, r.at) : undefined}
+                  use:asker.watch={r.pending ? r.id : null}
                 >
                   <div class="rthumb">
                     {#if r.thumb}
@@ -425,7 +424,7 @@
                     {/if}
                     {#if !g.openable}
                       <!-- federated rows are read-only but pickable → 精選集 -->
-                      <label class="pickbox" title={$t('選取加入精選集')}>
+                      <label class="pickbox" title={$t('選取以加入精選集')}>
                         <input type="checkbox" checked={pickKeys.has(g.name + ':' + r.id)}
                                on:change={() => togglePick(g.name, r.id, r.name)} />
                       </label>
@@ -434,21 +433,21 @@
                   </div>
                   <div class="rcontent">
                     <div class="rtop">
-                      <Mono style="font-size:11.5px;font-weight:500;color:var(--ink);">{r.name}</Mono>
+                      <span class="rname" title={r.name}>{r.name}</span>
                       <div class="rtags">
                         {#each r.tags as t}<span class="rtag">{t}</span>{/each}
                         {#if !g.openable && r.lang}<span class="rtag">{r.lang}</span>{/if}
                       </div>
                     </div>
-                    {#if r.excerpt}<div class="snippet">{#if r.matchStart != null && r.matchStart >= 1}<span class="mtime" title={$t('開啟後跳到這個時間點')}>▶ {fmtMatchTime(r.matchStart)}</span>{/if}{p.b}<span class="mark">{p.m}</span>{p.a}</div>{/if}
+                    {#if r.line}<div class="snippet" title={r.line}>{#if r.at != null}<span class="mtime" title={$t('開啟後跳至此時間點')}>▶ {fmtMatchTime(r.at)}</span>{/if}{#each markWords(r.line, r.words) as p}{#if p.hit}<span class="mark">{p.text}</span>{:else}{p.text}{/if}{/each}</div>{/if}
                   </div>
-                   <div class="rscore">
-                    {#if r.matchType}
-                      <Mono dim style="font-size:9px;display:block;letter-spacing:0.06em;{r.matchType === 'semantic' ? 'color:var(--ink-2);' : 'color:var(--cyan);'}">{r.matchType === 'semantic' ? $t('語意') : $t('關鍵字')}</Mono>
-                    {/if}
-                    {#if r.score != null}
-                      <Mono style="font-size:13px;font-weight:600;color:var(--ink);">{r.score.toFixed(2)}</Mono>
-                      <Mono dim style="font-size:9px;display:block;margin-top:1px;letter-spacing:0.08em;">SCORE</Mono>
+                  <!-- A clip that contains the words has no score: it is not "0.00 alike". -->
+                  <div class="rscore">
+                    {#if r.matchType === 'text'}
+                      <Mono dim style="font-size:9.5px;">{$t('關鍵字')}</Mono>
+                    {:else if r.score != null}
+                      <Mono style="font-size:13px;font-weight:600;color:var(--ink);display:block;">{r.score.toFixed(2)}</Mono>
+                      <Mono dim style="font-size:9.5px;">{$t('相近')}</Mono>
                     {/if}
                   </div>
                   <div class="raction">
@@ -471,14 +470,14 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
   .main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .hero { padding: 24px 64px 18px; border-bottom: 1px solid var(--rule); }
   .queryrow { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
   .query { flex: 1; font-size: 20px; padding: 8px 4px; }
   .facets { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .facet { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 5px 10px; background: transparent; color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; line-height: 1; }
+  .facet { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 5px 10px; min-height: 24px; background: transparent; color: var(--ink-2); border: 1px solid var(--rule); cursor: pointer; line-height: 1; }
   .facet:hover:not(.active):not(:disabled) { border-color: var(--rule-hi); }
   .facet.active { background: var(--invert); color: var(--invert-ink); border-color: var(--invert); }
   .facet:disabled { cursor: default; opacity: 0.5; }
@@ -488,8 +487,8 @@
   .pickbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--rule-hi); background: var(--bg); }
   .binsel, .newbin { font-size: 12px; padding: 4px 6px; }
   .newbin { flex: 0 1 180px; }
-  .pickbox { position: absolute; top: 4px; left: 4px; z-index: 2; display: flex; }
-  .pickbox input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--invert); }
+  .pickbox { position: absolute; top: 2px; left: 2px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: pointer; }
+  .pickbox input { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: var(--invert); }
   .rgroup { margin-bottom: 16px; }
   .ghead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
   .gproj { font-size: 18px; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
@@ -503,12 +502,15 @@
   .rthumb { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
   .rthumbimg { width: 100%; height: 100%; object-fit: cover; display: block; }
   .rcontent { min-width: 0; }
-  .rtop { display: flex; align-items: baseline; gap: 8px; }
-  .rtags { display: flex; gap: 4px; }
-  .rtag { font-family: var(--ak-mono); font-size: 9px; padding: 1px 4px; border: 1px solid var(--rule); color: var(--quiet); line-height: 1.2; }
-  .mtime { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; color: var(--cyan); margin-right: 6px; }
-  .snippet { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mark { background: var(--invert); color: var(--invert-ink); padding: 0 2px; }
+  .rtop { display: flex; align-items: center; gap: 8px; }
+  .rname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ak-mono); font-size: 11.5px; font-weight: 500; color: var(--ink); }
+  /* One line of whole tags: what does not fit wraps below the edge and is cut there. */
+  .rtags { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 4px; height: 15px; overflow: hidden; }
+  .rtag { font-family: var(--ak-mono); font-size: 9px; padding: 1px 4px; border: 1px solid var(--rule); color: var(--quiet); line-height: 11px; white-space: nowrap; }
+  .mtime { font-family: var(--ak-mono); font-size: 11px; color: var(--ink); margin-right: 8px; }
+  /* 0.02px: at 0 WebKit swallows the space in front of a bold word */
+  .snippet { word-spacing: 0.02px; margin-top: 3px; font-size: 12.5px; color: var(--ink-2); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mark { color: var(--ink); font-weight: 600; }
   .rscore { text-align: right; }
   .loadmorewrap { display: flex; justify-content: center; padding: 18px 0 8px; }
   .loadmorewrap .ak-btn { padding: 8px 18px; font-size: 12px; }

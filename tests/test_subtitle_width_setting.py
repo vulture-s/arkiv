@@ -1,6 +1,6 @@
 """Caption line width lives in one place now.
 
-14 CJK units (the Netflix zh-Hant spec) was hard-coded in four: `subtitle.wrap`'s
+14 CJK units (arkiv's own choice) was hard-coded in four: `subtitle.wrap`'s
 default, the CLI's `--max-cjk`, and each renderer's signature. Four copies of a
 number an operator might reasonably want to change — and three chances for the CLI
 and the app to disagree about how wide a line is.

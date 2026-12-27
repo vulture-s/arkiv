@@ -255,6 +255,10 @@ class JobRegistry:
             while len(self._done_order) > self._max_done:
                 self._jobs.pop(self._done_order.pop(0), None)
 
+    def any_running(self) -> bool:
+        with self._lock:
+            return any(rec.get("state") == "running" for rec in self._jobs.values())
+
     def get(self, job_id):
         """A snapshot, or None when nothing is known about this id."""
         with self._lock:

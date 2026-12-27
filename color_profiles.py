@@ -27,10 +27,14 @@ Not built in: DJI D-Log M and Apple Log 2 (no published math) — import a .cube
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import math
 import os
+import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -39,7 +43,7 @@ import config
 GENERATOR_VERSION = "2"
 CUBE_SIZE = 33
 USER_LUT_DIR = Path(os.getenv("ARKIV_LUT_DIR", str(Path.home() / ".arkiv-luts"))).expanduser()
-_CACHE_DIR = config.BASE_DIR / ".arkiv" / "luts"
+_spare_dir: Optional[Path] = None  # made only when the library cannot be written to
 
 
 # ── transfer functions: code value / 1023 → scene-linear reflectance ─────────
@@ -195,9 +199,9 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("sony-slog3-sgamut3cine", "S-Log3 / S-Gamut3.Cine", "Sony", _slog3, _SGAMUT3_CINE),
     Profile("sony-slog3-sgamut3", "S-Log3 / S-Gamut3", "Sony", _slog3, _SGAMUT3),
     Profile("dji-dlog", "D-Log / D-Gamut", "DJI", _dlog, _DGAMUT,
-            "Not D-Log M — D-Log M has no published math; import DJI's .cube for it"),
+            "不適用於 D-Log M：DJI 未公開 D-Log M 的轉換公式，請改為匯入 DJI 提供的 .cube 檔"),
     Profile("insta360-ilog", "I-Log / BT.2020", "Insta360", _ilog, _BT2020,
-            "Curve as revised 2025-07; older-firmware I-Log may differ"),
+            "依據 2025 年 7 月修訂的曲線；較舊韌體拍攝的 I-Log 可能不同"),
     Profile("canon-clog2-cinemagamut", "C-Log2 / Cinema Gamut", "Canon", _clog2, _CINEMA_GAMUT),
     Profile("canon-clog3-cinemagamut", "C-Log3 / Cinema Gamut", "Canon", _clog3, _CINEMA_GAMUT),
     Profile("nikon-nlog", "N-Log / BT.2020", "Nikon", _nlog, _BT2020),
@@ -205,7 +209,7 @@ PROFILES: Dict[str, Profile] = {p.id: p for p in [
     Profile("fujifilm-flog2", "F-Log2 / F-Gamut", "Fujifilm", _flog2, _BT2020),
     Profile("fujifilm-flog2c", "F-Log2 C / F-Gamut C", "Fujifilm", _flog2, _FGAMUT_C),
     Profile("apple-log", "Apple Log / BT.2020", "Apple", _applelog, _BT2020,
-            "Apple Log 2 (iPhone 17 Pro) gamut is unpublished — not covered"),
+            "不適用於 Apple Log 2（iPhone 17 Pro）：arkiv 尚未提供對應的設定檔"),
     Profile("panasonic-vlog", "V-Log / V-Gamut", "Panasonic", _vlog, _VGAMUT),
 ]}
 
@@ -235,16 +239,37 @@ def generate_cube(profile_id: str, size: int = CUBE_SIZE) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _store_cube(path: Path, profile_id: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp.{0}".format(os.getpid()))
+    tmp.write_text(generate_cube(profile_id), encoding="utf-8")
+    os.replace(str(tmp), str(path))
+
+
 def _builtin_cube_path(profile_id: str) -> Path:
-    """Generated lazily into a version-keyed cache so a generator change rebuilds."""
+    """Generated lazily into a version-keyed cache so a generator change rebuilds.
+
+    The cache belongs to the library. A library on a drive that cannot be written to is
+    still browsed, and its log clips still need the table, so those go to a folder of this
+    process instead.
+    """
+    global _spare_dir
     key = hashlib.sha1("{0}:{1}:{2}".format(profile_id, GENERATOR_VERSION, CUBE_SIZE).encode()).hexdigest()[:8]
-    path = _CACHE_DIR / "{0}-{1}.cube".format(profile_id, key)
-    if not path.exists():
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp.{0}".format(os.getpid()))
-        tmp.write_text(generate_cube(profile_id), encoding="utf-8")
-        os.replace(str(tmp), str(path))
-    return path
+    name = "{0}-{1}.cube".format(profile_id, key)
+    path = config.LUTS_DIR / name
+    if path.exists():
+        return path
+    try:
+        _store_cube(path, profile_id)
+        return path
+    except OSError:
+        if _spare_dir is None:
+            _spare_dir = Path(tempfile.mkdtemp(prefix="arkiv-luts-"))
+            atexit.register(shutil.rmtree, str(_spare_dir), ignore_errors=True)
+        path = _spare_dir / name
+        if not path.exists():
+            _store_cube(path, profile_id)
+        return path
 
 
 def _user_luts() -> Dict[str, Path]:
@@ -318,10 +343,15 @@ def detect_profile(path: str) -> Optional[str]:
 
 # ── ffmpeg ───────────────────────────────────────────────────────────────────
 def _filter_quote(value: str) -> str:
-    """Quote a value for an ffmpeg filtergraph option (spaces, ':' and CJK safe).
-    Inside '…' everything is literal except the quote itself, which is closed,
-    escaped and reopened."""
-    return "'" + value.replace("'", "'\\''") + "'"
+    """Quote a file name for an option of an ffmpeg filter.
+
+    ffmpeg unescapes it twice: when it splits the graph into filters, and again when it
+    splits a filter into its options. The first version covered only the outer one. On
+    Windows, where every path begins with ``C:\\``, ffmpeg then never found the table,
+    and each log clip was imported without a picture or a description.
+    """
+    option = re.sub(r"([\\':])", r"\\\1", value)
+    return "'" + option.replace("'", "'\\''") + "'"
 
 
 def ffmpeg_lut_filter(lut_path: str, matrix: str = "bt709") -> str:
@@ -382,7 +412,12 @@ _UNSAFE_NAME = __import__("re").compile(r"[^\w\-. ()　-鿿]+")
 
 
 class InvalidLUT(ValueError):
-    pass
+    """Why a .cube is refused: a zh-TW template and its values, so the route can
+    send both and the English UI can translate it (apimsg.ApiError)."""
+
+    def __init__(self, key: str, **params):
+        self.key, self.params = key, params
+        super().__init__(key.format(**params))
 
 
 def validate_cube(text: str) -> int:
@@ -395,7 +430,7 @@ def validate_cube(text: str) -> int:
             continue
         head = line.split()[0].upper()
         if head == "LUT_1D_SIZE":
-            raise InvalidLUT("只支援 3D LUT（這是 1D LUT）")
+            raise InvalidLUT("僅支援 3D LUT（此檔為 1D LUT）")
         if head == "LUT_3D_SIZE":
             try:
                 size = int(line.split()[1])
@@ -408,16 +443,16 @@ def validate_cube(text: str) -> int:
             continue
         parts = line.split()
         if len(parts) != 3:
-            raise InvalidLUT("資料列格式錯誤：{0}".format(line[:40]))
+            raise InvalidLUT("資料列格式錯誤：{line}", line=line[:40])
         try:
             [float(p) for p in parts]
         except ValueError:
-            raise InvalidLUT("資料列不是數字：{0}".format(line[:40]))
+            raise InvalidLUT("資料列不是數字：{line}", line=line[:40])
         rows += 1
     if size is None:
         raise InvalidLUT("缺少 LUT_3D_SIZE")
     if rows != size ** 3:
-        raise InvalidLUT("資料列數 {0} ≠ {1}³".format(rows, size))
+        raise InvalidLUT("資料列數 {rows} ≠ {size}³", rows=rows, size=size)
     return size
 
 
@@ -425,11 +460,11 @@ def save_user_lut(filename: str, data: bytes) -> str:
     """Validate and store an uploaded .cube in USER_LUT_DIR. Returns its profile id.
     Same-named file is replaced (re-import an updated vendor LUT)."""
     if len(data) > MAX_USER_LUT_BYTES:
-        raise InvalidLUT("檔案太大（上限 16 MB）")
+        raise InvalidLUT("檔案過大（上限 16 MB）")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise InvalidLUT("不是文字格式的 .cube")
+        raise InvalidLUT("不是文字格式的 .cube 檔")
     validate_cube(text)
     stem = _UNSAFE_NAME.sub("_", Path(filename or "").stem).strip(" ._") or "imported"
     USER_LUT_DIR.mkdir(parents=True, exist_ok=True)

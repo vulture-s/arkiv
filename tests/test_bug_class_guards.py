@@ -229,7 +229,6 @@ KNOWN_NON_ATOMIC_WRITES = {
     "ingest.py:_migrate_storage": 1,
     "ingest.py:_run_apply_aliases": 1,
     "ingest.py:_run_propose_aliases": 1,
-    "ingest.py:main": 1,
     "resolve_plugin/arkiv_resolve.py:download_metadata_csv": 1,
     "resolve_plugin/arkiv_resolve_lan.py:download_metadata_csv": 1,
     "routers/ingest.py:_save_upload_file": 1,

@@ -16,8 +16,14 @@
   import { createExportGuard, downloadedMsg } from '../lib/exportFeedback.js'
   import { t } from '../lib/i18n.js'
   import Thumb from '../lib/Thumb.svelte'
+  import { localTime } from '../lib/localTime.js'
 
   $: theme = $resolvedTheme
+  // what the question was read as (chat.py KNOWN_INTENTS)
+  $: intentLabel = {
+    compilation: $t('尋找片段'), refinement: $t('縮小範圍'), similarity: $t('尋找相似'),
+    analytics: $t('統計'), general: $t('一般問題'),
+  }
   let messages = [] // {role:'user'|'assistant', text, intent?, scenes?:[{id,name,thumb}]}
   let input = ''
   let busy = false
@@ -28,7 +34,7 @@
   let scroller
   let conversations = [] // [{id, title, updated_at, …}] — past chats (newest first)
 
-  const fmtTime = (s) => (s || '').slice(5, 16).replace('T', ' ')
+  const fmtTime = (s) => localTime(s).slice(5, 16)
   const parseSceneIds = (json) => {
     if (!json) return []
     try { const v = JSON.parse(json); return Array.isArray(v) ? v : [] } catch { return [] }
@@ -65,7 +71,7 @@
       messages = rebuilt
       scrollDown()
     } catch (e) {
-      err = e.status === 404 ? $t('找不到這個對話') : e.message
+      err = e.status === 404 ? $t('找不到此對話') : e.message
     }
   }
 
@@ -89,8 +95,8 @@
     } catch { topTags = [] }
   }
   $: suggestions = topTags.length
-    ? topTags.map((name) => $t('找有「{tag}」的鏡頭', { tag: name }))
-    : [$t('找室外的空景'), $t('有人在講話的片段'), $t('最近拍的素材有哪些')]
+    ? topTags.map((name) => $t('尋找有「{tag}」的鏡頭', { tag: name }))
+    : [$t('尋找室外的空景'), $t('有人說話的片段'), $t('最近匯入的素材有哪些')]
   const EXPORTS = ['edl', 'fcpxml', 'srt']
   // Authenticated download — a plain <a href> can't carry the Bearer token, so
   // exports would 401 on a tokened backend (Codex review P2 pattern).
@@ -105,7 +111,7 @@
         pushToast(downloadedMsg(r.filename, r.size))
       } catch (e) {
         console.error('export failed', e)
-        pushToast($t('{fmt} 匯出失敗: {error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
+        pushToast($t('{fmt} 匯出失敗：{error}', { fmt: fmt.toUpperCase(), error: e.message }), 'error')
       }
     })
   }
@@ -184,7 +190,7 @@
       if (e.name === 'AbortError') {
         messages = [...messages, { role: 'assistant', text: $t('（已中斷）'), error: true }]
       } else {
-        err = e.status === 401 ? $t('需要 chat_write token（tailnet）— 本機 loopback 可直接用') : e.message
+        err = e.status === 401 ? $t('從其他電腦使用對話功能，需要具備 chat_write 權限的 token；在此電腦上使用則不需要') : e.message
         messages = [...messages, { role: 'assistant', text: `⚠ ${err}`, error: true }]
       }
     } finally {
@@ -211,7 +217,7 @@
   // first half only, so on an idle chat the key silently did nothing while the
   // same key closed every other screen.
   //
-  // "Leave" here means this view's own exit — the "← 返回素材庫" link, i.e.
+  // "Leave" here means this view's own exit — the "← 回到素材庫" link, i.e.
   // /main-live — not home, the way the dialogs' Esc matches their own
   // ESC · CANCEL button rather than a hardcoded destination.
   //
@@ -240,9 +246,9 @@
   <PageBar title={$t('對話')} back={false}>
     <!-- Same affordance the ingest and offload dialogs use, so Esc looks the same
          everywhere it works. The label is dynamic because Esc genuinely does two
-         different things here: a static "返回素材庫" would be a lie mid-answer,
+         different things here: a static "回到素材庫" would be a lie mid-answer,
          when the key aborts instead of navigating. -->
-    <button class="esc" on:click={() => (busy ? abort() : push('/main-live'))}>ESC · {busy ? $t('中斷回覆') : $t('返回素材庫')}</button>
+    <button class="esc" on:click={() => (busy ? abort() : push('/main-live'))}>ESC · {busy ? $t('中斷回覆') : $t('回到素材庫')}</button>
   </PageBar>
 
   <div class="body">
@@ -259,7 +265,7 @@
           </button>
         {/each}
         {#if convErr}
-          <button class="ak-btn" style="font-size:10.5px;margin:8px 2px;" on:click={loadConversations}>⚠ {$t('讀取紀錄失敗 · 重試')}</button>
+          <button class="ak-btn" style="font-size:10.5px;margin:8px 2px;" on:click={loadConversations}>⚠ {$t('紀錄讀取失敗 · 重試')}</button>
         {:else if conversations.length === 0}
           <Mono dim style="font-size:10.5px;padding:8px 2px;display:block;">{$t('尚無紀錄')}</Mono>
         {/if}
@@ -270,10 +276,10 @@
     <div class="thread" bind:this={scroller} aria-live="polite">
       {#if messages.length === 0}
         <div class="empty">
-          <Eyebrow>arkiv chat</Eyebrow>
-          <div class="ak-display emptytitle">{$t('問你的素材庫。')}</div>
+          <Eyebrow>{$t('對話')}</Eyebrow>
+          <div class="ak-display emptytitle">{$t('向素材庫提問')}</div>
           <Mono dim style="font-size:12px;line-height:1.6;max-width:440px;">
-            {$t('直接用一句話問，例如「找有人在講話的片段」→ 判斷意圖、語意搜尋、回答，並列出符合的片段。')}
+            {$t('以一句話提問，例如「找有人說話的片段」。arkiv 會判斷意圖、進行語意搜尋並回答；若有符合的素材，會一併列出。')}
           </Mono>
           <div class="suggest">
             {#each suggestions as s}
@@ -285,16 +291,16 @@
 
       {#each messages as m}
         <div class="msg {m.role}" class:error={m.error}>
-          <Mono dim style="font-size:9.5px;letter-spacing:0.1em;">
-            {m.role === 'user' ? 'YOU' : 'ARKIV'}{#if m.intent} · {m.intent}{/if}
+          <Mono dim style="font-size:9.5px;letter-spacing:0.1em;text-transform:uppercase;">
+            {m.role === 'user' ? $t('提問') : 'arkiv'}{#if m.intent}{' · '}{intentLabel[m.intent] || m.intent}{/if}
           </Mono>
           <div class="text">{m.text}</div>
           {#if m.scenes && m.scenes.length}
-            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可導出 EDL/FCPXML/SRT 到 Resolve 剪', { n: m.scenes.length })}</Mono>
+            <Mono dim style="font-size:9px;letter-spacing:0.1em;margin-top:4px;display:block;">{$t('候選素材 · {n} 段 · 可匯出 EDL、FCPXML、SRT 供 Resolve 使用', { n: m.scenes.length })}</Mono>
             <div class="scenes">
               {#each m.scenes as sc (sc.id)}
                 <div class="scene">
-                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（grid 過濾成這批相關素材）')}>
+                  <a class="scenelink" href={`#/main-live?ids=${m.scenes.map((s) => s.id).join(',')}&sel=${sc.id}`} title={$t('在素材庫開啟（僅列出這批素材）')}>
                     <div class="scenethumb">
                       {#if sc.thumb}<img src={sc.thumb} alt={sc.name} loading="lazy" />{:else}<Thumb seed={sc.id} kind="video" {theme} />{/if}
                     </div>
@@ -315,14 +321,14 @@
       {/each}
 
       {#if busy}
-        <div class="msg assistant"><Mono dim style="font-size:11px;color:var(--cyan);">● {$t('生成中…')}　<span style="opacity:0.6">{$t('Esc 中斷')}</span></Mono></div>
+        <div class="msg assistant"><Mono style="font-size:11px;color:var(--ink);">● {$t('建立中…')}　<span class="escnote">{$t('Esc 中斷')}</span></Mono></div>
       {/if}
     </div>
 
     <div class="composer">
       <input
         class="ak-input chatinput"
-        placeholder={$t('問你的素材庫…（Enter 送出）')}
+        placeholder={$t('輸入問題…（按 Enter 送出）')}
         bind:value={input}
         on:keydown={onKey}
         disabled={busy}
@@ -334,14 +340,15 @@
 </div>
 
 <style>
-  .artboard { width: 100%; max-width: 1920px; height: 100vh; height: 100dvh; background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
+  .artboard { width: 100%; max-width: 1920px; height: var(--win-h); background: var(--bg); color: var(--ink); display: grid; grid-template-rows: 52px 1fr; overflow: hidden; margin: 0 auto; }
   .grow { flex: 1; }
   /* Verbatim from the ingest/offload dialogs, minus their `margin-left: auto` —
      this topbar already pushes with .grow. Keeping the two in sync matters more
      than saving the duplication: Esc is one gesture and should not look like
      two different controls depending on which screen you are on. */
-  .esc { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; white-space: nowrap; }
+  .esc { font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); background: none; border: none; cursor: pointer; white-space: nowrap; min-height: 24px; }
   .esc:hover { color: var(--ink); }
+  .escnote { color: var(--quiet); }
   .body { display: grid; grid-template-columns: 240px 1fr; min-height: 0; }
   .convs { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
   .convhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--rule); }
@@ -385,7 +392,7 @@
   .exp {
     font-family: var(--ak-mono); font-size: 10px; letter-spacing: 0.06em;
     color: var(--quiet); text-decoration: none; padding: 3px 6px;
-    border: 1px solid var(--rule); line-height: 1.3;
+    border: 1px solid var(--rule); line-height: 1.3; min-height: 24px;
     background: transparent; cursor: pointer; appearance: none;
   }
   .exp:hover { color: var(--ink); border-color: var(--ink); }

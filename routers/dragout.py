@@ -8,8 +8,8 @@ stored (often root-relative) path, so this endpoint hands it over:
   * no IN/OUT (or a window covering the whole clip) → the ORIGINAL file, untouched;
   * an IN/OUT window → a sub-clip in `<project>/.arkiv/dragout/`, reused while it
     exists, swept after 7 days:
-      - up to ACCURATE_MAX_S (2 min): RE-ENCODED, so it starts exactly on IN
-        (Hevin 2026-10-21: 「要剛好從 IN 開始」). VideoToolbox on Apple Silicon
+      - up to ACCURATE_MAX_S (2 min): RE-ENCODED, so it starts exactly on IN.
+        VideoToolbox on Apple Silicon
         (seconds), libx264 elsewhere or when the hardware encoder refuses;
       - longer: ffmpeg stream copy — instant and lossless, but it can only cut on a
         keyframe, so it may start a little before IN (`keyframe_cut: true`, and the
@@ -91,10 +91,10 @@ def drag_source(
     _assert_same_site(request)
     rec = db.get_record_by_id(media_id)
     if not rec:
-        raise HTTPException(404, "找不到這支素材")
+        raise HTTPException(404, "找不到素材")
     src = Path(_resolve_media_path(rec.get("path", "")))
     if not src.is_file():
-        raise HTTPException(404, "原始檔不在原位（NAS 沒有連上，或檔案被移走了）")
+        raise HTTPException(404, "找不到原始檔：NAS 可能未連線，或檔案已移動")
     body = body or DragSourceBody()
     duration = float(rec.get("duration_s") or 0)
     t_in, t_out, has_trim = transcript_time.trim_window(body.in_s, body.out_s, duration)
@@ -131,7 +131,7 @@ def drag_source(
             err = (r.stderr or "").strip()[:200]
             _unlink(tmp)
         else:
-            raise ApiError(500, "子片段切不出來：{error}", error=err)
+            raise ApiError(500, "無法擷取 IN/OUT 片段：{error}", error=err)
         os.replace(str(tmp), str(dst))
     os.utime(str(dst), None)  # a re-drag keeps it out of the next sweep
     return {"path": str(dst), "kind": "subclip", "keyframe_cut": not accurate,

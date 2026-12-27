@@ -51,6 +51,7 @@
             <MediaCard
               {m}
               {theme}
+              fact={m.dur}
               selected={m.id === selectedId}
               hover={m.id === hoverId}
               on:click={() => (selectedId = m.id)}

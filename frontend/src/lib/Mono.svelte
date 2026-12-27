@@ -7,9 +7,13 @@
   // drops them silently — `title=` on <Mono> looked right in the source and simply
   // never reached the DOM.
   export let title = undefined
+  // Same trap, `class=`: the offload page's red "do not format this card" line was
+  // plain white for months because its class never got here.
+  let klass = ''
+  export { klass as class }
 </script>
 
-<span class="ak-mono" class:dim {style} {title}><slot /></span>
+<span class="ak-mono {klass}" class:dim {style} {title}><slot /></span>
 
 <style>
   .dim {

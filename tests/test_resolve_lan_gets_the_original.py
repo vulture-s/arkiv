@@ -165,7 +165,7 @@ def test_a_proxy_never_carries_the_originals_name(server, plugin, old, capsys):
     assert Path(dest).read_bytes() == PROXY
     assert os.path.basename(dest) == "C0001_proxy.mp4"
     assert proxies == ["C0001.MOV"]
-    assert "代理檔" in capsys.readouterr().out
+    assert "低解析度 proxy" in capsys.readouterr().out
 
 
 def test_an_old_server_that_has_the_original_still_works(server, plugin):
@@ -253,7 +253,7 @@ def test_the_window_says_how_many_are_proxies(monkeypatch, plugin):
     monkeypatch.setattr(plugin, "_download_media", download)
     win.tree.selected = {"r0": win.tree.rows[0]}
     win.On.ImportBtn.Clicked(None)
-    assert "代理檔" not in win.Find("StatusLabel").Text
+    assert "proxy" not in win.Find("StatusLabel").Text
     win.tree.selected = {"r0": win.tree.rows[0], "r1": win.tree.rows[1]}
     win.On.ImportBtn.Clicked(None)
-    assert "已匯入 2 個片段，其中 1 個只有低解析代理檔" in win.Find("StatusLabel").Text
+    assert "已匯入 2 支素材，其中 1 支僅有低解析度 proxy" in win.Find("StatusLabel").Text

@@ -75,6 +75,7 @@ class _Body:
         defaults = dict(
             skip_vision=False, refresh=False, recursive=False, max_failures=0,
             skip_failed=False, no_embed=False, whisper_guard=None, language=None,
+            catch_up=True,
         )
         defaults.update(kw)
         self.__dict__.update(defaults)

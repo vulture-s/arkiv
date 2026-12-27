@@ -84,7 +84,7 @@ def test_tone_curve_places_grey_and_white_like_a_709_preview():
 
 
 def test_lut_cache_is_versioned_and_reused(tmp_path, monkeypatch):
-    monkeypatch.setattr(cp, "_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(cp.config, "LUTS_DIR", tmp_path)
     a = cp.lut_file_for("panasonic-vlog")
     assert a and a.startswith(str(tmp_path)) and a.endswith(".cube")
     assert cp.lut_file_for("panasonic-vlog") == a
@@ -151,16 +151,45 @@ def test_lut_chain_appends_after_downscale():
     assert cp.add_lut_to_vf_args(["-vf", "scale=320:-1"], None) == ["-vf", "scale=320:-1"]
 
 
-def test_filter_quote_handles_single_quote():
-    assert cp._filter_quote("it's.cube") == "'it'\\''s.cube'"
+def _read_by_ffmpeg(text, end):
+    """What libavutil's av_get_token() makes of `text`, up to an unquoted character of `end`."""
+    out, i = "", 0
+    while i < len(text) and text[i] not in end:
+        c, i = text[i], i + 1
+        if c == "\\":
+            out, i = out + text[i], i + 1
+        elif c == "'":
+            close = text.index("'", i)
+            out, i = out + text[i:close], close + 1
+        else:
+            out += c
+    return out, text[i:]
+
+
+@pytest.mark.parametrize("path", [
+    r"C:\Users\someone\AppData\Local\arkiv\x.cube",   # every path on Windows
+    r"\\nas\share\x.cube",
+    "/Volumes/Anna's drive/x.cube",
+    "/a:b/x.cube",
+    "/客戶 素材/[a], b; c=d/100%.cube",
+    "it's 'here'",
+])
+def test_ffmpeg_reads_back_the_path_of_the_table(path):
+    """Without ffmpeg, so that it also runs where none is installed: the CI's Windows
+    machine skipped the test below, and on Windows no path ever got through."""
+    graph = cp.ffmpeg_lut_filter(path).split(",lut3d=", 1)[1] + "[o]"
+    options, rest = _read_by_ffmpeg(graph, "[],;")
+    assert rest == "[o]"
+    assert options.startswith("file=")
+    assert _read_by_ffmpeg(options[len("file="):], ":") == (path, "")
 
 
 @pytest.mark.skipif(not shutil.which(config.FFMPEG_PATH or "ffmpeg"), reason="ffmpeg not installed")
 def test_real_ffmpeg_applies_lut_from_a_path_with_spaces_and_cjk(tmp_path, monkeypatch):
     frames = importlib.import_module("frames")
-    lut_dir = tmp_path / "我的 LUT 資料夾"
+    lut_dir = tmp_path / "我的 LUT's 資料夾"
     lut_dir.mkdir()
-    monkeypatch.setattr(cp, "_CACHE_DIR", lut_dir)
+    monkeypatch.setattr(cp.config, "LUTS_DIR", lut_dir)
     lut = cp.lut_file_for("sony-slog3-sgamut3cine")
     clip = tmp_path / "grey.mp4"
     # 18%-grey S-Log3 patch: code value 420/1023 ≈ 0.41 in every channel

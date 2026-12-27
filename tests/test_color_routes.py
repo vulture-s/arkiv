@@ -11,7 +11,7 @@ db = importlib.import_module("db")
 def user_luts(tmp_path, monkeypatch):
     d = tmp_path / "luts"
     monkeypatch.setattr(cp, "USER_LUT_DIR", d)
-    monkeypatch.setattr(cp, "_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(cp.config, "LUTS_DIR", tmp_path / "cache")
     return d
 
 

@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Hero from '../components/Hero.astro';
 import Tour from '../components/Tour.astro';
 import Download from '../components/Download.astro';
-// English landing page (Hevin 2026-10-05: option B — one English entry page,
+// English landing page (one English entry page,
 // not a mirror of every Chinese page). Wording follows README.md so the two
 // English surfaces say the same thing; facts were checked against the code for
 // the Chinese pages on the same day. Deeper reading goes to the English docs.
@@ -78,7 +78,7 @@ const STEPS: [number, number, string][] = [
   <div class="wrap">
     <h2>Your footage stays on your machine</h2>
     <div class="en-feat">
-      <div><h3>Local by default</h3><p>Transcription, vision, indexing and search all run locally. No telemetry, no update check, no online license check. The only automatic internet traffic is downloading public AI models the first time.</p></div>
+      <div><h3>Local by default</h3><p>Transcription, vision, indexing and search all run locally. No telemetry and no online license check; the update check is off until you turn it on. By default, the only automatic internet traffic is downloading public AI models the first time.</p></div>
       <div><h3>MCP is opt-in, and text-only</h3><p>MCP lets an AI assistant query arkiv's text layer: scene descriptions, transcripts, timecodes, tags, filenames and camera metadata (GPS included, if recorded). Video and images never pass through it. If the assistant is a cloud model, that text goes to its provider. It is off unless you configure it.</p></div>
     </div>
   </div>

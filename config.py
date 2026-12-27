@@ -10,7 +10,7 @@ BASE_DIR = Path(__file__).parent
 # Backend product version. Keep in sync with the release tag + frontend
 # version.js at release time. Served by GET /api/version and included in
 # GET /api/health so a user/support can identify the build.
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 
 # Codex Round-2 audit (J3): without bounds, ARKIV_PROXIES_DIR=/etc would have
 # arkiv write generated proxy mp4 files into /etc on every HEVC ingest. Same
@@ -104,9 +104,20 @@ MEDIA_ROOTS = [
     p.strip() for p in os.getenv("ARKIV_MEDIA_ROOTS", "").split(",") if p.strip()
 ]
 TRASH_TTL_DAYS = int(os.getenv("ARKIV_TRASH_TTL_DAYS", "30"))
-# Waveform cache lives under BASE_DIR/waveforms (see routers/media.py waveform);
-# kept here so delete + prune can clean it by media id.
-WAVEFORMS_DIR = BASE_DIR / "waveforms"
+# Waveform peaks, named by media id (routers/media.py). An id only means something inside
+# its own library, so the cache lives there; delete + prune clean it by the same id.
+WAVEFORMS_DIR = _ARKIV_DIR / "waveforms"
+# Where it was before, beside the code and shared by every library opened from this
+# installation. Never read again; "clear waveforms" still empties it.
+OLD_WAVEFORMS_DIR = BASE_DIR / "waveforms"
+# Colour tables made from the published log curves (color_profiles.py) and the timings of
+# the last import (ingest.py). Both used to go beside the code. That folder cannot be
+# written to in an .msi install, when the app runs straight from the .dmg, or for anybody
+# but the person who installed it: there every S-Log3 clip failed to import, and a finished
+# import ended with an error. On a Mac a new file in it also breaks the app's signature.
+# Nothing writes below BASE_DIR any more (tests/test_program_folder_stays_untouched.py).
+LUTS_DIR = _ARKIV_DIR / "luts"
+IMPORT_TIMINGS_PATH = _ARKIV_DIR / "bench_ingest.json"
 # Reviewed library tag alias map (tag_aliases.py) + its proposal staging file.
 # Plain JSON in the project data dir — reviewable, version-controllable, per-project.
 TAG_ALIASES_PATH = _ARKIV_DIR / "tag_aliases.json"
@@ -214,8 +225,9 @@ def _read_vision_num_ctx() -> int:
 OLLAMA_VISION_NUM_CTX = _read_vision_num_ctx()
 
 
-# Caption line width, in CJK units (a Latin char counts as 1/3). 14 is the
-# Netflix zh-Hant spec and subtitle.wrap()'s own default. It used to be hard-coded
+# Caption line width, in CJK units (a Latin char counts as 1/3). 14 is arkiv's own
+# choice and subtitle.wrap()'s default; Netflix's Traditional Chinese guide allows 16.
+# It used to be hard-coded
 # in four places — the engine's default, the CLI flag, and two call sites — which
 # is three chances to disagree.
 def _read_subtitle_max_cjk() -> int:

@@ -10,6 +10,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { ApiError } from '../src/lib/api.js'
+import { loadLocale, localePref } from '../src/lib/i18n.js'
+
+await loadLocale('en')
 
 test('structured detail shows its message, not its JSON', () => {
   const err = new ApiError(403, '/api/projects', {
@@ -55,4 +58,19 @@ test('a body with no detail at all degrades to the bare status line', () => {
   const err = new ApiError(500, '/api/stats', null)
   assert.equal(err.message, 'arkiv API 500 on /api/stats')
   assert.equal(err.code, null)
+})
+
+test('where the server gives a reason, the reason is the whole message', () => {
+  const plain = { detail: '規則的原文字與替換文字相同', detail_key: '規則的原文字與替換文字相同', detail_params: {} }
+  assert.equal(new ApiError(400, '/api/corrections/learn', plain).message, '規則的原文字與替換文字相同')
+  localePref.set('en')
+  try {
+    assert.equal(new ApiError(400, '/api/corrections/learn', plain).message, 'The word and its replacement are the same')
+  } finally {
+    localePref.set('zh-TW')
+  }
+})
+
+test('a page of text that is no JSON keeps the status and the address', () => {
+  assert.equal(new ApiError(502, '/api/stats', 'Bad Gateway').message, 'arkiv API 502 on /api/stats: Bad Gateway')
 })

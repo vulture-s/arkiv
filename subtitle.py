@@ -2,7 +2,7 @@
 
 Re-wraps raw Whisper transcript text into broadcast-style caption lines:
 
-- line length capped in CJK "units" (default 14 — Netflix zh-Hant spec; Latin
+- line length capped in CJK "units" (default 14, arkiv's own choice; Latin
   chars count as 1/3 of a unit, so a line holds ~14 Chinese or ~42 Latin chars);
 - breaks at natural boundaries — CJK punctuation or spaces — and never splits a
   Latin word or separates a number from its measure word (量詞);

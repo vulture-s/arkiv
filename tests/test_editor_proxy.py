@@ -23,8 +23,7 @@ import pathres
 
 @pytest.fixture(autouse=True)
 def _isolated_cache(tmp_path, monkeypatch):
-    import routers.media as rm
-    monkeypatch.setattr(rm, "BASE_DIR", tmp_path / "cache_root")
+    monkeypatch.setattr(config, "WAVEFORMS_DIR", tmp_path / "waveforms")
     yield
 
 
@@ -160,7 +159,7 @@ def test_the_waveform_decodes_the_editor_proxy(
 
     assert r.status_code == 200
     assert seen == [str(proxy)]
-    assert (rm.BASE_DIR / "waveforms" / ("%d_8_e.json" % mid)).exists()
+    assert (config.WAVEFORMS_DIR / ("%d_8_e.json" % mid)).exists()
 
 
 def test_the_arkiv_proxy_still_wins_over_the_editor_one(
@@ -215,8 +214,8 @@ def test_a_corrupt_editor_cache_falls_back_instead_of_500ing(
     proxy = _sidecar(clip)
     _probe(monkeypatch, 12.0)
     import routers.media as rm
-    (rm.BASE_DIR / "waveforms").mkdir(parents=True, exist_ok=True)
-    (rm.BASE_DIR / "waveforms" / ("%d_8_e.json" % mid)).write_text("{not json", encoding="utf-8")
+    config.WAVEFORMS_DIR.mkdir(parents=True, exist_ok=True)
+    (config.WAVEFORMS_DIR / ("%d_8_e.json" % mid)).write_text("{not json", encoding="utf-8")
 
     seen = []
     monkeypatch.setattr(rm, "_compute_waveform",

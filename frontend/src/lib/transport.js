@@ -1,4 +1,4 @@
-// Inspector transport keys — Resolve / Premiere layout (Hevin 2026-10-23: 「根據 DAW 的快捷鍵」).
+// Inspector transport keys — Resolve / Premiere layout.
 // Pure functions so the key map and the J/K/L shuttle can be node-tested; the
 // Inspector owns the player and applies the actions.
 
@@ -49,13 +49,13 @@ export function keyAction(e) {
   }
 }
 
-/** The hint row shown above the waveform: [keys, what it does]. Labels are i18n keys — translated where rendered (Inspector `$t(what)`). */
+/** The hint row shown above the waveform: [keys, what it does]. Both are i18n keys, translated where rendered (Inspector); letters and symbols have no entry and stay as they are. */
 export const KEY_HINTS = [
-  ['Space', '播放'], // i18n-ignore key, translated at render in Inspector
-  ['J K L', '倒轉／停／快轉'], // i18n-ignore key, translated at render in Inspector
+  ['空白鍵', '播放'], // i18n-ignore key, translated at render in Inspector
+  ['J K L', '倒轉／停止／快轉'], // i18n-ignore key, translated at render in Inspector
   ['← →', '逐格'], // i18n-ignore key, translated at render in Inspector
-  ['I O', '設 IN／OUT'], // i18n-ignore key, translated at render in Inspector
-  ['⇧I ⇧O', '跳到 IN／OUT'], // i18n-ignore key, translated at render in Inspector
-  ['/', '播 IN→OUT'], // i18n-ignore key, translated at render in Inspector
+  ['I O', '設定 IN/OUT'], // i18n-ignore key, translated at render in Inspector
+  ['⇧I ⇧O', '跳至 IN/OUT'], // i18n-ignore key, translated at render in Inspector
+  ['/', '播放 IN→OUT'], // i18n-ignore key, translated at render in Inspector
   ['⌥X', '清除'], // i18n-ignore key, translated at render in Inspector
 ]

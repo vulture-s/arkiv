@@ -31,6 +31,7 @@ def test_router_owns_settings_routes_and_helpers():
         ("/api/settings", "GET"),
         ("/api/settings", "PUT"),
         ("/api/settings/{key}", "DELETE"),
+        ("/api/ui-prefs", "PUT"),
     }
     assert hasattr(rs, "SettingsUpdate")            # body model moved with it
     assert hasattr(rs, "_resolve_settings_scope")   # scope helper moved with it

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { POOL_SORTS, DEFAULT_POOL_SORT, loadPoolSort, savePoolSort } from '../src/lib/poolSort.js'
 import { mediaParams } from '../src/lib/shotYear.js'
 
@@ -7,6 +8,7 @@ const mem = (init = {}) => {
   const m = new Map(Object.entries(init))
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }
 }
+const use = (value) => Object.defineProperty(globalThis, 'localStorage', { value, configurable: true })
 
 test('offers shoot-date sorts in both directions', () => {
   const keys = POOL_SORTS.map(([k]) => k)
@@ -15,16 +17,17 @@ test('offers shoot-date sorts in both directions', () => {
 })
 
 test('round-trips the choice and rejects unknown / broken storage', () => {
-  const s = mem()
-  assert.equal(loadPoolSort(s), DEFAULT_POOL_SORT)
-  savePoolSort('shot_old', s)
-  assert.equal(loadPoolSort(s), 'shot_old')
-  savePoolSort('not-a-sort', s)
-  assert.equal(loadPoolSort(s), 'shot_old')
-  assert.equal(loadPoolSort(mem({ 'arkiv.poolsort': 'bogus' })), DEFAULT_POOL_SORT)
-  const throwing = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } }
-  assert.equal(loadPoolSort(throwing), DEFAULT_POOL_SORT)
-  assert.doesNotThrow(() => savePoolSort('name', throwing))
+  use(mem())
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  savePoolSort('shot_old')
+  assert.equal(loadPoolSort(), 'shot_old')
+  savePoolSort('not-a-sort')
+  assert.equal(loadPoolSort(), 'shot_old')
+  use(mem({ 'arkiv.poolsort': 'bogus' }))
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  use({ getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') } })
+  assert.equal(loadPoolSort(), DEFAULT_POOL_SORT)
+  assert.doesNotThrow(() => savePoolSort('name'))
 })
 
 test('mediaParams carries the sort to every page request', () => {
@@ -46,4 +49,20 @@ test('column header click picks a first direction, then toggles', async () => {
   assert.equal(columnArrow('shot', 'shot_new'), '↓')
   assert.equal(columnArrow('name', 'name'), '↑')
   assert.equal(columnArrow('date', 'shot_new'), '')
+  // A search is not in any of the menu's orders, so no column is marked.
+  assert.equal(columnArrow('name', ''), '')
+})
+
+test('a search shows "Relevance", not the order picked for browsing', () => {
+  const live = readFileSync(new URL('../src/routes/MainLive.svelte', import.meta.url), 'utf8')
+  assert.ok(live.includes("orderedBy = r.ranked ? 'match' : 'sort'"), 'the server says whether text ranked the result')
+  const from = live.indexOf("{#if orderedBy === 'sort'}")
+  const menu = live.slice(from, live.indexOf('{/if}', from))
+  assert.ok(from > 0 && menu.includes('bind:value={poolSort}'), 'the menu is there while browsing')
+  assert.match(menu.slice(menu.indexOf("orderedBy === 'match'")), /disabled[^>]*>.*依相關度/)
+  const heads = live.split('\n').filter((line) => line.includes('class="sorth"'))
+  assert.equal(heads.length, 6)
+  for (const head of heads) {
+    assert.ok(head.includes('disabled={!shownSort}') && !head.includes('poolSort'), head.trim().slice(0, 80))
+  }
 })

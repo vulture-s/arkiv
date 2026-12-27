@@ -7,27 +7,37 @@ import { readFileSync } from 'node:fs'
 // .svelte file, so this reads the source order of the markup.
 const src = readFileSync(new URL('../src/lib/Inspector.svelte', import.meta.url), 'utf8')
 const markup = src.slice(src.indexOf('<aside class="inspector"'))
+const METADATA = ">{$t('檔案資訊')}</Eyebrow>"
 
 test('rate buttons come right after the preview, before Metadata', () => {
   const preview = markup.indexOf('<div class="preview"')
   const rate = markup.indexOf('class="ratebtns"')
-  const meta = markup.indexOf('>Metadata</Eyebrow>')
+  const meta = markup.indexOf(METADATA)
   assert.ok(preview >= 0 && rate >= 0 && meta >= 0)
   assert.ok(preview < rate && rate < meta, `order preview=${preview} rate=${rate} metadata=${meta}`)
   assert.equal(markup.split('class="ratebtns"').length - 1, 1, 'rate buttons rendered twice')
 })
 
-test('export / reveal / delete follow Rate under the preview, not the panel bottom', () => {
+test('export / reveal follow Rate under the preview, not the panel bottom', () => {
   const rate = markup.indexOf('class="ratebtns"')
-  const meta = markup.indexOf('>Metadata</Eyebrow>')
-  for (const marker of ['<div class="exports">', 'class="ak-btn reveal"', 'class="ak-btn del"']) {
+  const meta = markup.indexOf(METADATA)
+  for (const marker of ['<div class="exports">', 'class="ak-btn reveal"']) {
     const at = markup.indexOf(marker)
     assert.ok(at > rate && at < meta, `${marker} is not between Rate and Metadata`)
   }
 })
 
+test('delete is the last thing in the panel, away from the export buttons', () => {
+  const del = markup.indexOf('class="ak-btn del"')
+  const lastPane = markup.lastIndexOf('role="tabpanel"')
+  assert.ok(lastPane >= 0 && del > lastPane, `delete=${del} last pane=${lastPane}`)
+  const after = markup.slice(del, markup.indexOf('</aside>'))
+  assert.equal(after.split('<button').length - 1, 0, 'another button comes after delete')
+  assert.equal(markup.split('class="ak-btn del"').length - 1, 1, 'delete rendered twice')
+})
+
 test('export row wraps instead of running off the inspector edge', () => {
-  // 字幕 MARKER overflowed the 340px column by ~87px with no way to reach it.
+  // The last button overflowed the 340px column by ~87px with no way to reach it.
   assert.match(src, /\.exports \{[^}]*flex-wrap: wrap/)
 })
 

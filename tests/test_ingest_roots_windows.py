@@ -192,7 +192,7 @@ def test_ingest_403_tells_the_user_what_to_do(fastapi_client, monkeypatch, tmp_p
     resp = fastapi_client.post("/api/ingest/scan", json={"path": str(blocked)})
     assert resp.status_code == 403
     detail = resp.json()["detail"]
-    assert "不在 arkiv 允許匯入的位置" in detail
+    assert "不在 arkiv 允許匯入的範圍內" in detail
     assert "網路磁碟機" in detail and "額外允許的資料夾" in detail
     assert str(blocked) in detail
     assert str(sandbox) not in detail, "must not list the resolved allowed roots"

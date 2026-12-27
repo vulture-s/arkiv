@@ -7,18 +7,20 @@ import { readFileSync } from 'node:fs'
 const card = readFileSync(new URL('../src/lib/MediaCard.svelte', import.meta.url), 'utf8')
 const topbar = readFileSync(new URL('../src/lib/TopBar.svelte', import.meta.url), 'utf8')
 
-test('selected card frame is an overlay on the gutter, not an inset shadow', () => {
-  // An inset shadow is painted under .thumbarea, so the frame vanished over the
-  // thumbnail and doubled up with the 1px grid gutter beside the meta row.
-  assert.doesNotMatch(card, /\.card\.selected\s*\{[^}]*box-shadow/)
-  assert.match(card, /\.card\.selected::after\s*\{[^}]*inset:\s*-1px[^}]*border:\s*1px solid var\(--invert\)/)
+test("the selected clip's frame stands on the page, off its pictures", () => {
+  // Drawn on a picture it vanished over a bright one.
+  const frame = card.match(/\.card\.selected \.strip::after\s*\{([^}]*)\}/)
+  assert.ok(frame, 'frame rule not found')
+  assert.match(frame[1], /inset:\s*-4px/)
+  assert.match(frame[1], /border:\s*1px solid var\(--invert\)/)
 })
 
-test('corner ticks hang off the card, outside the clipped thumbnail', () => {
-  const thumbarea = card.match(/<div class="thumbarea">([\s\S]*?)\n  <\/div>/)
-  assert.ok(thumbarea, 'thumbarea block not found')
-  assert.doesNotMatch(thumbarea[1], /CornerTick/)
-  assert.match(card, /<\/div>\n  \{#if selected\}\n    <CornerTick/)
+test('corner ticks hang off the strip, outside the part that clips', () => {
+  const pictures = card.match(/<div class="pictures">([\s\S]*?)\n    <\/div>/)
+  assert.ok(pictures, 'pictures block not found')
+  assert.doesNotMatch(pictures[1], /CornerTick/)
+  assert.match(card, /\.pictures \{[^}]*overflow: hidden/)
+  assert.doesNotMatch(card.match(/\.strip \{([^}]*)\}/)[1], /overflow/)
 })
 
 test('top bar carries no padding of its own, so its column rule meets the inspector edge', () => {

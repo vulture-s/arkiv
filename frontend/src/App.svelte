@@ -58,6 +58,6 @@
 
 <style>
   .ak-root {
-    min-height: 100vh;
+    min-height: var(--win-h);
   }
 </style>
