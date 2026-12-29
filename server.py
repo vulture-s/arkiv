@@ -22,6 +22,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import stdio_utf8
+
+stdio_utf8.install()  # before anything prints: see the module
+
 import admin
 import bins as bins_store
 import chat

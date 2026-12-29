@@ -736,6 +736,24 @@ def _kill_ingest_tree(proc) -> None:
 
 
 async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = None):
+    """Run the import and guarantee the screen hears how it ended.
+
+    If the runner itself raises, no `complete` was ever sent: the import screen kept
+    counting as if the run were alive. Report the crash as a finished, failed run,
+    then re-raise so the done-callback still logs the traceback.
+    """
+    try:
+        await _stream_ingest(target, limit, opts)
+    except Exception as exc:
+        await ingest_ws.broadcast({
+            "type": "complete", "ok": None, "skipped": None, "failed": None,
+            "returncode": -1, "halted": None,
+            "error": f"{type(exc).__name__}: {exc}",
+        })
+        raise
+
+
+async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     """Run ingest as a single subprocess, parse stdout for progress."""
     import re, sys
 
@@ -810,6 +828,7 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
     watchdog = asyncio.create_task(_watchdog())
 
     ok, skipped, failed = 0, 0, 0
+    error = None  # ingest.py's own closing "[exit N] why" line (or its [FATAL] one)
     last_total = limit or 0
     # brick 3 structured-protocol state: the in-flight file (so a stage event can
     # be attributed) + running per-stage tallies (PROBED/TRANSCRIBED/… aggregate).
@@ -833,6 +852,10 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
             if not text:
                 continue
             print(f"[ingest-ws] {text}", flush=True)
+
+            why = re.match(r"\[(?:exit \d+|FATAL)\]\s*(.+)", text)
+            if why:
+                error = why.group(1)
 
             # Structured per-stage protocol (brick 3): ingest.py emits one JSON
             # event per line behind the __ARKIV__ sentinel. This fully replaces the
@@ -924,6 +947,7 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
     await ingest_ws.broadcast({
         "type": "complete", "ok": ok, "skipped": skipped, "failed": failed,
         "returncode": rc,
+        "error": error if rc else None,
         # Carried on `complete` as well as the earlier `halted`: a client that
         # connected late, or missed the event, must still learn this run was cut
         # short rather than read a partial result as a finished one.

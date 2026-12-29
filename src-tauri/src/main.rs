@@ -295,6 +295,10 @@ fn spawn_backend(spec: &Spec, root: &Path, port: u16) -> std::io::Result<Child> 
     .env("ARKIV_PROJECT_ROOT", root)
     .env("ARKIV_PORT", port.to_string())
     .env("ARKIV_TRUST_LOOPBACK", "1")
+    // backend.log is a file, so on Windows Python would write it in the ANSI
+    // codepage (cp950) and raise on characters that codepage lacks. Inherited
+    // by every Python child the backend starts.
+    .env("PYTHONIOENCODING", "utf-8:replace")
     // Without this the bundled app cannot find ffmpeg (Homebrew is not on
     // a Finder-launched process's PATH), and faster-whisper's bare
     // `ffmpeg` call takes the whole batch down with [Errno 2].
