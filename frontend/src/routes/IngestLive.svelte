@@ -28,6 +28,7 @@
   import Eyebrow from '../lib/Eyebrow.svelte'
   import { resolvedTheme } from '../lib/prefs.js'
   import { t, apiText } from '../lib/i18n.js'
+  import { importFailed, rowState } from '../lib/importOutcome.js'
 
   $: theme = $resolvedTheme
   const BASE = import.meta.env?.VITE_API_URL ?? ''
@@ -63,6 +64,7 @@
   let embedStatus = null
   let err = ''
   let startedAt = 0 // ms — set when the run's 'start' event arrives (for elapsed)
+  let endedAt = 0 // ms — freezes the elapsed clock once the run is over
   let joinedLate = false // true when startedAt was seeded by a mid-run join, not 'start'
   let now = Date.now() // kept fresh by the 1s tick; seeded so countdowns never read 0
   let tick = null
@@ -93,7 +95,7 @@
     { head: 'TRANSCRIBE', si: 1 },
     { head: 'TAG', si: 4 },
   ]
-  const stageText = { done: 'OK', running: 'RUN', queued: '·' }
+  const stageText = { done: 'OK', running: 'RUN', stopped: 'STOP', queued: '·' }
 
   const wsUrl = () => {
     // /ws/ingest requires ingest_write; a WebSocket can't send an Authorization
@@ -149,6 +151,9 @@
         files = {}
         stageCounts = {}
         complete = null
+        halted = null
+        err = ''
+        endedAt = 0
         startedAt = Date.now()
         joinedLate = false
         pushLog(`start · ${total} files`)
@@ -176,13 +181,16 @@
           ? $t('HALTED · 已 {idle} 分鐘沒有進度（門檻 {stall} 分）', { idle: Math.round(msg.idle_s / 60), stall: Math.round(msg.stall_s / 60) })
           : $t('HALTED · 已跑 {elapsed} 分，超過上限 {budget} 分', { elapsed: Math.round(msg.elapsed_s / 60), budget: Math.round(msg.budget_s / 60) }))
       } else if (msg.type === 'complete') {
-        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed }
+        complete = { ok: msg.ok, skipped: msg.skipped, failed: msg.failed, returncode: msg.returncode, error: msg.error }
         busy = false
+        endedAt = Date.now()
+        err = '' // e.g. the "already running" refusal from while this run was live
         serverRunning = false
         // A late-joining client never saw the 'halted' event; without this it
         // would read a cut-short run as a finished one.
         if (msg.halted && !halted) halted = { reason: msg.halted }
-        pushLog(`complete · ok=${msg.ok} skipped=${msg.skipped} failed=${msg.failed}`)
+        pushLog(importFailed(complete, halted) ? `failed · ${msg.error || `exit ${msg.returncode}`}`
+          : `complete · ok=${msg.ok} skipped=${msg.skipped} failed=${msg.failed}`)
         loadEmbedStatus()
       }
     }
@@ -199,6 +207,7 @@
       // The run ended while we were not listening. Its tallies are gone with the
       // missed event, so say that instead of inventing numbers.
       busy = false
+      endedAt = Date.now()
       if (!complete && !halted) complete = { missed: true }
     }
   }
@@ -241,6 +250,8 @@
     } finally {
       triggering = false
     }
+    // Refused because one is already running: show that run, not the empty form.
+    if (err) reconcileBusy()
   }
 
   // Rebuild the semantic index — independent of the ingest WS (plain POST,
@@ -294,14 +305,15 @@
   $: doneCount = rows.filter((r) => r.status === 'done').length
   $: pct = total ? Math.round((doneCount / total) * 100) : 0
   $: remaining = Math.max(0, total - rows.length)
-  $: active = busy || rows.length > 0 || complete
+  $: active = busy || serverRunning || rows.length > 0 || complete
+  $: failed = importFailed(complete, halted)
   // Real aggregate metrics from the stage tally (mock's PROBED/TRANSCRIBED/TAGGED).
   $: metrics = [
     ['PROBED', stageCounts.probe || 0],
     ['TRANSCRIBED', stageCounts.transcribe || 0],
     ['TAGGED', stageCounts.vision || 0],
   ]
-  $: elapsed = startedAt && now ? (joinedLate ? '+' : '') + fmtDur(now - startedAt) : ''
+  $: elapsed = startedAt && now ? (joinedLate ? '+' : '') + fmtDur((endedAt || now) - startedAt) : ''
 
   function fmtDur(ms) {
     const s = Math.floor(ms / 1000)
@@ -377,7 +389,8 @@
               <Mono style="font-size:13px;font-weight:500;display:block;margin-top:4px;">{path || '— folder import in progress —'}</Mono>
               <Mono dim style="font-size:10.5px;display:block;margin-top:2px;">
                 {#if complete && complete.missed}{$t('已結束 · 結束時連線中斷，結果請到素材庫查看')}
-                {:else if complete}done · ok={complete.ok} skip={complete.skipped} fail={complete.failed}
+                {:else if failed && complete.ok == null}{$t('匯入失敗')}
+                {:else if complete}{failed ? $t('匯入失敗') : 'done'} · ok={complete.ok} skip={complete.skipped} fail={complete.failed}
                 {:else}{remaining} queued · {rows.length} seen{/if}
               </Mono>
               {#if serverRunning && !complete && !halted}
@@ -435,6 +448,16 @@
           </div>
         {/if}
 
+        {#if failed}
+          <div class="haltbox" role="alert">
+            <Mono style="font-size:11px;font-weight:600;display:block;">{$t('匯入失敗')}</Mono>
+            <Mono dim style="font-size:10.5px;line-height:1.65;display:block;overflow-wrap:anywhere;">
+              {complete.error || `exit ${complete.returncode}`}
+              <br/>{$t('已完成的素材都在素材庫裡。完整紀錄在素材庫資料夾的 logs/backend.log。')}
+            </Mono>
+          </div>
+        {/if}
+
         <div class="aggwrap">
           <div class="aggrow"><Mono dim style="font-size:10px;">AGGREGATE</Mono><Mono style="font-size:11px;font-weight:600;color:var(--cyan);">{pct}%</Mono></div>
           <div class="aggbar"><div class="aggfill" style="width:{pct}%;"></div><div class="aggmark" style="left:{pct}%;"></div></div>
@@ -465,7 +488,7 @@
               <div class="qrow" class:done={r.status === 'done'} style="grid-template-columns:{cols};">
                 <Mono style="font-size:11.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{r.filename}</Mono>
                 {#each COLS as c}
-                  {@const st = r.status === 'skipped' ? 'skipped' : colState(c.si, r)}
+                  {@const st = r.status === 'skipped' ? 'skipped' : rowState(colState(c.si, r), !!(complete || halted))}
                   <span class="stage {st}">{r.status === 'skipped' ? 'SKIP' : stageText[st]}</span>
                 {/each}
                 <div class="pbar"><div class="pfill" class:full={rowPct(r) === 100} style="width:{rowPct(r)}%;"></div></div>
@@ -553,6 +576,7 @@
   .stage { font-family: var(--ak-mono); font-size: 10.5px; letter-spacing: 0.08em; padding: 2px 6px; width: fit-content; text-align: center; line-height: 1.1; color: var(--quiet); font-weight: 400; border: 1px solid var(--rule); }
   .stage.done { color: var(--ink); font-weight: 600; border-color: var(--ink); }
   .stage.running { color: var(--cyan); font-weight: 700; border-color: var(--cyan); }
+  .stage.stopped { color: var(--ink); border-style: dashed; border-color: var(--ink); }
   .stage.skipped { color: var(--quiet); border-style: dashed; }
   .pbar { position: relative; height: 3px; background: var(--surface-3); }
   .pfill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cyan); transition: width 0.2s; }

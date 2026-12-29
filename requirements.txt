@@ -68,6 +68,10 @@ whisper-guard>=0.3.3   # >=0.3.3: sparse-window silence drop (0.3.2: no_speech r
 #   No GPU needed, slower but works everywhere
 #
 faster-whisper>=1.2.1;platform_system!="Darwin"
+# PyAV 19 removed av.open(metadata_errors=...), which faster-whisper 1.2.1 (the newest
+# release, declares only av>=11) still passes: every transcription raised TypeError on
+# Python >=3.12. Drop the cap once a faster-whisper release stops passing it.
+av<19;platform_system!="Darwin"
 mlx-whisper>=0.4;platform_system=="Darwin"
 
 # ── MCP server (Phase 14) — optional ─────────────────────

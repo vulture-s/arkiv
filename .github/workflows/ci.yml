@@ -440,6 +440,22 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build image
         run: docker build -t arkiv:ci .
+      # The only per-PR job with the real faster-whisper + PyAV pair installed (the
+      # test suite fakes them). PyAV 19 broke every transcription while all of it was
+      # green: importing works, decoding raised TypeError. So decode a real second.
+      - name: Audio decode smoke (faster-whisper + PyAV)
+        run: |
+          docker run --rm -i --entrypoint python arkiv:ci - <<'PY'
+          import io, wave
+          from faster_whisper.audio import decode_audio
+          buf = io.BytesIO()
+          with wave.open(buf, "wb") as w:
+              w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000))
+          buf.seek(0)
+          n = len(decode_audio(buf))
+          assert n == 16000, n
+          print("ok: decoded", n, "samples")
+          PY
       - name: Boot smoke (arkiv /api/stats via loopback — ollama not required)
         run: |
           docker run -d --name arkiv-ci arkiv:ci
