@@ -735,6 +735,18 @@ def _kill_ingest_tree(proc) -> None:
         pass
 
 
+def _run_notice(ev: dict) -> Optional[dict]:
+    """A `notice` event of ingest.py as the sentence the import screen shows.
+    None for a code this version does not know."""
+    if ev.get("code") != "whisper_cpu":
+        return None
+    reason = str(ev.get("reason") or "")
+    if ev.get("requested"):
+        return api_msg("你指定的裝置（{device}）無法使用，語音辨識改用 CPU，會慢很多。原因：{reason}",
+                       device=str(ev.get("device") or ""), reason=reason)
+    return api_msg("這台電腦的顯示卡無法用於語音辨識，改用 CPU，會慢很多。原因：{reason}", reason=reason)
+
+
 async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = None):
     """Run the import and guarantee the screen hears how it ended.
 
@@ -829,6 +841,7 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
 
     ok, skipped, failed = 0, 0, 0
     error = None  # ingest.py's own closing "[exit N] why" line (or its [FATAL] one)
+    notice = None  # something about the whole run the user should know (_run_notice)
     last_total = limit or 0
     # brick 3 structured-protocol state: the in-flight file (so a stage event can
     # be attributed) + running per-stage tallies (PROBED/TRANSCRIBED/… aggregate).
@@ -870,12 +883,19 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
                 if not isinstance(ev, dict):
                     continue
                 t, status = ev.get("t"), ev.get("status")
-                if t == "file" and status == "start":
+                if t == "notice":
+                    notice = _run_notice(ev) or notice
+                    if notice:
+                        await ingest_ws.broadcast({"type": "notice", **notice})
+                elif t == "file" and status == "start":
                     cur_idx, cur_total, cur_file = int(ev.get("index", 0)), int(ev.get("total", 0)), ev.get("file", "")
                     last_total = max(last_total, cur_total)
                     await ingest_ws.broadcast({
                         "type": "file", "index": cur_idx, "total": cur_total,
                         "filename": cur_file, "status": "transcribing",
+                        # Repeated per file: a screen opened after the models
+                        # loaded never got the event above.
+                        "notice": notice,
                     })
                 elif t == "stage":
                     st = ev.get("stage", "")
@@ -928,7 +948,7 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
                 fm = re.search(r"Processing (\d+)", text)
                 if fm:
                     last_total = max(last_total, int(fm.group(1)))
-                    await ingest_ws.broadcast({"type": "start", "total": int(fm.group(1))})
+                    await ingest_ws.broadcast({"type": "start", "total": int(fm.group(1)), "notice": notice})
 
         await proc.wait()
     finally:

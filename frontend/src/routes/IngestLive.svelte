@@ -27,7 +27,7 @@
   import Mono from '../lib/Mono.svelte'
   import Eyebrow from '../lib/Eyebrow.svelte'
   import { resolvedTheme } from '../lib/prefs.js'
-  import { t, apiText } from '../lib/i18n.js'
+  import { t, locale, apiText } from '../lib/i18n.js'
   import { importFailed, rowState } from '../lib/importOutcome.js'
 
   $: theme = $resolvedTheme
@@ -47,6 +47,8 @@
   // different words: 'stall' = no output for the threshold, probably wedged;
   // 'budget' = still talking but past the estimated cap, probably just slow.
   let halted = null // {reason, idle_s, elapsed_s, stall_s, budget_s}; reason ∈ stall | budget | cancelled
+  // {message, …} about the whole run, e.g. speech recognition fell back to the CPU.
+  let notice = null
   // Is an import running on the server right now? Set by the stream's own events
   // and reconciled against /api/library/busy on every (re)connect — the server
   // sends no snapshot on connect, so a 'complete' that fired while the socket was
@@ -146,7 +148,12 @@
       let msg
       try { msg = JSON.parse(ev.data) } catch { return }
       if (msg.type === 'start' || msg.type === 'file' || msg.type === 'stage') serverRunning = true
-      if (msg.type === 'start') {
+      if (msg.notice) notice = msg.notice
+      if (msg.type === 'notice') {
+        notice = msg
+        pushLog(apiText(msg))
+      } else if (msg.type === 'start') {
+        notice = msg.notice || null
         total = msg.total || 0
         files = {}
         stageCounts = {}
@@ -421,6 +428,7 @@
           </div>
         {/if}
         {#if err}<Mono style="font-size:11px;color:var(--ink);margin-top:8px;display:block;">⚠ {err}</Mono>{/if}
+        {#if notice}<Mono style="font-size:11px;color:var(--ink);margin-top:8px;display:block;overflow-wrap:anywhere;">⚠ {$locale && apiText(notice)}</Mono>{/if}
 
         {#if halted}
           <!-- The run was stopped by the server-side watchdog. This has to be

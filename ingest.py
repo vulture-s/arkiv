@@ -2361,6 +2361,8 @@ def main():
     # Warm up models before batch processing
     print("Warming up models...", flush=True)
     tr.warm_up()
+    if tr.device_fallback:
+        _emit_progress({"t": "notice", "code": "whisper_cpu", **tr.device_fallback})
     tr.warm_up_ollama()
     print("")
 

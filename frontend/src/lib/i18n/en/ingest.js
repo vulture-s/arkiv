@@ -272,6 +272,8 @@ export default {
   '已結束 · 結束時連線中斷，結果請到素材庫查看': 'Finished · the connection was down when it ended; check the library for the result',
   '停止中…': 'Stopping…',
   '匯入失敗': 'Import failed',
+  '你指定的裝置（{device}）無法使用，語音辨識改用 CPU，會慢很多。原因：{reason}': 'The device you set ({device}) could not be used. Speech recognition is running on the CPU instead and will be much slower. Reason: {reason}',
+  '這台電腦的顯示卡無法用於語音辨識，改用 CPU，會慢很多。原因：{reason}': 'This computer’s graphics card could not be used for speech recognition. It is running on the CPU instead and will be much slower. Reason: {reason}',
   '已完成的素材都在素材庫裡。完整紀錄在素材庫資料夾的 logs/backend.log。': 'Clips that finished are in the library. The full log is logs/backend.log in the library folder.',
   '停止匯入': 'Stop import',
   '匯入已停止 · 手動停止': 'Import stopped · stopped by you',
