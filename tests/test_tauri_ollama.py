@@ -110,6 +110,28 @@ def test_the_children_are_reaped_not_just_signalled():
     assert tail.count("child.wait()") == 2
 
 
+def test_windows_stops_what_the_children_started_and_does_it_first():
+    """`child.kill()` ends one process on Windows. taskkill /T finds the rest through
+    the parent, so it has to run while the parent is still there."""
+    src = _src()
+    body = src.split("fn stop_descendants", 1)[1].split("\n}", 1)[0]
+    assert '"taskkill"' in body and '"/T"' in body and "CREATE_NO_WINDOW" in body
+    kills = [i for i in range(len(src)) if src.startswith("let _ = child.kill();", i)]
+    assert len(kills) == 3
+    for i in kills:
+        assert "stop_descendants(&child);" in src[i - 80:i]
+
+
+def test_closing_the_window_asks_but_cannot_be_trapped():
+    src = _src()
+    handler = src.split("CloseRequested { api, .. }", 1)[1].split(".invoke_handler", 1)[0]
+    assert "asking.swap(true" in handler      # a second close goes through
+    assert "thread::spawn" in handler         # a slow backend cannot freeze the window
+    ask = src.split("fn ask_then_close", 1)[1].split("\n}", 1)[0]
+    assert "try_lock()" in ask and "Duration::from_millis(1500)" in ask
+    assert "None => true" in ask              # no answer = close
+
+
 def test_taking_the_child_out_of_state_keeps_it_idempotent():
     """Both events can fire on one quit; the second must find nothing to kill."""
     tail = _src().split(".run(|app_handle, event|", 1)[1]

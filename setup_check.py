@@ -145,16 +145,17 @@ def transcribe_device(hw: Dict[str, Any]) -> Dict[str, str]:
     """The device transcription will really run on, and why.
 
     Mirrors transcribe.py rather than re-deciding: Apple Silicon → mlx-whisper
-    (Metal); elsewhere faster-whisper on ARKIV_WHISPER_DEVICE (default cuda). A
-    machine with no NVIDIA GPU left on the cuda default fails at the first ingest,
-    so that combination is reported as a problem here, before it happens.
+    (Metal); elsewhere faster-whisper on ARKIV_WHISPER_DEVICE (default cuda). With
+    no NVIDIA GPU, transcribe.warm_up() falls back to the CPU by itself, but that is
+    several times slower, so it is still flagged here, before the first ingest.
     """
     if hw.get("apple_silicon"):
         return {"device": "mlx", "label": "Apple Silicon（Metal）", "ok": "true", "note": ""}
     dev = os.getenv("ARKIV_WHISPER_DEVICE", "cuda").strip().lower()
     if dev == "cuda" and not (hw.get("gpu") or {}).get("name"):
-        return {"device": "cuda", "label": "NVIDIA CUDA", "ok": "false",
-                "note": "沒偵測到 NVIDIA 顯示卡：請把 ARKIV_WHISPER_DEVICE 設成 cpu（會慢很多）"}
+        return {"device": "cpu", "label": "CPU", "ok": "false",
+                "note": "沒偵測到 NVIDIA 顯示卡：語音辨識會自動改用 CPU，會慢很多，不用另外設定。"
+                        "想省掉每次先試顯示卡的時間，可以把 ARKIV_WHISPER_DEVICE 設成 cpu"}
     if dev == "cpu":
         return {"device": "cpu", "label": "CPU", "ok": "true", "note": "轉錄會比 GPU 慢數倍"}
     return {"device": dev, "label": "NVIDIA CUDA" if dev == "cuda" else dev, "ok": "true", "note": ""}

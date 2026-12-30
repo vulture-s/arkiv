@@ -55,11 +55,12 @@ export function modelRows(setup) {
   return rows
 }
 
-/** Problems that stop ingest outright, in the order the user should fix them. */
+/** What to know before the first ingest: no ffmpeg stops it, no usable graphics card
+ *  makes it slow. In the order the user should look at them. */
 export function blockers(setup) {
   if (!setup) return []
   const out = []
   if (!setup.ffmpeg) out.push(tr('沒有 ffmpeg——匯入需要它。安裝：{cmd}', { cmd: ffmpegHint(setup.hardware?.os) }))
-  if (setup.transcribe && setup.transcribe.ok === 'false') out.push(setup.transcribe.note)
+  if (setup.transcribe && setup.transcribe.ok === 'false') out.push(tr(setup.transcribe.note))
   return out
 }

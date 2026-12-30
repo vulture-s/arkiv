@@ -217,9 +217,10 @@ export const getChatHistory = (id, limit = 200, opts) =>
 
 // POST /api/ingest/scan {path} — quick scan, no processing. Returns
 // {total, new, manifest:{video,audio,unsupported,total_size_mb}, files:[…]}.
-// Powers the setup dialog's MANIFEST panel. Requires ingest_write.
-export const scanMedia = (path, opts) =>
-  req('/api/ingest/scan', { method: 'POST', body: { path }, ...opts })
+// Powers the setup dialog's MANIFEST panel. Requires ingest_write. `run` =
+// {limit, refresh}: the options that decide which files the time limit is for.
+export const scanMedia = (path, run = {}, opts) =>
+  req('/api/ingest/scan', { method: 'POST', body: { path, ...run }, ...opts })
 
 // GET /api/ingest/engines (brick 4) — real transcription picker options:
 // {whisper_modes:[{mode,name}], default_mode, languages:[{code,label}]}.

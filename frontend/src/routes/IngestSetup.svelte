@@ -96,10 +96,30 @@
     }
     err = ''; notice = ''; scanning = true; manifest = null; estimate = null
     try {
-      const d = await api.scanMedia(path.trim())
+      estimateFor = runKey
+      const d = await api.scanMedia(path.trim(), runScope())
       manifest = d.manifest; total = d.total; fresh = d.new; estimate = d.estimate || null
       if (total === 0) notice = $t('這個資料夾沒有可匯入的媒體檔。')
     } catch (e) { err = e.message } finally { scanning = false }
+  }
+
+  // `limit` and Refresh decide which files the run touches, so the time limit
+  // shown has to follow them. Durations are cached on the server: this is quick.
+  const runScope = () => ({ limit: Number(limit) || 0, refresh: opts.refresh })
+  $: runKey = `${Number(limit) || 0}|${opts.refresh}`
+  let estimateFor = null
+  let estimateTimer
+  $: if (manifest && !scanning && runKey !== estimateFor) {
+    estimateFor = runKey
+    clearTimeout(estimateTimer)
+    estimateTimer = setTimeout(updateEstimate, 400)
+  }
+  async function updateEstimate() {
+    const key = runKey
+    try {
+      const d = await api.scanMedia(path.trim(), runScope())
+      if (key === runKey && manifest) estimate = d.estimate || null
+    } catch (e) { estimate = null }
   }
 
   async function start() {
@@ -314,7 +334,7 @@
               <div class="estrow"><span>{$t('約需')}</span><Mono>{hhmm(estimate.seconds)}</Mono></div>
               <div class="estrow dim"><span>{$t('上限')}</span><Mono dim>{hhmm(estimate.budget_s)}</Mono></div>
               <Mono dim style="font-size:9.5px;line-height:1.5;display:block;margin-top:4px;">
-                {$t('依 {probed}/{of} 支的實際時長推算（成本由視覺分析的 幀數決定，不是由檔案數）。超過上限或連續 {stall}沒有進度會停止並告知原因； 已完成的素材都會留在庫裡，重跑接續。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
+                {$t('依 {probed}/{of} 支的實際時長推算（素材越長、要分析的畫面越多，就越久）。超過上限或連續 {stall}沒有進度會停止並告知原因； 已完成的素材都會留在庫裡，重跑接續。', { probed: estimate.probed, of: estimate.of, stall: hhmm(estimate.stall_s) })}
               </Mono>
             {:else}
               <span class="pend">{$t('掃描後顯示')}</span>

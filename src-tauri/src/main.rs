@@ -20,10 +20,12 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Holds the spawned backend so we can kill it on exit.
 struct Backend(Mutex<Option<Child>>);
@@ -348,10 +350,10 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 
 /// Minimal HTTP/1.0 GET against the local backend; returns the body.
 /// No HTTP client crate for one loopback request whose answer is a short JSON.
-fn http_get_body(port: u16, path: &str) -> Option<String> {
+fn http_get_body(port: u16, path: &str, read_timeout: Duration) -> Option<String> {
     let addr = format!("127.0.0.1:{port}").parse().ok()?;
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).ok()?;
-    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = s.set_read_timeout(Some(read_timeout));
     write!(s, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n").ok()?;
     let mut buf = String::new();
     s.read_to_string(&mut buf).ok()?;
@@ -362,10 +364,124 @@ fn http_get_body(port: u16, path: &str) -> Option<String> {
     Some(body.to_string())
 }
 
+/// On Windows, stop everything a child started. Call before `child.kill()`: once the
+/// child is gone, Windows can no longer say what belonged to it.
+///
+/// `Child::kill()` ends one process. On macOS and Linux an import notices that the
+/// backend is gone and stops itself (orphan_guard.py), but on Windows it used to run
+/// on without a window, holding the graphics memory the next import needs. The same
+/// goes for the model runner `ollama serve` starts. orphan_guard.py now covers
+/// Windows too, for the case where this process is killed and never gets here.
+fn stop_descendants(child: &Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args(["/F", "/T", "/PID", &child.id().to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+}
+
 fn kill_backend(app: &tauri::AppHandle) {
     if let Some(mut child) = app.state::<Backend>().0.lock().unwrap().take() {
+        stop_descendants(&child);
         let _ = child.kill();
         let _ = child.wait(); // reap, don't leave a zombie
+    }
+}
+
+/// Where the "close while something is running?" question stands.
+#[derive(Default)]
+struct Closing {
+    /// The backend is being asked, or the question is on screen.
+    asking: AtomicBool,
+    /// Answered (or nothing to ask): the next close request goes through.
+    confirmed: AtomicBool,
+}
+
+/// The question for a `/api/library/busy` answer; None when nothing is running.
+/// In both languages: the UI language lives in the page, and a page that hangs must
+/// not be able to keep the window from closing.
+fn close_question(busy_body: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(busy_body).ok()?;
+    if v["busy"] != true {
+        return None;
+    }
+    let has = |job: &str| v["jobs"].as_array().is_some_and(|a| a.iter().any(|j| j == job));
+    let (zh, en) = if has("ingest") {
+        ("匯入", "An import")
+    } else if has("offload") {
+        ("拷卡", "A card copy")
+    } else {
+        ("有工作", "A task")
+    };
+    Some(format!(
+        "{zh}還在進行。現在關閉會停止它，正在處理的那一支要重做；已經完成的都會留著。\n\n\
+         {en} is still running. Closing now stops it. The clip in progress has to be redone; \
+         everything finished is kept."
+    ))
+}
+
+/// Ask before closing while a job runs. Runs on its own thread, because the backend
+/// may take a moment to answer. No quick answer means close: never trap the user.
+fn ask_then_close(app: tauri::AppHandle) {
+    // Held during a library switch, which only starts when nothing is running.
+    let port = app.try_state::<Library>().and_then(|l| l.0.try_lock().ok().map(|st| st.port));
+    let question = port
+        .and_then(|p| http_get_body(p, "/api/library/busy", Duration::from_millis(1500)))
+        .and_then(|body| close_question(&body));
+    let close = match question {
+        None => true,
+        Some(text) => {
+            let mut dialog = app
+                .dialog()
+                .message(text)
+                .title("arkiv")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    "停止並關閉 Stop and close".into(),
+                    "繼續執行 Keep running".into(),
+                ));
+            if let Some(w) = app.get_webview_window("main") {
+                dialog = dialog.parent(&w);
+            }
+            dialog.blocking_show()
+        }
+    };
+    let closing = app.state::<Closing>();
+    if close {
+        closing.confirmed.store(true, Ordering::SeqCst);
+        match app.get_webview_window("main") {
+            Some(w) if w.close().is_ok() => {}
+            _ => app.exit(0),
+        }
+    }
+    closing.asking.store(false, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod close_question_tests {
+    use super::*;
+
+    #[test]
+    fn asks_only_when_something_runs() {
+        assert_eq!(close_question(r#"{"busy":false,"jobs":[]}"#), None);
+        assert_eq!(close_question("not json"), None);
+        assert!(close_question(r#"{"busy":true,"jobs":["ingest"]}"#).unwrap().starts_with("匯入還在進行"));
+        assert!(close_question(r#"{"busy": true, "jobs": ["model_pull"]}"#).unwrap().starts_with("有工作還在進行"));
+    }
+
+    #[test]
+    fn a_backend_that_does_not_answer_is_given_up_on_quickly() {
+        let silent = TcpListener::bind("127.0.0.1:0").unwrap(); // accepts, never replies
+        let port = silent.local_addr().unwrap().port();
+        let t0 = Instant::now();
+        assert_eq!(http_get_body(port, "/api/library/busy", Duration::from_millis(200)), None);
+        assert!(t0.elapsed() < Duration::from_secs(2));
     }
 }
 
@@ -421,7 +537,7 @@ fn switch_library(app: tauri::AppHandle, path: String) -> Result<String, String>
     if same_dir(&st.active, &target) {
         return Ok(format!("http://127.0.0.1:{}", st.port));
     }
-    match http_get_body(st.port, "/api/library/busy") {
+    match http_get_body(st.port, "/api/library/busy", Duration::from_secs(3)) {
         Some(body) if body.contains("\"busy\":true") => {
             return Err(format!("有工作正在進行，等它完成再切換素材庫：{body}"));
         }
@@ -516,6 +632,22 @@ fn main() {
         .plugin(tauri_plugin_drag::init())
         .manage(Backend(Mutex::new(None)))
         .manage(Ollama(Mutex::new(None)))
+        .manage(Closing::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let closing = app.state::<Closing>();
+                // `swap`: a second close while the first is still being answered
+                // goes through, so nothing here can hold the window open.
+                if !closing.confirmed.load(Ordering::SeqCst)
+                    && !closing.asking.swap(true, Ordering::SeqCst)
+                {
+                    api.prevent_close();
+                    let app = app.clone();
+                    std::thread::spawn(move || ask_then_close(app));
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![library_state, switch_library])
         .setup(|app| {
             let port = free_port();
@@ -603,6 +735,7 @@ fn main() {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
                     if let Some(state) = app_handle.try_state::<Backend>() {
                         if let Some(mut child) = state.0.lock().unwrap().take() {
+                            stop_descendants(&child);
                             let _ = child.kill();
                             let _ = child.wait(); // reap, don't leave a zombie
                         }
@@ -612,6 +745,7 @@ fn main() {
                     // possibly serving something else — is left alone.
                     if let Some(state) = app_handle.try_state::<Ollama>() {
                         if let Some(mut child) = state.0.lock().unwrap().take() {
+                            stop_descendants(&child);
                             let _ = child.kill();
                             let _ = child.wait();
                         }

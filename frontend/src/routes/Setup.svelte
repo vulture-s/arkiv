@@ -121,7 +121,7 @@
           <Mono dim>{$t('處理器')}</Mono><Mono>{hw.cpu} · {$t('{n} 核', { n: hw.cores })}</Mono>
           <Mono dim>{$t('記憶體')}</Mono><Mono>{hw.ram_gb != null ? `${hw.ram_gb} GB` : $t('不明')}</Mono>
           <Mono dim>{$t('顯示卡')}</Mono><Mono>{hw.gpu ? `${hw.gpu.name}${hw.gpu.vram_gb && !hw.apple_silicon ? ` · ${hw.gpu.vram_gb} GB` : ''}` : $t('沒有偵測到獨立顯示卡')}</Mono>
-          <Mono dim>{$t('轉錄裝置')}</Mono><Mono>{setup.transcribe.label}{setup.transcribe.note ? ` — ${setup.transcribe.note}` : ''}</Mono>
+          <Mono dim>{$t('轉錄裝置')}</Mono><Mono>{setup.transcribe.label}{setup.transcribe.note ? ` — ${$t(setup.transcribe.note)}` : ''}</Mono>
           <Mono dim>ffmpeg</Mono><Mono>{setup.ffmpeg ? $t('已安裝') : $t('沒有')}</Mono>
         </div>
         {#if problems.length}
