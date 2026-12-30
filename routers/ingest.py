@@ -36,13 +36,14 @@ import auth
 import config
 import db
 import ingest_budget
+import liveness
 import mediatypes
 import orphan_guard
 import settings as settings_store
 from auth import require_scopes
 from config import BASE_DIR
 from health import path_access_error
-from pathres import _display_path, _resolve_media_path
+from pathres import _display_path, _probe_duration, _resolve_media_path
 from reqopts import _INGEST_LANGUAGES, _ingest_cmd_opts
 from state import _acquire_ingest_slot, _release_ingest_slot, ingest_ws
 from webguard import _ALLOWED_ORIGINS, _assert_ingest_path_safe
@@ -90,6 +91,10 @@ def _user_dir_or_400(raw: str, not_dir_msg: str) -> Path:
 
 class ScanRequest(BaseModel):
     path: str
+    # The two run options that change WHICH files the run processes, so that the
+    # limit shown is the limit that applies. The file list is not affected.
+    limit: int = 0
+    refresh: bool = False
 
 MEDIA_EXTS = mediatypes.MEDIA_EXT
 VIDEO_EXTS = mediatypes.VIDEO_EXT
@@ -262,28 +267,28 @@ def scan_media(
     # starts, and so the run's budget is derived from the actual material instead
     # of a fixed number. ffprobe over a NAS measured 0.13s/file serially; a small
     # pool brings 200 files to ~8s, which is worth it for an honest ETA.
-    pending = [f for f in files if not f["already"]]
-    durations = _probe_durations([f["path"] for f in pending])
-    for f, d in zip(pending, durations):
-        f["duration_s"] = d
-    est = ingest_budget.estimate_seconds(durations, n_files=len(pending))
-    known = [d for d in durations if d]
+    queue = _run_queue([f["path"] for f in files], body.limit, body.refresh)
+    durations = _probe_durations(queue)
+    by_path = dict(zip(queue, durations))
+    for f in files:
+        if f["path"] in by_path:
+            f["duration_s"] = by_path[f["path"]]
+    lim = ingest_budget.limits(durations, n_files=len(queue))
     return {
         "total": len(files),
-        "new": len(pending),
+        "new": sum(1 for f in files if not f["already"]),
         "manifest": _build_scan_manifest(files, unsupp),
         "files": files,
         # Advisory only — the UI shows it, nothing is killed on it. What actually
         # bounds the run is `budget_s` (and the stall watchdog, which this cannot see).
         "estimate": {
-            "seconds": round(est),
-            # 同一個 max_duration 要餵進去，否則 UI 顯示的「上限 X 分」
-            # 跟實際執行時 _ingest_limits 算出來的不是同一個數字。
-            "budget_s": round(ingest_budget.budget_seconds(
-                est, max_duration_s=(max(known) if known else 0))),
-            "stall_s": round(ingest_budget.stall_seconds(max(known) if known else 0)),
-            "probed": len(known),
-            "of": len(pending),
+            # 跟 _ingest_limits 走同一個 limits()、同一份佇列（_run_queue），
+            # 否則 UI 顯示的「上限 X 分」不是執行時真正的那個數字。
+            "seconds": round(lim.estimate_s),
+            "budget_s": round(lim.budget_s),
+            "stall_s": round(lim.stall_s),
+            "probed": sum(1 for d in durations if d),
+            "of": len(queue),
         },
     }
 
@@ -299,9 +304,17 @@ def _unprocessed(paths):
         import db as _db
         with _db.get_conn() as conn:
             done = {r[0] for r in conn.execute("SELECT path FROM media")}
+        return [p for p in paths if not any(v in done for v in _db.dedup_path_variants(p))]
     except Exception:
         return list(paths)
-    return [p for p in paths if p not in done]
+
+
+def _run_queue(paths, limit: int = 0, refresh: bool = False):
+    """The files ingest.py will process for these options, in its order: with
+    --refresh everything, otherwise what is not indexed yet; --limit N then takes
+    the first N of those."""
+    queue = list(paths) if refresh else _unprocessed(paths)
+    return queue[:limit] if limit and limit > 0 else queue
 
 
 def _unprocessed_first(paths):
@@ -316,7 +329,7 @@ def _unprocessed_first(paths):
     return [p for p in paths if p not in done] + [p for p in paths if p in done]
 
 
-def _ingest_limits(target: Path, limit: int = 0):
+def _ingest_limits(target: Path, limit: int = 0, refresh: bool = False):
     """(stall_seconds, budget_seconds) for this folder, from its own material.
 
     Probing is best-effort: a folder we cannot read yields the floors, which are
@@ -328,28 +341,13 @@ def _ingest_limits(target: Path, limit: int = 0):
         for f in sorted(target.rglob("*")):
             if f.is_file() and f.suffix.lower() in MEDIA_EXTS:
                 paths.append(str(f))
-        # ingest.py SKIPs anything already indexed, in both modes. Budgeting the
-        # full listing therefore prices work that will never happen — and it made
-        # /api/ingest/scan's comment ("同一個 max_duration 要餵進去，否則 UI 顯示
-        # 的『上限 X 分』跟實際執行時算出來的不是同一個數字") false for the
-        # limit=0 path the UI actually uses: scan estimates over `pending`, this
-        # estimated over everything. Re-importing into a 5000-clip library showed
-        # an ETA from the 3 new files and ran on a budget from all 5000.
-        pending = _unprocessed(paths)
-        if limit and limit > 0:
-            # ingest.py --limit N processes the first N *unprocessed* files, so
-            # slicing the full listing budgets for the wrong set: a folder whose
-            # first 400 clips are already indexed 10-second takes and whose last
-            # 100 are 30-minute interviews gets a budget derived from the takes,
-            # then spends it on the interviews and is killed mid-run.
-            pending = pending[:limit]
-        paths = pending
-        durations = _probe_durations(paths)
-        est = ingest_budget.estimate_seconds(durations, n_files=len(paths))
-        known = [d for d in durations if d]
-        mx = max(known) if known else 0
-        return (ingest_budget.stall_seconds(mx),
-                ingest_budget.budget_seconds(est, max_duration_s=mx))
+        # Only what the run will really process: pricing the full listing gave a
+        # 3-file import into a 5000-clip library a budget from all 5000, slicing it
+        # before dropping the indexed files budgeted for the wrong N, and leaving
+        # out --refresh gave a re-run of long clips the floor and nothing else.
+        queue = _run_queue(paths, limit, refresh)
+        lim = ingest_budget.limits(_probe_durations(queue), n_files=len(queue))
+        return (lim.stall_s, lim.budget_s)
     except Exception:
         return (config.INGEST_STALL_FLOOR_SECONDS, config.INGEST_BUDGET_FLOOR_SECONDS)
 
@@ -403,7 +401,7 @@ def ingest_media(
         # `stall` catches "hung", `budget` catches "estimate was wrong". Both kill
         # the whole ingest.py→ffmpeg/whisper tree (fable-audit round-5 #2 / #12).
         import proctree
-        stall_s, budget_s = _ingest_limits(target, body.limit)
+        stall_s, budget_s = _ingest_limits(target, body.limit, body.refresh)
         result = proctree.run_tree_watched(
             cmd, stall_timeout=stall_s, total_timeout=budget_s, cwd=str(BASE_DIR))
         payload = {
@@ -460,10 +458,12 @@ def reingest_media(
         # `--dir <parent> --limit 1` re-processed the alphabetically-first file of
         # the folder, not this media — silently refreshing the WRONG row (audit H4).
         # run_tree kills the whole tree on timeout (round-5 #2 / #12), so an orphaned
-        # ffmpeg can't keep writing after the 600s cap with the slot released.
+        # ffmpeg can't keep writing after the cap with the slot released. The cap
+        # follows the clip's length: a fixed 600 s could not finish a long one.
+        timeout_s = ingest_budget.single_clip_seconds(_probe_duration(media_path))
         result = proctree.run_tree(
             [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", media_path, "--refresh"],
-            timeout=600, cwd=str(BASE_DIR),
+            timeout=timeout_s, cwd=str(BASE_DIR),
         )
         payload = {
             "ok": result.returncode == 0,
@@ -476,7 +476,8 @@ def reingest_media(
             return JSONResponse(status_code=500, content=payload)
         return payload
     except subprocess.TimeoutExpired:
-        raise HTTPException(504, "重新處理逾時（>10 分鐘）")  # audit L11
+        raise ApiError(504, "重新處理超過 {limit} 分鐘的上限，已停止。",
+                       limit=int(timeout_s // 60))  # audit L11
     except HTTPException:
         raise
     except Exception as e:
@@ -791,7 +792,8 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
         # brick 3: drive the structured per-stage progress protocol (own-line JSON
         # events) instead of parsing the compact inline `>probe` human markers.
         # ARKIV_PARENT_PID (orphan_guard): die with this server if it is SIGKILLed.
-        env=orphan_guard.child_env({**os.environ, "ARKIV_STAGE_EVENTS": "1"}),
+        env=orphan_guard.child_env(
+            {**os.environ, "ARKIV_STAGE_EVENTS": "1", liveness.ENV: "1"}),
         # audit M3: a single stdout line beyond the default 64KB reader limit
         # raises inside the read loop; give pathological log lines 1MB headroom.
         limit=2 ** 20,
@@ -800,7 +802,8 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     # Two limits derived from the material (see ingest_budget). This path had NO
     # timeout at all: a wedged child produced no EOF, so the read loop waited
     # forever, the UI sat on its last event, and the single-flight slot stayed held.
-    stall_s, budget_s = await asyncio.to_thread(_ingest_limits, target, limit)
+    stall_s, budget_s = await asyncio.to_thread(
+        _ingest_limits, target, limit, "--refresh" in (opts or []))
     beat = {"at": time.monotonic()}
     halted = {"reason": None}
 
@@ -843,6 +846,7 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     error = None  # ingest.py's own closing "[exit N] why" line (or its [FATAL] one)
     notice = None  # something about the whole run the user should know (_run_notice)
     last_total = limit or 0
+    cut = ""  # first half of an inline line that a liveness line interrupted
     # brick 3 structured-protocol state: the in-flight file (so a stage event can
     # be attributed) + running per-stage tallies (PROBED/TRANSCRIBED/… aggregate).
     cur_idx, cur_total, cur_file = 0, 0, ""
@@ -859,9 +863,18 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     try:
         async for line in proc.stdout:
             # Any byte counts as liveness. ingest.py flushes a marker at every
-            # stage, so silence really is "not progressing", not "buffered".
+            # stage and a liveness line inside the long ones, so silence really
+            # is "not progressing", not "buffered".
             beat["at"] = time.monotonic()
-            text = line.decode("utf-8", errors="replace").strip()
+            raw = line.decode("utf-8", errors="replace")
+            text = liveness.strip(raw)
+            if text != raw:
+                # The liveness line is for this loop only: neither logged nor
+                # parsed. It may have cut an inline "[3] a.mp4 >proxy" in two;
+                # hold the first half until the rest arrives.
+                cut += text
+                continue
+            text, cut = (cut + text).strip(), ""
             if not text:
                 continue
             print(f"[ingest-ws] {text}", flush=True)

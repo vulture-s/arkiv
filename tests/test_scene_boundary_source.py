@@ -188,10 +188,7 @@ def test_hard_cut_results_unchanged_by_dissolve_pass(monkeypatch, tmp_path):
 def test_dissolve_near_a_cut_is_merged_and_cap_still_applies(monkeypatch, tmp_path):
     _fake_extract(monkeypatch, tmp_path)
 
-    class _P:
-        returncode = 0
-        stderr = "\n".join("x pts_time:{0} y".format(t) for t in (10.0, 20.0, 30.0))
-    monkeypatch.setattr(frames.subprocess, "run", lambda *a, **k: _P())
+    monkeypatch.setattr(frames, "_scene_cuts", lambda *a, **k: [10.0, 20.0, 30.0])
     # 10.3 is within DISSOLVE_MERGE_S of the 10.0 cut → dropped; 15/25/35 kept.
     monkeypatch.setattr(frames, "_detect_dissolves",
                         lambda *a, **k: [10.3, 15.0, 25.0, 35.0])
@@ -208,8 +205,8 @@ def test_dissolve_pass_failure_keeps_hard_cuts(monkeypatch, tmp_path):
 
     class _P:
         returncode = 0
-        stderr = "x pts_time:10.0 y"
         stdout = "160,90"   # the ffprobe call, so the decode Popen is reached
+    monkeypatch.setattr(frames, "_scene_cuts", lambda *a, **k: [10.0])
     monkeypatch.setattr(frames.subprocess, "run", lambda *a, **k: _P())
     monkeypatch.setattr(frames.subprocess, "Popen",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("boom")))

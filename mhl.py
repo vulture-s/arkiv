@@ -14,6 +14,8 @@ from xml.sax.saxutils import escape
 
 import xxhash
 
+import liveness
+
 
 MHL_NAMESPACE = "urn:ASC:MHL:v2.0"
 CHAIN_NAMESPACE = "urn:ASC:MHL:DIRECTORY:v2.0"
@@ -136,6 +138,7 @@ def hash_file(path: Path, algo: str) -> str:
             if not chunk:
                 break
             hasher.update(chunk)
+            liveness.pulse()
     if algo == "c4":
         return _sha512_to_c4(hasher.hexdigest())
     return hasher.hexdigest()

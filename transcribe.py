@@ -18,6 +18,7 @@ import numpy as np
 import soundfile as sf
 from silero_onnx import SileroVAD, get_speech_timestamps
 
+import liveness
 import progress
 import subtitle
 import whisper_guard
@@ -718,6 +719,7 @@ def _transcribe_faster_whisper(wav: str, language: str) -> tuple:
     parsed_segments = []
     all_words = []
     for seg in segments:  # generator — iterating it runs the actual inference
+        liveness.pulse()
         parsed_segments.append({
             "text": (seg.text or "").strip(),
             "start": seg.start,
@@ -1167,6 +1169,7 @@ def _llm_polish_batched(text: str, language: str = "zh") -> str:
             out.extend(chunks[i:])
             break
         out.append(_llm_polish(chunk, language))
+        liveness.pulse()
     return " ".join(out)
 
 
@@ -1210,7 +1213,7 @@ def _to_wav(media_path: str):
                 mean_db, AUDIO_NORMALISE_BELOW_DB), flush=True)
             filters.append("dynaudnorm")
     cmd = [
-        FFMPEG_PATH, "-i", media_path,
+        FFMPEG_PATH, *liveness.PROGRESS_ARGS, "-i", media_path,
         "-ac", "1", "-ar", "16000",
         "-map", "a:0",
     ]
@@ -1223,7 +1226,8 @@ def _to_wav(media_path: str):
     # duration-unaware files can hang ffmpeg — bound it so a single bad file can't
     # wedge the whole whisper phase (audit H7).
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=900)
+        with liveness.ffmpeg_progress() as moved:
+            r = subprocess.run(cmd, stdout=moved, stderr=subprocess.PIPE, timeout=900)
     except subprocess.TimeoutExpired:
         Path(out).unlink(missing_ok=True)
         raise RuntimeError("ffmpeg audio extract timed out (>900s): {0}".format(media_path))

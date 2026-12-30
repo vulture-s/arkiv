@@ -190,7 +190,7 @@ export default {
   "填路徑後按 Scan 看清單": "Enter a path and press Scan to see the list",
   "約需": "Estimated",
   "上限": "Limit",
-  "依 {probed}/{of} 支的實際時長推算（成本由視覺分析的 幀數決定，不是由檔案數）。超過上限或連續 {stall}沒有進度會停止並告知原因； 已完成的素材都會留在庫裡，重跑接續。": "Based on the actual duration of {probed}/{of} clips (cost depends on the number of frames analyzed by vision, not the number of files). If it exceeds the limit or makes no progress for {stall}, it stops and reports the reason; finished clips remain in the library and a re-run resumes where it left off.",
+  "依 {probed}/{of} 支的實際時長推算（素材越長、要分析的畫面越多，就越久）。超過上限或連續 {stall}沒有進度會停止並告知原因； 已完成的素材都會留在庫裡，重跑接續。": "Based on the actual duration of {probed}/{of} clips (longer clips and more frames to analyze take longer). If it exceeds the limit or makes no progress for {stall}, it stops and reports the reason; finished clips remain in the library and a re-run resumes where it left off.",
   "掃描後顯示": "Shown after scan",
   "開始匯入 {n} 個檔案": "Start ingesting {n} files",
   "開始匯入": "Start ingest",

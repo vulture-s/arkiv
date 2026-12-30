@@ -101,8 +101,17 @@ class StabilityTracker:
 from proctree import run_tree  # noqa: F401,E402 (re-exported for existing callers)
 
 
-def ingest_file(path: Path, timeout: float = 600.0) -> bool:
-    """Ingest one file via a subprocess `ingest.py --dir <file>`.
+def _file_timeout(path: Path) -> float:
+    """How long ingesting this file may take: 10 minutes, more for a long clip
+    (a 24-minute 4K60 one needs longer than that just to be read twice)."""
+    import ingest_budget
+    from pathres import _probe_duration
+    return ingest_budget.single_clip_seconds(_probe_duration(str(path)))
+
+
+def ingest_file(path: Path, timeout: Optional[float] = None) -> bool:
+    """Ingest one file via a subprocess `ingest.py --dir <file>`. `timeout`
+    defaults to `_file_timeout`.
 
     Subprocess (not in-process) so a crash/timeout in ffmpeg/whisper can't take
     the long-lived watcher down with it. Several files that become ready together
@@ -111,6 +120,8 @@ def ingest_file(path: Path, timeout: float = 600.0) -> bool:
     failure to one file.
     """
     script = Path(__file__).parent / "ingest.py"
+    if timeout is None:
+        timeout = _file_timeout(path)
     try:
         result = run_tree([sys.executable, str(script), "--dir", str(path)], timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -140,7 +151,7 @@ def _path_in_library(path: Path) -> bool:
 
 def ingest_batch(
     paths: Sequence[Path],
-    timeout: float = 600.0,
+    timeout: Optional[float] = None,
     single: Optional[Callable[[Path], bool]] = None,
     in_library: Optional[Callable[[Path], bool]] = None,
 ) -> Dict[str, bool]:
@@ -150,7 +161,8 @@ def ingest_batch(
 
     Still a subprocess, deliberately: the timeout + process-group kill, the
     memory hand-back at exit and the "a crash cannot take the watcher down"
-    guarantee all stay. The budget is `timeout` per file, summed.
+    guarantee all stay. The budget is `timeout` per file (default `_file_timeout`),
+    summed.
 
     Exit 0 is ingest's promise that every queued file is in the library (#393),
     so it is trusted as-is. Anything else — partial failure, reconcile mismatch,
@@ -169,7 +181,7 @@ def ingest_batch(
         return {str(paths[0]): single(paths[0])}
     script = Path(__file__).parent / "ingest.py"
     cmd = [sys.executable, str(script), "--files"] + [str(p) for p in paths]
-    budget = timeout * len(paths)
+    budget = sum(_file_timeout(p) if timeout is None else timeout for p in paths)
     print(f"  ⇢ batch of {len(paths)} file(s) in one ingest run")
     rc: Optional[int]
     try:
