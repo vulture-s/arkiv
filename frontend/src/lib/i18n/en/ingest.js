@@ -206,10 +206,7 @@ export default {
   "索引：{stale} 支內容已變更待更新 · {unindexed} 支尚未索引": "Index: {stale} clips changed and pending update · {unindexed} clips not yet indexed",
   "匯入已停止 · 研判卡住": "Ingest stopped · looks stuck",
   "匯入已停止 · 超過預估上限": "Ingest stopped · over the estimated limit",
-  "已 {idle} 分鐘沒有任何進度輸出（門檻 {stall} 分鐘），整個處理程序已被停止。": "No progress output for {idle} min (threshold {stall} min), so the whole process was stopped.",
   "可能是 ffmpeg 或視覺模型沒有回應 —— 先確認 ollama 還活著再重跑。": "ffmpeg or the vision model may have stopped responding — check that ollama is still running, then re-run.",
-  "已跑 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。它當時仍在輸出進度，": "Ran for {elapsed} min, over this run’s {budget} min limit. It was still reporting progress,",
-  "所以多半只是估值偏低而不是卡住。": "so the estimate was most likely too low, rather than the process being stuck.",
   "已完成的素材都已寫進素材庫，重跑會從中斷處接續。": "Finished clips are already in the library; a re-run picks up where it stopped.",
   "等待 ingest 觸發…（填路徑按 Start，或用 New ingest）": "Waiting for an ingest… (enter a path and press Start, or use New ingest)",
 

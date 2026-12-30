@@ -352,6 +352,13 @@ def _ingest_limits(target: Path, limit: int = 0, refresh: bool = False):
         return (config.INGEST_STALL_FLOOR_SECONDS, config.INGEST_BUDGET_FLOOR_SECONDS)
 
 
+def _log_halt(e, where: str = "") -> None:
+    """One line in backend.log for a run a limit stopped: `e` is a TreeTimeout."""
+    print("[ingest] HALTED reason={0} elapsed={1:.0f}s idle={2:.0f}s limit={3:.0f}s{4}".format(
+        e.kind, e.elapsed or 0, e.idle or 0, e.timeout or 0,
+        " at=" + where if where else ""), flush=True)
+
+
 def _timeout_detail(e) -> str:
     return _timeout_error(e).detail
 
@@ -418,6 +425,7 @@ def ingest_media(
     except proctree.TreeTimeout as e:
         # The two kinds need different words: "stalled" means go look at the box,
         # "over budget" means it was probably still working and can be resumed.
+        _log_halt(e)
         raise _timeout_error(e)
     except subprocess.TimeoutExpired:
         raise HTTPException(504, "匯入逾時")  # audit L11: was 200 + ok:false
@@ -626,8 +634,10 @@ def _bg_ingest(dir_path: str) -> None:
                     total_timeout=budget_s,
                     cwd=str(BASE_DIR),
                 )
-            except Exception:
-                pass
+            except proctree.TreeTimeout as e:
+                _log_halt(e, dir_path)
+            except Exception as e:
+                print(f"[ingest] upload import failed: {type(e).__name__}: {e}", flush=True)
             finally:
                 _release_ingest_slot()
             return
@@ -768,7 +778,7 @@ async def _run_ingest_with_ws(target: Path, limit: int, opts: Optional[list] = N
 
 async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     """Run ingest as a single subprocess, parse stdout for progress."""
-    import re, sys
+    import re, sys, proctree
 
     cmd = [sys.executable, str(BASE_DIR / "ingest.py"), "--dir", str(target)]
     if limit > 0:
@@ -805,7 +815,9 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     stall_s, budget_s = await asyncio.to_thread(
         _ingest_limits, target, limit, "--refresh" in (opts or []))
     beat = {"at": time.monotonic()}
-    halted = {"reason": None}
+    # `why` = the sentence for the import screen, set only when a limit stopped the
+    # run. A run the user stopped has a reason and no `why`: it is not a failure.
+    halted = {"reason": None, "why": None}
 
     async def _watchdog():
         started = time.monotonic()
@@ -815,10 +827,12 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
                 return
             now = time.monotonic()
             idle, elapsed = now - beat["at"], now - started
+            if halted["reason"]:
+                return  # the user stopped it; it is on its way out
             if idle > stall_s:
-                halted["reason"] = "stall"
+                kind, limit_s = "stall", stall_s
             elif elapsed > budget_s:
-                halted["reason"] = "budget"
+                kind, limit_s = "budget", budget_s
             else:
                 continue
             # Re-check immediately before acting: the broadcast below is an
@@ -828,11 +842,15 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
             # The final phase (embedding / index rebuild) is silent, so this is
             # precisely when a healthy run looks stalled.
             if proc.returncode is not None:
-                halted.pop("reason", None)
                 return
+            cut_short = proctree.TreeTimeout(cmd, limit_s, kind, elapsed=elapsed, idle=idle)
+            why = _timeout_error(cut_short)
+            halted.update(reason=kind, why={
+                "error": why.detail, "error_key": why.key, "error_params": why.params})
+            _log_halt(cut_short, " ".join(x for x in (cur_file, cur_stage) if x))
             _kill_ingest_tree(proc)
             await ingest_ws.broadcast({
-                "type": "halted", "reason": halted["reason"],
+                "type": "halted", "reason": kind, **halted["why"],
                 "idle_s": round(idle), "elapsed_s": round(elapsed),
                 "stall_s": round(stall_s), "budget_s": round(budget_s),
             })
@@ -849,7 +867,7 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     cut = ""  # first half of an inline line that a liveness line interrupted
     # brick 3 structured-protocol state: the in-flight file (so a stage event can
     # be attributed) + running per-stage tallies (PROBED/TRANSCRIBED/… aggregate).
-    cur_idx, cur_total, cur_file = 0, 0, ""
+    cur_idx, cur_total, cur_file, cur_stage = 0, 0, "", ""
     stage_counts: dict = {}
     # Filenames can contain spaces — match non-greedily up to the trailing " >"
     # / " ...[OK]" marker instead of \S+ (which truncated at the first space).
@@ -901,6 +919,7 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
                     if notice:
                         await ingest_ws.broadcast({"type": "notice", **notice})
                 elif t == "file" and status == "start":
+                    cur_stage = ""
                     cur_idx, cur_total, cur_file = int(ev.get("index", 0)), int(ev.get("total", 0)), ev.get("file", "")
                     last_total = max(last_total, cur_total)
                     await ingest_ws.broadcast({
@@ -911,12 +930,13 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
                         "notice": notice,
                     })
                 elif t == "stage":
-                    st = ev.get("stage", "")
+                    st = cur_stage = ev.get("stage", "")
+                    cur_file = ev.get("file") or cur_file  # vision runs after all files
                     stage_counts[st] = stage_counts.get(st, 0) + 1
                     await ingest_ws.broadcast({
                         "type": "stage", "stage": st,
                         "index": cur_idx, "total": cur_total,
-                        "filename": ev.get("file") or cur_file,
+                        "filename": cur_file,
                         "counts": dict(stage_counts),
                     })
                 elif t == "file" and status == "phase1_done":
@@ -975,16 +995,18 @@ async def _stream_ingest(target: Path, limit: int, opts: Optional[list] = None):
     # code so a nonzero ingest result (e.g. vision halt) is visible to the UI.
     failed = max(0, last_total - ok - skipped)
     rc = proc.returncode or 0
-    print(f"[ingest-ws] COMPLETE ok={ok} skipped={skipped} failed={failed} rc={rc}", flush=True)
+    print(f"[ingest-ws] COMPLETE ok={ok} skipped={skipped} failed={failed} rc={rc}"
+          + (f" halted={halted['reason']}" if halted["reason"] else ""), flush=True)
 
     await ingest_ws.broadcast({
         "type": "complete", "ok": ok, "skipped": skipped, "failed": failed,
         "returncode": rc,
-        "error": error if rc else None,
+        "error": error if rc and not halted["reason"] else None,
         # Carried on `complete` as well as the earlier `halted`: a client that
         # connected late, or missed the event, must still learn this run was cut
-        # short rather than read a partial result as a finished one.
+        # short, and why, rather than read a partial result as a finished one.
         "halted": halted["reason"],
+        **(halted["why"] or {}),
     })
 
 
@@ -1001,7 +1023,8 @@ async def cancel_ingest_ws(_tok: dict = Depends(require_scopes("ingest_write")))
     run = _active_ws_run
     if not run or run["proc"].returncode is not None:
         raise ApiError(409, "目前沒有進行中的匯入")
-    run["halted"]["reason"] = "cancelled"
+    run["halted"].update(reason="cancelled", why=None)
+    print("[ingest] HALTED reason=cancelled (stopped by the user)", flush=True)
     _kill_ingest_tree(run["proc"])
     await ingest_ws.broadcast({"type": "halted", "reason": "cancelled"})
     return {"ok": True, **api_msg("已停止匯入")}
