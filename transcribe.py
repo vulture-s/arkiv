@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import gc
 import json
 import math
 import os
@@ -17,6 +18,7 @@ import numpy as np
 import soundfile as sf
 from silero_onnx import SileroVAD, get_speech_timestamps
 
+import liveness
 import progress
 import subtitle
 import whisper_guard
@@ -76,16 +78,50 @@ def _non_mac_backend() -> str:
     return os.getenv("ARKIV_TRANSCRIBE_BACKEND", "faster-whisper").strip().lower()
 
 
-# Whisper compute device. Defaults to "cuda" (the GPU dev box). On a GPU-less
-# host — e.g. the remote-Ollama Docker deploy running on a CPU-only machine —
-# faster-whisper would otherwise try CUDA and crash with "CUDA driver version
-# is insufficient for CUDA runtime version". Set ARKIV_WHISPER_DEVICE=cpu there.
-WHISPER_DEVICE = os.getenv("ARKIV_WHISPER_DEVICE", "cuda").strip().lower()
+# The compute device ASKED FOR. Defaults to "cuda"; warm_up() proves it with a real
+# decode and falls back to the CPU when it does not work, so the device in use is
+# `_active_device`, not this. ARKIV_WHISPER_DEVICE=cpu skips the attempt.
+_DEVICE_ENV = os.getenv("ARKIV_WHISPER_DEVICE", "").strip().lower()
+WHISPER_DEVICE = _DEVICE_ENV or "cuda"
+WHISPER_DEVICE_EXPLICIT = bool(_DEVICE_ENV)
 
-# float16 is only efficient on CUDA. On CPU, faster-whisper/ctranslate2 reject
-# it ("target device or backend do not support efficient float16 computation"),
-# so fall back to int8 — same accuracy for transcription, ~2x slower but it runs.
-WHISPER_COMPUTE_TYPE = "int8" if WHISPER_DEVICE == "cpu" else "float16"
+
+def _compute_type(device: str) -> str:
+    # float16 is only efficient on CUDA. On CPU, faster-whisper/ctranslate2 reject
+    # it ("target device or backend do not support efficient float16 computation"),
+    # so use int8 — same accuracy for transcription, ~2x slower but it runs.
+    return "int8" if device == "cpu" else "float16"
+
+
+_CUBLAS_DLL = "cublas64_12.dll"
+
+
+def _add_ollama_cuda_to_path(environ=None, system=None):
+    """Windows: let ctranslate2 find the CUDA 12 libraries that Ollama ships.
+
+    The installer does not carry cublas64_12.dll, and without it the model loads
+    fine and the first decode raises. arkiv requires Ollama, whose folder has the
+    whole set. APPENDED to this process's PATH, so a CUDA the user installed still
+    wins. PATH and not os.add_dll_directory: ctranslate2 loads the library by bare
+    name, and PATH is the route proven to work on a real machine (2026-12-29).
+    Returns the folder added, or None.
+    """
+    environ = os.environ if environ is None else environ
+    if (system or platform.system()) != "Windows":
+        return None
+    path = environ.get("PATH", "")
+    for entry in path.split(";"):
+        entry = entry.strip().strip('"')
+        if entry and os.path.isfile(os.path.join(entry, _CUBLAS_DLL)):
+            return None
+    local = environ.get("LOCALAPPDATA")
+    if not local:
+        return None
+    folder = os.path.join(local, "Programs", "Ollama", "lib", "ollama", "cuda_v12")
+    if not os.path.isfile(os.path.join(folder, _CUBLAS_DLL)):
+        return None
+    environ["PATH"] = path.rstrip(";") + ";" + folder if path else folder
+    return folder
 
 # ── Model Singletons ────────────────────────────────────────────────────────
 WHISPER_GUARD_ACTIVE_MODE = WHISPER_GUARD_DEFAULT_MODE
@@ -169,6 +205,10 @@ _whisper_loaded = False
 _warm_up_lock = threading.Lock()  # audit L7: guard lazy model load against concurrent callers
 _fw_model = None  # faster-whisper model instance
 _whisperx_model = None  # WhisperX model instance
+_active_device = None  # what the loaded model really runs on (None = not loaded)
+# Set when the device asked for did not work and the CPU took over:
+# {"device", "requested", "reason"}. ingest.py forwards it to the import screen.
+device_fallback = None
 _vad_model = None  # Silero VAD model instance
 
 
@@ -313,6 +353,63 @@ def _remap_result_times(text, lang, segments, words, offset_map):
     return text, lang, [_fix(s) for s in segments or []], [_fix(w) for w in words or []]
 
 
+def _probe_decode(model) -> None:
+    """Decode two seconds of noise, so a device that cannot compute fails HERE.
+
+    Loading a model proves nothing: ctranslate2 opens cuBLAS on the first matrix
+    multiplication. Three things would let a broken device pass: a VAD filter
+    dropping the audio, the no-speech / log-prob gates, and faster-whisper being
+    lazy (transcribe() returns a generator and computes nothing until it is read).
+    So: a forced language, VAD and gates off, noise instead of silence, and the
+    generator drained.
+    """
+    noise = np.random.RandomState(0).normal(0.0, 0.1, 32000).astype(np.float32)
+    segments, _info = model.transcribe(
+        noise, language="en", beam_size=1, temperature=0.0, vad_filter=False,
+        no_speech_threshold=None, log_prob_threshold=None,
+        compression_ratio_threshold=None, condition_on_previous_text=False,
+    )
+    for _segment in segments:
+        pass
+
+
+def _load_proven(load, backend: str):
+    """`load(device, compute_type)` on the configured device, proven by a decode;
+    once more on the CPU if that fails. Returns the model and records the device."""
+    global _active_device, device_fallback
+    device, reason = WHISPER_DEVICE, None
+    model = None
+    if device != "cpu":
+        added = _add_ollama_cuda_to_path()
+        if added:
+            print("  [whisper] using the CUDA libraries from Ollama: {0}".format(added), flush=True)
+        try:
+            model = load(device, _compute_type(device))
+            # whisperx wraps the faster-whisper model and runs its own VAD in front,
+            # which would drop the noise: probe the inner model.
+            _probe_decode(getattr(model, "model", model) if backend == "whisperx" else model)
+        except Exception as e:  # noqa: BLE001 — any failure means "not usable here"
+            reason = " ".join("{0}: {1}".format(type(e).__name__, e).split())[:300]
+    if device == "cpu" or reason is not None:
+        model = None  # let go of the graphics memory before loading again
+        gc.collect()
+        model = load("cpu", _compute_type("cpu"))
+    if reason is not None:
+        device_fallback = {"device": device, "requested": WHISPER_DEVICE_EXPLICIT, "reason": reason}
+        head = ("指定的裝置（ARKIV_WHISPER_DEVICE={0}）無法使用，語音辨識改用 CPU".format(device)
+                if WHISPER_DEVICE_EXPLICIT else "顯示卡無法用於語音辨識，改用 CPU")
+        print("  [whisper] {0}，會慢很多。原因：{1}".format(head, reason), flush=True)
+        device = "cpu"
+    # "auto" is a valid setting: ask the model what it picked.
+    inner = getattr(model, "model", None)
+    if backend == "whisperx":
+        inner = getattr(inner, "model", None)
+    real = getattr(inner, "device", None)
+    _active_device = real if isinstance(real, str) and real else device
+    print("  [{0} on {1}]".format(backend, _active_device), flush=True)
+    return model
+
+
 def warm_up():
     """Pre-load Whisper model into memory. Call once before batch processing."""
     global _whisper_loaded, _fw_model, _whisperx_model
@@ -341,16 +438,14 @@ def warm_up():
                 Path(silence).unlink(missing_ok=True)
         elif _non_mac_backend() == "whisperx":
             import whisperx
-            _whisperx_model = whisperx.load_model(
-                WHISPER_MODEL,
-                WHISPER_DEVICE,
-                compute_type=WHISPER_COMPUTE_TYPE,
-            )
-            print("  [whisperx on cuda]", flush=True)
+            _whisperx_model = _load_proven(
+                lambda device, compute: whisperx.load_model(WHISPER_MODEL, device, compute_type=compute),
+                "whisperx")
         else:
             from faster_whisper import WhisperModel
-            _fw_model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE)
-            print("  [faster-whisper on cuda]", flush=True)
+            _fw_model = _load_proven(
+                lambda device, compute: WhisperModel(WHISPER_MODEL, device=device, compute_type=compute),
+                "faster-whisper")
 
         _whisper_loaded = True
         print("  [whisper model loaded]", flush=True)
@@ -624,6 +719,7 @@ def _transcribe_faster_whisper(wav: str, language: str) -> tuple:
     parsed_segments = []
     all_words = []
     for seg in segments:  # generator — iterating it runs the actual inference
+        liveness.pulse()
         parsed_segments.append({
             "text": (seg.text or "").strip(),
             "start": seg.start,
@@ -672,14 +768,14 @@ def _transcribe_whisperx(wav: str, language: str) -> tuple:
 
     align_model, align_meta = whisperx.load_align_model(
         language_code=lang,
-        device=WHISPER_DEVICE,
+        device=_active_device or WHISPER_DEVICE,
     )
     result = whisperx.align(
         result["segments"],
         align_model,
         align_meta,
         audio,
-        WHISPER_DEVICE,
+        _active_device or WHISPER_DEVICE,
         return_char_alignments=False,
     )
 
@@ -1073,6 +1169,7 @@ def _llm_polish_batched(text: str, language: str = "zh") -> str:
             out.extend(chunks[i:])
             break
         out.append(_llm_polish(chunk, language))
+        liveness.pulse()
     return " ".join(out)
 
 
@@ -1116,7 +1213,7 @@ def _to_wav(media_path: str):
                 mean_db, AUDIO_NORMALISE_BELOW_DB), flush=True)
             filters.append("dynaudnorm")
     cmd = [
-        FFMPEG_PATH, "-i", media_path,
+        FFMPEG_PATH, *liveness.PROGRESS_ARGS, "-i", media_path,
         "-ac", "1", "-ar", "16000",
         "-map", "a:0",
     ]
@@ -1129,7 +1226,8 @@ def _to_wav(media_path: str):
     # duration-unaware files can hang ffmpeg — bound it so a single bad file can't
     # wedge the whole whisper phase (audit H7).
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=900)
+        with liveness.ffmpeg_progress() as moved:
+            r = subprocess.run(cmd, stdout=moved, stderr=subprocess.PIPE, timeout=900)
     except subprocess.TimeoutExpired:
         Path(out).unlink(missing_ok=True)
         raise RuntimeError("ffmpeg audio extract timed out (>900s): {0}".format(media_path))

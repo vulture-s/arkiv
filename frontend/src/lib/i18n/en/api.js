@@ -44,7 +44,7 @@ export default {
     'Ingest stalled: no progress output for {idle} min (limit {limit} min), so it was judged stuck and the whole process was stopped. Clips already processed are in the library; re-running resumes where it stopped.',
   '匯入超過預估時間的上限（{limit} 分鐘）並被停止 —— 它當時仍在輸出進度，所以多半只是估值偏低而非卡住。已完成的素材都已寫進素材庫，重跑會從中斷處接續。':
     'Ingest exceeded its estimated time limit ({limit} min) and was stopped. It was still reporting progress, so the estimate was most likely too low rather than the job being stuck. Clips already processed are in the library; re-running resumes where it stopped.',
-  '重新處理逾時（>10 分鐘）': 'Reprocessing timed out (>10 min)',
+  '重新處理超過 {limit} 分鐘的上限，已停止。': 'Reprocessing passed its {limit}-minute limit and was stopped.',
   '上傳並發已達上限，請稍後再試': 'Too many uploads in progress. Try again later',
   '沒有收到任何檔案': 'No files were received',
   '檔案超過上傳上限（{mb} MB）：{name}': 'File exceeds the upload limit ({mb} MB): {name}',

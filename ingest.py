@@ -35,6 +35,7 @@ import color_profiles
 import config
 import db
 import frames as frm
+import liveness
 import mediatypes
 import smart_collections
 import tag_quality
@@ -495,10 +496,13 @@ def generate_proxy(media_id: int, path: str, force: bool = False,
     def _run(use_hw: bool):
         # encoding pinned: Windows zh-TW default cp950 can't decode ffmpeg's
         # utf-8 stderr → UnicodeDecodeError crashes proxy gen on headless ingest.
-        return subprocess.run(
-            _build_proxy_cmd(path, str(tmp_path), height, use_hw),
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s,
-        )
+        cmd = _build_proxy_cmd(path, str(tmp_path), height, use_hw)
+        with liveness.ffmpeg_progress() as moved:
+            return subprocess.run(
+                cmd[:1] + liveness.PROGRESS_ARGS + cmd[1:],
+                stdout=moved, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace", timeout=timeout_s,
+            )
 
     try:
         r = _run(hwaccel)
@@ -2361,6 +2365,8 @@ def main():
     # Warm up models before batch processing
     print("Warming up models...", flush=True)
     tr.warm_up()
+    if tr.device_fallback:
+        _emit_progress({"t": "notice", "code": "whisper_cpu", **tr.device_fallback})
     tr.warm_up_ollama()
     print("")
 

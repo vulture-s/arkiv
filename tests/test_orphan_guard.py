@@ -118,6 +118,107 @@ def test_install_is_inert_without_a_server(monkeypatch):
     assert orphan_guard.install(poll_s=0.01) is False
 
 
+# ── Windows: no re-parenting, so a process handle and a job object ───────────
+# Only a Windows machine can prove the real calls (the last test here runs there);
+# elsewhere a stand-in for kernel32 checks what is done with the answers.
+
+class _Kernel32:
+    def __init__(self, server=11, wait=0, assign=1, error=0):
+        self.calls, self._server, self._wait, self._assign, self._error = [], server, wait, assign, error
+
+    def OpenProcess(self, access, inherit, pid):
+        self.calls.append(("open", access, pid))
+        return self._server
+
+    def last_error(self):
+        return self._error
+
+    def CreateJobObjectW(self, *a):
+        return 22
+
+    def GetCurrentProcess(self):
+        return -1
+
+    def AssignProcessToJobObject(self, job, proc):
+        self.calls.append(("assign", job, proc))
+        return self._assign
+
+    def WaitForSingleObject(self, handle, ms):
+        self.calls.append(("wait", handle))
+        return self._wait
+
+    def TerminateJobObject(self, job, code):
+        self.calls.append(("terminate", job))
+        return 1
+
+
+def _run_windows_guard(monkeypatch, k):
+    """Run the guard with its thread inline. Returns (armed, exit codes)."""
+    import orphan_guard
+    exits = []
+
+    class Inline:
+        def __init__(self, target, **kw):
+            self.start = target
+    monkeypatch.setattr(orphan_guard.threading, "Thread", Inline)
+    monkeypatch.setattr(orphan_guard.os, "_exit", exits.append)
+    return orphan_guard._install_windows(4242, k), exits
+
+
+def test_windows_worker_takes_its_tree_down_when_the_server_ends(monkeypatch):
+    k = _Kernel32()
+    assert _run_windows_guard(monkeypatch, k) == (True, [1])
+    assert k.calls == [("open", 0x00100000, 4242), ("assign", 22, -1), ("wait", 11), ("terminate", 22)]
+
+
+def test_windows_worker_still_stops_itself_without_a_job(monkeypatch):
+    k = _Kernel32(assign=0)
+    assert _run_windows_guard(monkeypatch, k) == (True, [1])
+    assert ("terminate", 22) not in k.calls
+
+
+def test_windows_failed_wait_does_not_count_as_a_dead_server(monkeypatch):
+    k = _Kernel32(wait=0xFFFFFFFF)
+    assert _run_windows_guard(monkeypatch, k) == (True, [])
+    assert ("terminate", 22) not in k.calls
+
+
+def test_windows_server_that_is_already_gone(monkeypatch):
+    """The worker needs seconds to load before it can look."""
+    import orphan_guard
+
+    def leave(code):
+        raise SystemExit(code)
+    monkeypatch.setattr(orphan_guard.os, "_exit", leave)
+    with pytest.raises(SystemExit):
+        orphan_guard._install_windows(4242, _Kernel32(server=None, error=87))
+    # Not allowed to look (5) says nothing about the server: leave the run alone.
+    assert orphan_guard._install_windows(4242, _Kernel32(server=None, error=5)) is False
+
+
+@pytest.mark.skipif(os.name != "nt", reason="real kernel32")
+def test_windows_worker_and_grandchild_die_for_real(tmp_path):
+    base = getattr(sys, "_base_executable", sys.executable)  # not the venv launcher
+    sleeper = [base, "-c", "import time; time.sleep(60)"]
+    worker = ("import subprocess,sys,time; sys.path.insert(0, {0!r}); import orphan_guard;"
+              " assert orphan_guard.install();"
+              " g = subprocess.Popen({1!r}); print(g.pid, flush=True); time.sleep(60)").format(str(ROOT), sleeper)
+    server = ("import subprocess,sys,time; sys.path.insert(0, {0!r}); import orphan_guard;"
+              " w = subprocess.Popen([{1!r}, '-c', {2!r}], env=orphan_guard.child_env());"
+              " print(w.pid, flush=True); time.sleep(60)").format(str(ROOT), base, worker)
+    srv = subprocess.Popen([base, "-c", server], stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    pids = [int(srv.stdout.readline()), int(srv.stdout.readline())]
+    srv.kill()
+    deadline = time.time() + 10
+    left = pids
+    while left and time.time() < deadline:
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace").stdout
+        left = [p for p in pids if '"{0}"'.format(p) in out]
+        time.sleep(0.2)
+    assert not left
+
+
 @pytest.mark.parametrize("module,argv", [
     ("ingest", ["ingest.py", "--help"]),
     ("offload", None),

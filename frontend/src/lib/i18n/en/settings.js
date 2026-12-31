@@ -10,6 +10,9 @@ export default {
   '語音轉文字（Whisper）': 'Speech to text (Whisper)',
   '{label}（Ollama）': '{label} (Ollama)',
   '沒有 ffmpeg——匯入需要它。安裝：{cmd}': 'ffmpeg not found; it is required for ingest. Install: {cmd}',
+  // setup_check.py transcribe_device() notes
+  '沒偵測到 NVIDIA 顯示卡：語音辨識會自動改用 CPU，會慢很多，不用另外設定。想省掉每次先試顯示卡的時間，可以把 ARKIV_WHISPER_DEVICE 設成 cpu': 'No NVIDIA graphics card detected: speech recognition switches to the CPU by itself and will be much slower; nothing to set up. To skip trying the graphics card each time, set ARKIV_WHISPER_DEVICE to cpu',
+  '轉錄會比 GPU 慢數倍': 'Transcription is several times slower than on a GPU',
 
   // lib/licenceView.js
   '讀不到授權狀態（後端沒有回應）': 'Unable to read licence status (no response from the backend)',

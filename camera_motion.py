@@ -42,6 +42,8 @@ import subprocess
 import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import liveness
+
 FPS = 2       # two samples a second is enough for the trend; decoding is the cost
 WIDTH = 160   # projection width — the unit of every dx/pan/net/jitter value
 HEIGHT = 90   # fixed: the horizontal projection does not care about aspect, and a
@@ -116,6 +118,7 @@ def _projections(path: str, ffmpeg: str = "ffmpeg",
             buf = proc.stdout.read(frame_bytes)
             if len(buf) < frame_bytes:
                 break
+            liveness.pulse()
             a = np.frombuffer(buf, dtype=np.uint8).reshape(HEIGHT, WIDTH)
             cols.append(a.mean(axis=0))
     finally:

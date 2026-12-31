@@ -30,6 +30,8 @@ from __future__ import annotations
 import contextvars
 from typing import Any, Callable, Dict, Optional
 
+import liveness
+
 Sink = Callable[[Dict[str, Any]], None]
 
 _sink: contextvars.ContextVar[Optional[Sink]] = contextvars.ContextVar(
@@ -38,7 +40,11 @@ _sink: contextvars.ContextVar[Optional[Sink]] = contextvars.ContextVar(
 
 
 def report(**fields: Any) -> None:
-    """Report progress to whoever is listening in this context. Usually nobody."""
+    """Report progress to whoever is listening in this context. Usually nobody.
+
+    Under a watched import it also counts as a sign of life (one per vision frame
+    is what keeps a long clip on a slow computer from looking stuck)."""
+    liveness.pulse()
     sink = _sink.get()
     if sink is None:
         return

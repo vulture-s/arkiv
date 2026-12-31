@@ -19,6 +19,7 @@ import subprocess
 import time
 from typing import Mapping, Optional, Sequence
 
+import liveness
 import orphan_guard
 
 
@@ -126,7 +127,9 @@ def run_tree_watched(
 
     stdout and stderr are merged so that any byte counts as liveness — ingest.py
     flushes a marker at every stage (`probe`/`transcribe`/`thumbnail`/`frames`/
-    `vision`), so silence really does mean "not progressing" rather than "buffered".
+    `vision`), and inside the stages that read a whole file it prints a liveness
+    line whenever it has moved on (liveness.py, asked for here through the
+    environment and taken out of the captured text again).
 
     `on_line(str)` is called for each line as it arrives (used to broadcast live
     progress); exceptions from it are swallowed so a bad consumer cannot kill the
@@ -150,6 +153,7 @@ def run_tree_watched(
     # Always pass an env: the worker learns our pid (ARKIV_PARENT_PID) so it
     # can die with us if we are SIGKILLed — see orphan_guard (audit N1).
     popen_kwargs["env"] = orphan_guard.child_env(env)
+    popen_kwargs["env"][liveness.ENV] = "1"
     if os.name == "posix":
         popen_kwargs["start_new_session"] = True
     else:
@@ -163,6 +167,9 @@ def run_tree_watched(
         try:
             for line in proc.stdout:
                 state["last"] = time.monotonic()
+                line = liveness.strip(line)
+                if not line:
+                    continue
                 chunks.append(line)
                 if on_line is not None:
                     try:

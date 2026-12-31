@@ -701,11 +701,20 @@ def _ingest_num(name, default, lo=None):
 
 INGEST_PER_FILE_SECONDS = _ingest_num("ARKIV_INGEST_PER_FILE_SECONDS", 5.0, lo=0.0)
 INGEST_PER_FRAME_SECONDS = _ingest_num("ARKIV_INGEST_PER_FRAME_SECONDS", 5.6, lo=0.0)
-# 預算 = 估值 × 這個係數。估值不是死線，這個乘積才是。
-INGEST_BUDGET_FACTOR = _ingest_num("ARKIV_INGEST_BUDGET_FACTOR", 2.0, lo=1.0)
+# 語音辨識：每秒素材要幾秒（顯示卡上的量級；改用 CPU 時的 1.22 由下面的係數吸收）。
+INGEST_TRANSCRIBE_RTF = _ingest_num("ARKIV_INGEST_TRANSCRIBE_RTF", 0.15, lo=0.0)
+# 60 秒以上的片會整支解碼兩次（找硬切、找溶接）。RTX 4070 的 PC 上，60 秒的
+# 4K60 10-bit 素材在 frames 這一步花了 66 秒 —— 兩次合計約 1.1 倍片長。
+INGEST_DECODE_RTF = _ingest_num("ARKIV_INGEST_DECODE_RTF", 1.1, lo=0.0)
+# 載入語音辨識和視覺模型，一次匯入只付一次。
+INGEST_MODEL_LOAD_SECONDS = _ingest_num("ARKIV_INGEST_MODEL_LOAD_SECONDS", 300, lo=0.0)
+# 預算 = 模型載入 + 估值 × 這個係數。估值不是死線，這個結果才是。
+# 4 倍而不是 2 倍：卡住由 stall 抓，預算只擋「永遠跑不完」，所以要容得下慢四倍的電腦。
+INGEST_BUDGET_FACTOR = _ingest_num("ARKIV_INGEST_BUDGET_FACTOR", 4.0, lo=1.0)
 # 下限：模型暖機一次就 ~100 秒，沒有下限的話最小的匯入反而最容易被誤殺。
 INGEST_BUDGET_FLOOR_SECONDS = _ingest_num("ARKIV_INGEST_BUDGET_FLOOR", 1800, lo=0.0)
-# 可以沉默多久才算卡住。whisper 解碼期間完全不出聲，而最慢的路徑
-# （faster-whisper large-v3 在 CPU 上）實測 RTF 1.22 —— 門檻要隨最長的素材放大。
+# 可以沉默多久才算卡住。整支解碼、逐句辨識、逐幀分析時 ingest.py 會報平安
+# （liveness.py），但 mlx / whisperx 的辨識是一次不透明呼叫，仍然完全不出聲；
+# 最慢的實測 RTF 是 1.22 —— 門檻要隨最長的素材放大。
 INGEST_STALL_FLOOR_SECONDS = _ingest_num("ARKIV_INGEST_STALL_FLOOR", 600, lo=0.0)
 INGEST_STALL_RTF = _ingest_num("ARKIV_INGEST_STALL_RTF", 1.3, lo=0.0)

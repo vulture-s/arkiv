@@ -41,7 +41,7 @@ Astro（`site/`），GitHub Actions build → GitHub Pages。Hevin 2026-10-03 �
 
 - macOS 僅 Apple Silicon；Windows x64。安裝檔已含 Python 後端，但仍需自行安裝 FFmpeg 與 Ollama。
 - 安裝檔尚未數位簽章（macOS 右鍵打開、Windows SmartScreen 一次）。
-- Windows 無 NVIDIA 時轉錄需設 `ARKIV_WHISPER_DEVICE=cpu`，處理時間以數倍計。
+- Windows 無 NVIDIA（或顯示卡用不了）時，轉錄自動改用 CPU，處理時間以數倍計。
 - 授權 PolyForm Perimeter 1.0.1（source-available，非 OSI 開源）：免費、商用不受限，
   唯一限制是不得開發與 arkiv 競爭的產品。
 - 免費版 3 個專案；Pro NT$3,000 一次買斷（立凡科技有限公司銷售），無限專案＋跨專案聚合。

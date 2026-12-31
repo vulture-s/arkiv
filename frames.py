@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 
 import color_profiles
 import config
+import liveness
 import mediatypes
 
 THUMBNAILS_DIR = config.THUMBNAILS_DIR
@@ -189,6 +190,7 @@ def _run_ffmpeg(cmd, out_path: Optional[Path] = None, timeout: float = 60) -> bo
     if out_path is not None:
         if not out_path.exists() or out_path.stat().st_size == 0:
             return False
+    liveness.pulse()
     return True
 
 
@@ -283,7 +285,10 @@ BOUNDARY_FIXED = "fixed-sample"
 BOUNDARY_CUT = "scene-detect"
 BOUNDARY_DISSOLVE = "dissolve"
 
-# Dissolve / cross-fade detection. `select='gt(scene,0.3)'` only fires on a hard
+SCENE_PASS_MIN_S = 60     # shorter clips get evenly spaced frames, no full decode
+SCENE_CUT_SCORE = 0.3     # ffmpeg scene score above which a frame starts a new shot
+
+# Dissolve / cross-fade detection. The scene score only gets over 0.3 on a hard
 # cut: a 1 s dissolve spreads the same change over ~25 frames, none of which
 # scores 0.3. Method adapted from hevin-ai-os remotion-studio
 # scripts/film-forensics.py (blend_test): on a small grey decode, a window of
@@ -332,7 +337,7 @@ def extract_frames(video_path: str, duration_s: float, fps: float, force: bool =
     stem = _safe_stem(video_path)
     n_frames = _adaptive_frame_count(duration_s)
 
-    if duration_s < 60:
+    if duration_s < SCENE_PASS_MIN_S:
         results = _extract_fixed_persistent(video_path, duration_s, fps, stem, n_frames=n_frames, force=force, lut=lut)
     else:
         results = _extract_scene_persistent(video_path, duration_s, stem, max_frames=n_frames, force=force, lut=lut)
@@ -446,25 +451,21 @@ def _detect_dissolves(video_path: str, timeout: float) -> List[float]:
            "-f", "rawvideo", "-pix_fmt", "gray", "-"]
     # Streamed through a sliding window: a whole decode held in memory would be
     # ~1 GB for a 2 h clip even at this size.
-    import time
     from collections import deque
     size = w * h
     win: "deque" = deque(maxlen=DISSOLVE_WIN)
     spans: List[List[int]] = []
     n = 0
-    deadline = time.monotonic() + timeout
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        decode = liveness.Decode(cmd, timeout)
     except OSError:
         return []
-    try:
+    with decode:
         while True:
-            if time.monotonic() > deadline:
-                print(f"  [frames] dissolve pass timed out (>{int(timeout)}s), hard cuts only", flush=True)
-                return []
-            buf = proc.stdout.read(size)
+            buf = decode.stdout.read(size)
             if len(buf) < size:
                 break
+            decode.tick()
             win.append(np.frombuffer(buf, dtype=np.uint8).reshape(h, w).astype(np.float32))
             n += 1
             start = n - DISSOLVE_WIN
@@ -475,14 +476,70 @@ def _detect_dissolves(video_path: str, timeout: float) -> List[float]:
                 spans[-1][1] = end
             else:
                 spans.append([start, end])
-    finally:
-        proc.stdout.close()
-        if proc.poll() is None:
-            proc.kill()
-        rc = proc.wait()
-    if rc != 0:
+    if decode.stopped:
+        print(f"  [frames] dissolve pass stopped: {decode.why_stopped()}, hard cuts only", flush=True)
+        return []
+    if decode.returncode != 0:
         return []
     return [round((s + e) / 2.0 / DISSOLVE_FPS, 2) for s, e in spans]
+
+
+# How long one full decode of a clip may take: 2.5x its length. Measured on a PC with
+# an RTX 4070: a 4K60 10-bit clip needs about 0.55x per pass, so a computer four times
+# slower still has enough, and both passes fit in the import's budget (ingest_budget).
+# It is not what catches a stuck ffmpeg: liveness.DECODE_IDLE_S does, after five
+# minutes without a frame.
+FULL_PASS_FLOOR_S = 600.0
+FULL_PASS_RTF = 2.5
+FULL_PASS_CAP_S = 12 * 3600.0  # a damaged file can claim any length
+
+
+def _full_pass_timeout(duration_s: float) -> float:
+    return min(max(FULL_PASS_FLOOR_S, duration_s * FULL_PASS_RTF), FULL_PASS_CAP_S)
+
+
+def _scene_cuts(video_path: str, timeout: float) -> Optional[List[float]]:
+    """Times (seconds) of the hard cuts: frames whose ffmpeg scene score is over
+    SCENE_CUT_SCORE. None when the pass failed or was stopped (audit H6: the caller
+    then uses evenly spaced frames).
+
+    Every frame's score is printed, not only the cuts: that line is what shows the
+    pass is moving. `-progress` would not do, it counts frames that come OUT of
+    `select`, and a 24-minute single shot has none.
+    """
+    cmd = [
+        config.FFMPEG_PATH, "-v", "error", "-nostdin", "-i", video_path,
+        "-an", "-vf", "select='gte(scene,0)',metadata=mode=print:file=-:direct=1",
+        "-fps_mode", "vfr", "-f", "null", os.devnull,
+    ]
+    try:
+        decode = liveness.Decode(cmd, timeout)
+    except OSError as exc:
+        print(f"  [frames] scene-detect failed: {exc}", flush=True)
+        return None
+    cuts: List[float] = []
+    pts = None
+    with decode:
+        for raw in decode.stdout:
+            line = raw.decode("ascii", "replace")
+            try:
+                if "pts_time:" in line:
+                    decode.tick()
+                    pts = float(line.split("pts_time:")[1].split()[0])
+                elif line.startswith("lavfi.scene_score=") and pts is not None:
+                    if float(line.split("=", 1)[1]) > SCENE_CUT_SCORE:
+                        cuts.append(pts)
+            except (ValueError, IndexError):
+                pts = None
+    if decode.stopped:
+        print(f"  [frames] scene-detect stopped: {decode.why_stopped()}, falling back to fixed frames", flush=True)
+        return None
+    if decode.returncode != 0:
+        # audit M18: surface why scene detection failed instead of silent []
+        print(f"  [frames] scene-detect failed rc={decode.returncode}: "
+              f"{decode.stderr[-300:] or '(no stderr)'}", flush=True)
+        return None
+    return cuts
 
 
 def _extract_scene_persistent(
@@ -494,45 +551,14 @@ def _extract_scene_persistent(
     lut: Optional[str] = None,
 ) -> List[Dict]:
     """Use scene detection, then persist top scene-change frames."""
-    # First pass: detect scene timestamps via showinfo (stderr), discard frames
-    cmd = [
-        config.FFMPEG_PATH, "-i", video_path,
-        "-vf", "select='gt(scene,0.3)',showinfo",
-        "-fps_mode", "vfr", "-f", "null", "-"
-    ]
-    # Full-file scene-detect pass scales with clip length — bound it so one
-    # bad file can't hang the whole batch; timeout falls back to fixed frames
-    # via the caller (audit H6).
-    # Cap at 30 min: a corrupt/misauthored file can report a bogus huge duration,
-    # and duration_s*2 would let one wedged ffmpeg hang the whole batch for hours.
-    # (The audio path already uses a fixed cap; this mirrors it for scene-detect.)
-    scene_timeout = min(max(120.0, duration_s * 2), 1800.0)
-    try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=scene_timeout,
-        )
-    except subprocess.TimeoutExpired:
-        print(f"  [frames] scene-detect timed out (>{int(scene_timeout)}s), falling back to fixed frames", flush=True)  # audit H6
+    # Two full decodes, both bounded so that one bad file can't hang the batch (H6).
+    pass_timeout = _full_pass_timeout(duration_s)
+    timestamps = _scene_cuts(video_path, pass_timeout)
+    if timestamps is None:
         return []
-    if proc.returncode != 0:
-        # audit M18: surface why scene detection failed instead of silent []
-        err = (proc.stderr or "").strip()
-        print(f"  [frames] scene-detect failed rc={proc.returncode}: {err[-300:] or '(no stderr)'}", flush=True)
-        return []
-
-    # Parse timestamps from showinfo output
-    timestamps = []
-    for line in proc.stderr.splitlines():
-        if "pts_time:" in line:
-            try:
-                pts = float(line.split("pts_time:")[1].split()[0])
-                timestamps.append(pts)
-            except (ValueError, IndexError):
-                pass
 
     marks = [(t, BOUNDARY_CUT) for t in timestamps]
-    for t in _detect_dissolves(video_path, scene_timeout):
+    for t in _detect_dissolves(video_path, pass_timeout):
         if all(abs(t - c) > DISSOLVE_MERGE_S for c in timestamps):
             marks.append((t, BOUNDARY_DISSOLVE))
     marks.sort()

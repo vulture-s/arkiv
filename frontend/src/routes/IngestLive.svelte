@@ -27,8 +27,8 @@
   import Mono from '../lib/Mono.svelte'
   import Eyebrow from '../lib/Eyebrow.svelte'
   import { resolvedTheme } from '../lib/prefs.js'
-  import { t, apiText } from '../lib/i18n.js'
-  import { importFailed, rowState } from '../lib/importOutcome.js'
+  import { t, locale, apiText } from '../lib/i18n.js'
+  import { haltedFrom, importFailed, rowState } from '../lib/importOutcome.js'
 
   $: theme = $resolvedTheme
   const BASE = import.meta.env?.VITE_API_URL ?? ''
@@ -46,7 +46,9 @@
   // Set when the server's watchdog stopped the run. Two kinds, and they need
   // different words: 'stall' = no output for the threshold, probably wedged;
   // 'budget' = still talking but past the estimated cap, probably just slow.
-  let halted = null // {reason, idle_s, elapsed_s, stall_s, budget_s}; reason ∈ stall | budget | cancelled
+  let halted = null // {reason, error, …}; reason ∈ stall | budget | cancelled, `error` = the sentence (not for cancelled)
+  // {message, …} about the whole run, e.g. speech recognition fell back to the CPU.
+  let notice = null
   // Is an import running on the server right now? Set by the stream's own events
   // and reconciled against /api/library/busy on every (re)connect — the server
   // sends no snapshot on connect, so a 'complete' that fired while the socket was
@@ -146,7 +148,12 @@
       let msg
       try { msg = JSON.parse(ev.data) } catch { return }
       if (msg.type === 'start' || msg.type === 'file' || msg.type === 'stage') serverRunning = true
-      if (msg.type === 'start') {
+      if (msg.notice) notice = msg.notice
+      if (msg.type === 'notice') {
+        notice = msg
+        pushLog(apiText(msg))
+      } else if (msg.type === 'start') {
+        notice = msg.notice || null
         total = msg.total || 0
         files = {}
         stageCounts = {}
@@ -188,8 +195,8 @@
         serverRunning = false
         // A late-joining client never saw the 'halted' event; without this it
         // would read a cut-short run as a finished one.
-        if (msg.halted && !halted) halted = { reason: msg.halted }
-        pushLog(importFailed(complete, halted) ? `failed · ${msg.error || `exit ${msg.returncode}`}`
+        halted = haltedFrom(msg, halted)
+        pushLog(importFailed(complete, halted) ? `failed · ${apiText(msg, 'error') || `exit ${msg.returncode}`}`
           : `complete · ok=${msg.ok} skipped=${msg.skipped} failed=${msg.failed}`)
         loadEmbedStatus()
       }
@@ -421,6 +428,7 @@
           </div>
         {/if}
         {#if err}<Mono style="font-size:11px;color:var(--ink);margin-top:8px;display:block;">⚠ {err}</Mono>{/if}
+        {#if notice}<Mono style="font-size:11px;color:var(--ink);margin-top:8px;display:block;overflow-wrap:anywhere;">⚠ {$locale && apiText(notice)}</Mono>{/if}
 
         {#if halted}
           <!-- The run was stopped by the server-side watchdog. This has to be
@@ -436,19 +444,18 @@
             <Mono dim style="font-size:10.5px;line-height:1.65;display:block;">
               {#if halted.reason === 'cancelled'}
                 {$t('你停止了這一批，處理中的那支沒有寫入。')}
-              {:else if halted.reason === 'stall'}
-                {$t('已 {idle} 分鐘沒有任何進度輸出（門檻 {stall} 分鐘），整個處理程序已被停止。', { idle: Math.round((halted.idle_s || 0) / 60), stall: Math.round((halted.stall_s || 0) / 60) })}
-                {$t('可能是 ffmpeg 或視覺模型沒有回應 —— 先確認 ollama 還活著再重跑。')}
+                <br/><b>{$t('已完成的素材都已寫進素材庫，重跑會從中斷處接續。')}</b>
               {:else}
-                {$t('已跑 {elapsed} 分鐘，超過本次的上限 {budget} 分鐘。它當時仍在輸出進度，', { elapsed: Math.round((halted.elapsed_s || 0) / 60), budget: Math.round((halted.budget_s || 0) / 60) })}
-                {$t('所以多半只是估值偏低而不是卡住。')}
+                {$locale && apiText(halted, 'error')}
+                {#if halted.reason === 'stall'}
+                  {$t('可能是 ffmpeg 或視覺模型沒有回應 —— 先確認 ollama 還活著再重跑。')}
+                {/if}
               {/if}
-              <br/><b>{$t('已完成的素材都已寫進素材庫，重跑會從中斷處接續。')}</b>
             </Mono>
           </div>
         {/if}
 
-        {#if failed}
+        {#if failed && !halted}
           <div class="haltbox" role="alert">
             <Mono style="font-size:11px;font-weight:600;display:block;">{$t('匯入失敗')}</Mono>
             <Mono dim style="font-size:10.5px;line-height:1.65;display:block;overflow-wrap:anywhere;">
