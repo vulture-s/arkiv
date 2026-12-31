@@ -256,6 +256,25 @@ print("  ok: silero VAD on onnxruntime, torch absent")
 & $pyExe -B -I -c $smoke (Join-Path $BACKEND 'src') (Join-Path $BACKEND 'site-packages')
 if ($LASTEXITCODE -ne 0) { throw "VAD smoke failed (exit $LASTEXITCODE)" }
 
+# Audio decode smoke: importing faster_whisper is not enough. PyAV 19 dropped an
+# argument faster-whisper passes, so the import smoke below was green while every
+# transcription in the shipped app raised TypeError. Decode one real second.
+Write-Host "[assemble] audio decode smoke (faster-whisper + PyAV)"
+$decodeSmoke = @'
+import io, sys, wave
+sys.path[:0] = sys.argv[1:]
+from faster_whisper.audio import decode_audio
+buf = io.BytesIO()
+with wave.open(buf, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000))
+buf.seek(0)
+n = len(decode_audio(buf))
+assert n == 16000, n
+print("  ok: faster-whisper decodes audio")
+'@
+& $pyExe -B -I -c $decodeSmoke (Join-Path $BACKEND 'src') (Join-Path $BACKEND 'site-packages')
+if ($LASTEXITCODE -ne 0) { throw "audio decode smoke failed (exit $LASTEXITCODE)" }
+
 # Both smokes run with -B: they execute the bundle in place, and without it
 # Python writes __pycache__ into it -- 1,177 files that then shipped (measured
 # on the first dry-run of this change).
